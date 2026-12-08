@@ -7,11 +7,9 @@ import { cellToBoundary } from 'h3-js';
 import type { HeatCell } from '@/lib/data/DataStore';
 import type { Zone } from '@/lib/data/types';
 import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
+import { MAP_STYLE, MAP_WORKER_URL } from '@/lib/ui/map';
 import { TOKENS } from '@/lib/ui/tokens';
-import { heatOpacity, heatRange } from './helpers';
-
-const STYLE = 'https://tiles.openfreemap.org/styles/positron';
-const WORKER_URL = '/maplibre/maplibre-gl-worker.mjs';
+import { HEAT_COLOR, heatOpacity, heatRange } from './helpers';
 
 type Props = { cells: HeatCell[]; zones?: Zone[]; label: string; onPick?: (cell: HeatCell | null) => void; className?: string };
 
@@ -41,13 +39,13 @@ export function HeatMap({ cells, zones = [], label, onPick, className }: Props) 
 
   useEffect(() => {
     if (!el.current) return;
-    setWorkerUrl(WORKER_URL);
-    const m = new MapLibreMap({ container: el.current, style: STYLE, center: WILLIAMSBURG_VIEW.center, zoom: WILLIAMSBURG_VIEW.zoom, attributionControl: { compact: true } });
+    setWorkerUrl(MAP_WORKER_URL);
+    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, center: WILLIAMSBURG_VIEW.center, zoom: WILLIAMSBURG_VIEW.zoom, attributionControl: { compact: true } });
     map.current = m;
     m.on('load', () => {
       m.addSource('zones', { type: 'geojson', data: zoneFeatures(latest.current.zones) });
       m.addSource('cells', { type: 'geojson', data: cellFeatures(latest.current.cells) });
-      m.addLayer({ id: 'cells-fill', type: 'fill', source: 'cells', paint: { 'fill-color': TOKENS.blue, 'fill-opacity': ['get', 'o'] as unknown as number } });
+      m.addLayer({ id: 'cells-fill', type: 'fill', source: 'cells', paint: { 'fill-color': HEAT_COLOR, 'fill-opacity': ['get', 'o'] as unknown as number } });
       m.addLayer({ id: 'cells-line', type: 'line', source: 'cells', paint: { 'line-color': TOKENS.card, 'line-width': 1.5 } });
       m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': TOKENS.ink, 'line-opacity': 0.3, 'line-width': 1, 'line-dasharray': [3, 3] } });
       ready.current = true;

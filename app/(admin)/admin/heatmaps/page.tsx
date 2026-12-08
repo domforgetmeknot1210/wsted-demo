@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cellToLatLng } from 'h3-js';
 import { HeatMap } from '@/components/admin/HeatMap';
-import { csvFilename, fmtMin, heatRange, pct, periodFor, PERIODS, type PeriodKey } from '@/components/admin/helpers';
+import { COMMON_ERRORS, csvFilename, csvFilenameRange, errorText, fmtMin, HEAT_COLOR, heatRange, pct, periodFor, periodFromDates, PERIODS, type PeriodKey } from '@/components/admin/helpers';
 import { useStore } from '@/components/useStore';
 import type { HeatCell, HeatmapLayer } from '@/lib/data/DataStore';
 import type { Zone } from '@/lib/data/types';
 import type { Metrics } from '@/lib/rules/metrics';
 import { zoneFor } from '@/lib/rules/geo';
 import { RULES } from '@/lib/rules/config';
+import { zoneMissedSla } from '@/lib/rules/sla';
 
 const LAYERS: { key: HeatmapLayer; label: string; more: string; fmt: (v: number) => string }[] = [
   { key: 'volume', label: 'Report volume', more: 'More reports', fmt: (v) => String(Math.round(v)) },
@@ -32,6 +33,8 @@ export default function HeatmapsPage() {
   const [picked, setPicked] = useState<HeatCell | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [exportFrom, setExportFrom] = useState('');
+  const [exportTo, setExportTo] = useState('');
 
   const load = useCallback(async () => {
     if (!store) return;
@@ -45,7 +48,7 @@ export default function HeatmapsPage() {
       ]);
       setZones(z); setCells(c); setOverall(all); setRows(perZone); setPicked(null); setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load.');
+      setError(errorText(e, COMMON_ERRORS, 'Could not load the heat map. Try again.'));
     }
   }, [store, periodKey, layer]);
 
@@ -56,22 +59,34 @@ export default function HeatmapsPage() {
     return () => { clearTimeout(first); off(); };
   }, [store, load]);
 
+  const RANGE_ERRORS = { missing: 'Pick both dates, or clear them to use the period above.', order: 'The end date is before the start date.', future: 'The start date is in the future.' } as const;
+
   async function exportCsv() {
     if (!store) return;
+    const now = new Date().toISOString();
+    const custom = exportFrom !== '' || exportTo !== '';
+    let range = periodFor(periodKey, now);
+    let filename = csvFilename(periodKey, now);
+    if (custom) {
+      const r = periodFromDates(exportFrom, exportTo, now);
+      if ('error' in r) { setError(RANGE_ERRORS[r.error]); return; }
+      range = r.period;
+      filename = csvFilenameRange(exportFrom, exportTo);
+    }
     setExporting(true);
     try {
-      const now = new Date().toISOString();
-      const csv = await store.exportCsv(periodFor(periodKey, now));
+      const csv = await store.exportCsv(range);
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = csvFilename(periodKey, now);
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Export failed.');
+      setError(errorText(e, COMMON_ERRORS, 'Export failed. Try again.'));
     }
     setExporting(false);
   }
@@ -94,10 +109,15 @@ export default function HeatmapsPage() {
           <div role="group" aria-label="Period" className="flex flex-wrap gap-1.5">
             {PERIODS.map((p) => <button key={p.key} aria-pressed={p.key === periodKey} onClick={() => setPeriodKey(p.key)} className={seg(p.key === periodKey)}>{p.label}</button>)}
           </div>
-          <button onClick={exportCsv} disabled={!store || exporting} className="h-11 rounded-lg border border-ink px-4 text-sm font-semibold disabled:opacity-40">
-            {exporting ? 'Exporting…' : 'Export CSV'}
-          </button>
         </div>
+      </div>
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-rule bg-card p-3" role="group" aria-label="Export CSV">
+        <div className="flex flex-col gap-1"><label htmlFor="exp-from" className="label">Export from</label><input id="exp-from" type="date" value={exportFrom} onChange={(e) => setExportFrom(e.target.value)} className="h-11 rounded-lg border border-rule bg-ground px-3 font-mono text-sm" /></div>
+        <div className="flex flex-col gap-1"><label htmlFor="exp-to" className="label">to</label><input id="exp-to" type="date" value={exportTo} onChange={(e) => setExportTo(e.target.value)} className="h-11 rounded-lg border border-rule bg-ground px-3 font-mono text-sm" /></div>
+        <button onClick={exportCsv} disabled={!store || exporting} className="h-11 rounded-lg border border-ink px-4 text-sm font-semibold disabled:opacity-40">
+          {exporting ? 'Exporting…' : 'Export CSV'}
+        </button>
+        <p className="min-w-48 flex-1 text-xs text-quiet">Both days are included. Leave the dates empty to export the period above ({PERIODS.find((p) => p.key === periodKey)?.label.toLowerCase()}).</p>
       </div>
       <div role="group" aria-label="Layer" className="flex flex-wrap gap-1.5">
         {LAYERS.map((l) => <button key={l.key} aria-pressed={l.key === layer} onClick={() => setLayer(l.key)} className={seg(l.key === layer)}>{l.label}</button>)}
@@ -109,7 +129,7 @@ export default function HeatmapsPage() {
           <HeatMap cells={cells} zones={zones} label={`Hex heat map of ${L.label.toLowerCase()}, last ${period.label.toLowerCase()}`} onPick={setPicked} className="absolute inset-0" />
           <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-rule bg-card px-3 py-2.5">
             <span className="label">Fewer</span>
-            <span className="h-2.5 w-28 rounded-full" style={{ background: 'linear-gradient(90deg, rgba(0,34,255,.12), rgba(0,34,255,.8))' }} aria-hidden />
+            <span className="h-2.5 w-28 rounded-full" style={{ background: `linear-gradient(90deg, ${HEAT_COLOR}1F, ${HEAT_COLOR}CC)` }} aria-hidden />
             <span className="label">{L.more}</span>
             <span className="label text-ink!">{cells.length ? `${L.fmt(min)} to ${L.fmt(max)} per cell` : 'No cells in this period'}</span>
             {picked && <span className="label text-ink!">Selected cell: {L.fmt(picked.value)} · {zoneName(picked)}</span>}
@@ -131,9 +151,7 @@ export default function HeatmapsPage() {
               </thead>
               <tbody>
                 {rows.map(({ zone, m }) => {
-                  // A zone misses its SLA when its typical clean runs past its threshold or tags are overdue right now.
-                  const slowMedian = m.medianMinutesToClean !== null && m.medianMinutesToClean > zone.overdueMinutes;
-                  const missed = slowMedian || m.overdueNow > 0;
+                  const missed = zoneMissedSla(m, zone);
                   return (
                     <tr key={zone.id}>
                       <th scope="row" className={`border-b border-rule py-2 pr-2 text-left font-semibold ${missed ? 'text-overdue' : ''}`}>
@@ -141,7 +159,7 @@ export default function HeatmapsPage() {
                         {missed && <span className="label mt-0.5 block text-overdue!">SLA missed · {m.overdueNow} overdue now</span>}
                       </th>
                       <td className="border-b border-rule p-2 font-mono tabular-nums">{m.reports}</td>
-                      <td className={`border-b border-rule p-2 font-mono tabular-nums ${slowMedian ? 'text-overdue' : ''}`}>{fmtMin(m.medianMinutesToClean)}</td>
+                      <td className={`border-b border-rule p-2 font-mono tabular-nums`}>{fmtMin(m.medianMinutesToClean)}</td>
                       <td className={`border-b border-rule p-2 font-mono tabular-nums ${missed ? 'text-overdue' : ''}`}>{pct(m.slaMet)}</td>
                       <td className="border-b border-rule p-2 font-mono tabular-nums">{pct(m.volunteerShare)}</td>
                     </tr>
