@@ -15,7 +15,7 @@ export default function AdminLivePage() {
   const [map, setMap] = useState<{ tags: PublicTag[]; dropoffs: Dropoff[] }>({ tags: [], dropoffs: [] });
   const [zones, setZones] = useState<Zone[]>([]);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
-  const [now, setNow] = useState(() => new Date().toISOString());
+  const [now, setNow] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -92,7 +92,7 @@ export default function AdminLivePage() {
         )}
 
         <section className="relative min-h-[520px] flex-1 overflow-hidden rounded-xl border border-rule">
-          <TagMap tags={map.tags} dropoffs={map.dropoffs} zones={zones} now={now} className="absolute inset-0" />
+          <TagMap tags={map.tags} dropoffs={map.dropoffs} zones={zones} now={now || "1970-01-01T00:00:00.000Z"} className="absolute inset-0" />
           <div className="label absolute bottom-3 left-3 flex flex-wrap gap-3 rounded-lg border border-rule bg-card px-3 py-2">
             <span className="text-ink!">● New</span><span className="text-blue!">● Aging or assigned</span>
             <span className="text-overdue!">● Overdue</span><span className="text-ink!">■ Drop-off (filled = full)</span>
