@@ -238,6 +238,13 @@ describe('DataStore contract (LocalStore)', () => {
     expect((await store.listEvents()).some((e) => e.subjectId === 'd1' && e.to === 'out_of_service')).toBe(true);
   });
 
+  it('A2: admin marking a drop-off full alerts the crew on shift in its zone', async () => {
+    await store.signInAs('admin');
+    await store.setDropoffStatus('d1', 'full');
+    await store.signInAs('con');
+    expect((await store.listNotifications()).some((n) => n.type === 'dropoff_full' && n.dropoffId === 'd1')).toBe(true);
+  });
+
   it('R8: volunteering needs the code of conduct', async () => {
     await store.signInAs('res');
     expect(await code(store.setVolunteer(true))).toBe('forbidden');

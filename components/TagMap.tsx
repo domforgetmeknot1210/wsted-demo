@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Dropoff, PublicTag, Zone } from '@/lib/data/types';
 import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
 import { TOKENS } from '@/lib/ui/tokens';
-import { MAP_STYLE, MAP_WORKER_URL, TAG_COLOR, TAG_RING_KINDS, dropoffIcon, prefersReducedMotion, tagFeatureCollection } from '@/lib/ui/map';
+import { MAP_STYLE, MAP_WORKER_URL, TAG_COLOR, TAG_RING_KINDS, TAG_STROKE_COLOR, TAG_STROKE_WIDTH, dropoffIcon, prefersReducedMotion, tagFeatureCollection } from '@/lib/ui/map';
 
 
 type Props = { tags: PublicTag[]; dropoffs: Dropoff[]; zones?: Zone[]; now: string; className?: string };
@@ -47,7 +47,7 @@ export function TagMap({ tags, dropoffs, zones = [], now, className }: Props) {
       m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': TOKENS.ink, 'line-opacity': 0.25, 'line-width': 1, 'line-dasharray': [3, 3] } });
       const color = TAG_COLOR;
       m.addLayer({ id: 'tags-pulse', type: 'circle', source: 'tags', filter: ['!=', ['get', 'kind'], 'cleaned'], paint: { 'circle-radius': ['get', 'radius'], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': color, 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.5 } });
-      m.addLayer({ id: 'tags', type: 'circle', source: 'tags', paint: { 'circle-radius': ['get', 'radius'], 'circle-color': color, 'circle-opacity': ['get', 'opacity'], 'circle-stroke-color': TOKENS.ground, 'circle-stroke-width': 2, 'circle-stroke-opacity': ['get', 'opacity'] } });
+      m.addLayer({ id: 'tags', type: 'circle', source: 'tags', paint: { 'circle-radius': ['get', 'radius'], 'circle-color': color, 'circle-opacity': ['get', 'opacity'], 'circle-stroke-color': TAG_STROKE_COLOR, 'circle-stroke-width': TAG_STROKE_WIDTH, 'circle-stroke-opacity': ['get', 'opacity'] } });
       // Shape, not just colour: overdue and crew-assigned tags get a hollow centre, so they read as rings.
       m.addLayer({ id: 'tags-overdue-core', type: 'circle', source: 'tags', filter: ['in', ['get', 'kind'], ['literal', TAG_RING_KINDS]], paint: { 'circle-radius': ['*', ['get', 'radius'], 0.45], 'circle-color': TOKENS.ground } });
       // Drop-offs are squares, filled when full (design rule).

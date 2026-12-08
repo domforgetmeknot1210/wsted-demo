@@ -29,6 +29,13 @@ export function tagLook(t: Pick<PublicTag, 'status' | 'createdAt' | 'cleanedAt'>
 /** MapLibre paint expression: colour by kind. Assigned is blue like aging but drawn with a ring (see TAG_RING_KINDS). */
 export const TAG_COLOR = ['match', ['get', 'kind'], 'overdue', TOKENS.overdue, 'aging', TOKENS.blue, 'assigned', TOKENS.blue, 'cleaned', TOKENS.cleaned, TOKENS.ink] as unknown as string;
 
+/**
+ * Outline by kind: crew-assigned tags get a thick ink outline, so on the map they differ from overdue
+ * (orange ring, light outline) by outline as well as colour.
+ */
+export const TAG_STROKE_COLOR = ['match', ['get', 'kind'], 'assigned', TOKENS.ink, TOKENS.ground] as unknown as string;
+export const TAG_STROKE_WIDTH = ['match', ['get', 'kind'], 'assigned', 3, 2] as unknown as number;
+
 /** Kinds drawn with a hollow centre, so they differ by shape as well as colour. */
 export const TAG_RING_KINDS: TagKind[] = ['overdue', 'assigned'];
 

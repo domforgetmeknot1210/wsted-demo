@@ -539,7 +539,10 @@ export class LocalStore implements DataStore {
 
   async setDropoffStatus(dropoffId: string, status: DropoffStatus) {
     const me = await this.need(['admin']);
-    return this.moveDropoff(dropoffId, status, me.id);
+    const d = await this.moveDropoff(dropoffId, status, me.id);
+    // Admin dispatch (A2): marking a drop-off full alerts the crew on shift in its zone, as a resident report does.
+    if (status === 'full') await this.notify(await this.onShiftIn(d.zoneId), 'dropoff_full', { dropoffId: d.id });
+    return d;
   }
 
   async metrics(period: Period, filters?: MetricsFilters): Promise<Metrics> {
