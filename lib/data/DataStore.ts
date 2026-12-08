@@ -1,0 +1,81 @@
+// The one interface screens use for data. Frozen after Phase 1: change it only with a note in the PR.
+// Story IDs refer to the PRD; see docs/API.md for the full table.
+import type {
+  AppNotification, Bounds, ClosedReason, Dropoff, DropoffLog, Period, Point, Profile, PublicTag,
+  StatusEvent, Tag, TagSize, TagSurface, Zone,
+} from './types';
+import type { Metrics } from '@/lib/rules/metrics';
+
+export type HeatmapLayer = 'volume' | 'cleanups' | 'median_minutes';
+export interface HeatCell { h3: string; value: number }
+
+export interface NeighborhoodStats {
+  cleaned: number;
+  cleanedByNeighbors: number;
+  bagsDroppedOff: number;
+}
+
+export interface MyReport { tag: Tag; minutesToClean: number | null }
+
+export interface QueueItem {
+  kind: 'tag' | 'dropoff';
+  tag?: Tag;
+  dropoff?: Dropoff;
+  distanceM?: number;
+  ageMinutes: number;
+}
+
+export type Channel = 'tags' | 'dropoffs' | 'notifications' | 'profiles' | 'all';
+export interface ChangeMessage { channel: Exclude<Channel, 'all'>; id?: string }
+
+export interface DataStore {
+  // Session (demo: pick an account; Supabase: magic link)
+  whoami(): Promise<Profile | null>;
+  signInAs(userId: string): Promise<Profile>;
+  listProfiles(role?: Profile['role']): Promise<Profile[]>;
+
+  // Resident (R1–R8)
+  createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface }): Promise<Tag>;
+  checkDuplicate(point: Point): Promise<Tag[]>;
+  confirmDuplicate(tagId: string): Promise<Tag>;
+  listPublicMap(bounds?: Bounds): Promise<{ tags: PublicTag[]; dropoffs: Dropoff[] }>;
+  listMyReports(): Promise<MyReport[]>;
+  logDrop(dropoffId: string, point: Point, bags?: number): Promise<DropoffLog>;
+  reportFull(dropoffId: string): Promise<Dropoff>;
+  neighborhoodStats(period: Period): Promise<NeighborhoodStats>;
+  setVolunteer(on: boolean): Promise<Profile>;
+
+  // Contractor and volunteer (C1–C7, V1–V3)
+  setShift(on: boolean): Promise<Profile>;
+  listQueue(from?: Point): Promise<QueueItem[]>;
+  assignTag(tagId: string, userId: string): Promise<Tag>;
+  claimTag(tagId: string): Promise<Tag>;
+  arrive(tagId: string, point: Point): Promise<Tag>;
+  confirmClean(tagId: string, photo: Blob | undefined, point: Point): Promise<Tag>;
+  closeNotCleanable(tagId: string, reason: ClosedReason, note?: string): Promise<Tag>;
+  serviceDropoff(dropoffId: string, photo: Blob | undefined, bags: number, point: Point): Promise<Dropoff>;
+  listNotifications(): Promise<AppNotification[]>;
+
+  // Admin (A1–A8)
+  listTags(filter?: { statuses?: Tag['status'][] }): Promise<Tag[]>;
+  listDropoffs(): Promise<Dropoff[]>;
+  listZones(): Promise<Zone[]>;
+  listEvents(period?: Period): Promise<StatusEvent[]>;
+  moderate(tagId: string, decision: 'approve' | 'reject'): Promise<Tag>;
+  upsertZone(zone: Zone): Promise<Zone>;
+  upsertDropoff(dropoff: Dropoff): Promise<Dropoff>;
+  metrics(period: Period): Promise<Metrics>;
+  heatmap(layer: HeatmapLayer, period: Period): Promise<HeatCell[]>;
+  exportCsv(period: Period): Promise<string>;
+
+  // Jobs (run by pg_cron in Supabase; by the admin tab in the browser build)
+  runOverdueScan(): Promise<number>;
+  runClaimExpiry(): Promise<number>;
+
+  // Live updates
+  subscribe(channel: Channel, handler: (msg: ChangeMessage) => void): () => void;
+
+  // Demo controls
+  resetDemo(): Promise<void>;
+  simulate(on: boolean): Promise<void>;
+}

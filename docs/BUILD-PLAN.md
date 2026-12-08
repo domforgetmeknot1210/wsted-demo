@@ -17,7 +17,7 @@ Phase 1 must merge before Phase 2 starts: the role builders depend on the frozen
 
 1. Create a private GitHub repo named `wsted-demo`.
 2. Commit this folder as the first commit on `main`.
-3. Import the repo in Vercel; set `NEXT_PUBLIC_DATA=local` and `DEMO_MODE=true`.
+3. Import the repo in Vercel; set `NEXT_PUBLIC_DATA=local` and `NEXT_PUBLIC_DEMO_MODE=true`.
 4. Open Claude Code in the repo.
 
 ## Kickoff prompts
@@ -49,7 +49,7 @@ agent on its PR before asking me to merge.
 ### Phase 3
 
 ```
-Branch phase-3-demo. Add simulate and reset demo controls (admin, DEMO_MODE only),
+Branch phase-3-demo. Add simulate and reset demo controls (admin, NEXT_PUBLIC_DEMO_MODE only),
 then write tests/e2e/demo-script.spec.ts following docs/DEMO-SCRIPT.md step by
 step across four browser contexts. Run the reviewer agent, fix what it finds,
 and open a PR.

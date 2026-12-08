@@ -52,4 +52,4 @@ Product and system specs live in the studio's artifacts: the PRD, the system arc
 
 ## Stack
 
-Next.js (App Router), TypeScript, Tailwind, PWA · MapLibre GL, deck.gl H3 hex layer, h3-js · Dexie · Supabase · Web Push · Vercel · Vitest, Playwright.
+Next.js 16 (App Router), TypeScript, Tailwind 4, PWA · MapLibre GL with the free OpenFreeMap Positron basemap, deck.gl H3 hex layer, h3-js · Dexie · Supabase · Web Push · Vercel · Vitest, Playwright.

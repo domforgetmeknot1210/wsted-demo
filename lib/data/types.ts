@@ -1,0 +1,155 @@
+// Shared types for the WSTED demo. Field names match docs/API.md and the architecture doc.
+
+export type Role = 'resident' | 'contractor' | 'volunteer' | 'admin';
+
+export type TagStatus =
+  | 'reported'
+  | 'open'
+  | 'overdue'
+  | 'assigned'
+  | 'on_site'
+  | 'cleaned'
+  | 'not_cleanable'
+  | 'rejected';
+
+export type DropoffStatus = 'available' | 'full' | 'out_of_service';
+
+export type TagSize = 'small' | 'large';
+export type TagSurface = 'sidewalk' | 'tree_pit' | 'grass' | 'curb';
+export type ClosedReason = 'not_found' | 'inaccessible' | 'hazardous';
+
+export interface Point {
+  lat: number;
+  lng: number;
+  accuracyM?: number;
+}
+
+export interface Profile {
+  id: string;
+  role: Role;
+  displayName: string;
+  zoneId?: string;
+  onShift?: boolean;
+  volunteerRadiusM?: number;
+  reportCount: number;
+}
+
+export interface Zone {
+  id: string;
+  name: string;
+  /** Closed ring of [lng, lat] pairs, first point repeated last. */
+  polygon: [number, number][];
+  overdueMinutes: number;
+}
+
+export interface Tag {
+  id: string;
+  point: Point;
+  h3: string;
+  zoneId: string;
+  status: TagStatus;
+  size?: TagSize;
+  surface?: TagSurface;
+  reporterId: string;
+  assigneeId?: string;
+  claimedUntil?: string;
+  createdAt: string;
+  assignedAt?: string;
+  cleanedAt?: string;
+  closedReason?: ClosedReason;
+  closedNote?: string;
+  duplicateCount: number;
+}
+
+export interface Dropoff {
+  id: string;
+  name: string;
+  point: Point;
+  zoneId: string;
+  status: DropoffStatus;
+  lastServicedAt?: string;
+}
+
+export type DropoffLogKind = 'drop' | 'full_report' | 'serviced';
+
+export interface DropoffLog {
+  id: string;
+  dropoffId: string;
+  userId: string;
+  kind: DropoffLogKind;
+  bags: number;
+  at: string;
+}
+
+export type PhotoKind = 'before' | 'after' | 'service';
+
+export interface Photo {
+  id: string;
+  tagId?: string;
+  dropoffId?: string;
+  kind: PhotoKind;
+  blob?: Blob;
+  point: Point;
+  takenAt: string;
+}
+
+export type EventSubject = 'tag' | 'dropoff';
+
+export interface StatusEvent {
+  id: string;
+  subject: EventSubject;
+  subjectId: string;
+  actorId: string;
+  from: TagStatus | DropoffStatus | null;
+  to: TagStatus | DropoffStatus;
+  at: string;
+  meta?: Record<string, unknown>;
+}
+
+export type NotificationType =
+  | 'new_tag'
+  | 'tag_dispatched'
+  | 'tag_overdue'
+  | 'dropoff_full'
+  | 'tag_cleaned'
+  | 'not_cleanable';
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  tagId?: string;
+  dropoffId?: string;
+  at: string;
+  readAt?: string;
+}
+
+export interface Bounds {
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+}
+
+export interface Period {
+  from: string;
+  to: string;
+}
+
+/** What the public map may show: no photos, no reporter. */
+export interface PublicTag {
+  id: string;
+  point: Point;
+  status: TagStatus;
+  createdAt: string;
+  cleanedAt?: string;
+}
+
+export interface SeedData {
+  zones: Zone[];
+  profiles: Profile[];
+  dropoffs: Dropoff[];
+  tags: Tag[];
+  events: StatusEvent[];
+  dropoffLogs: DropoffLog[];
+}
