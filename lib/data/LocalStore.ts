@@ -357,7 +357,9 @@ export class LocalStore implements DataStore {
       }
     }
     const rank = (i: QueueItem) => (i.tag && i.tag.assigneeId === me.id ? 0 : 1);
-    return items.sort((a, b) => rank(a) - rank(b) || b.ageMinutes - a.ageMinutes || (a.distanceM ?? 0) - (b.distanceM ?? 0));
+    // My jobs: most recently accepted first, so the one just taken is on top. Everything else: oldest first.
+    const assigned = (i: QueueItem) => (rank(i) === 0 ? Date.parse(i.tag!.assignedAt ?? i.tag!.createdAt) : 0);
+    return items.sort((a, b) => rank(a) - rank(b) || assigned(b) - assigned(a) || b.ageMinutes - a.ageMinutes || (a.distanceM ?? 0) - (b.distanceM ?? 0));
   }
 
   async assignTag(tagId: string, userId: string) {

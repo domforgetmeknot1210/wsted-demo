@@ -35,7 +35,7 @@ export default function DropoffsPage() {
   }, [store, load]);
 
   const rows = useMemo(() => sortDropoffs(data.dropoffs, loc.point), [data.dropoffs, loc.point]);
-  const selected = rows.find((r) => r.dropoff.id === chosen) ?? rows[0];
+  const selected = rows.find((r) => r.dropoff.id === chosen) ?? rows.find((r) => r.dropoff.status === 'available') ?? rows[0];
 
   async function logDrop() {
     if (!store || !selected) return;

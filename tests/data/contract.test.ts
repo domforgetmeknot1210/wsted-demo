@@ -238,6 +238,18 @@ describe('DataStore contract (LocalStore)', () => {
     expect((await store.listEvents()).some((e) => e.subjectId === 'd1' && e.to === 'out_of_service')).toBe(true);
   });
 
+  it('C2: the job just accepted is first in my queue', async () => {
+    await store.signInAs('con');
+    await store.assignTag('old', 'con');
+    clock.now = new Date(Date.parse(clock.now) + 60_000).toISOString();
+    await store.signInAs('res');
+    const t = await store.createTag({ point: P, size: 'small', surface: 'curb' });
+    await store.signInAs('con');
+    await store.assignTag(t.id, 'con');
+    const q = await store.listQueue();
+    expect(q.filter((i) => i.tag?.assigneeId === 'con').map((i) => i.tag!.id).slice(0, 2)).toEqual([t.id, 'old']);
+  });
+
   it('A2: admin marking a drop-off full alerts the crew on shift in its zone', async () => {
     await store.signInAs('admin');
     await store.setDropoffStatus('d1', 'full');

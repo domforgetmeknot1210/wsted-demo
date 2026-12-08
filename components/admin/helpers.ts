@@ -25,11 +25,12 @@ export function csvFilename(key: PeriodKey, now: string): string {
   return `wsted-export-${key.replace('_', '-')}-${now.slice(0, 10)}.csv`;
 }
 
-/** A custom export range from two YYYY-MM-DD dates (UTC, both days included), or an error word for the screen. */
+/** A custom export range from two YYYY-MM-DD dates (the viewer's local days, both included), or an error word for the screen. */
 export function periodFromDates(from: string, to: string, now: string): { period: Period } | { error: 'missing' | 'order' | 'future' } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return { error: 'missing' };
-  const start = Date.parse(`${from}T00:00:00.000Z`);
-  const end = Date.parse(`${to}T23:59:59.999Z`);
+  const local = (d: string, h: number, m: number, s: number, ms: number) => { const [y, mo, day] = d.split('-').map(Number); return new Date(y, mo - 1, day, h, m, s, ms).getTime(); };
+  const start = local(from, 0, 0, 0, 0);
+  const end = local(to, 23, 59, 59, 999);
   if (Number.isNaN(start) || Number.isNaN(end)) return { error: 'missing' };
   if (end < start) return { error: 'order' };
   if (start > Date.parse(now)) return { error: 'future' };

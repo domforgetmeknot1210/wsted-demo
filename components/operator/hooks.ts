@@ -64,10 +64,12 @@ export function useNearbyAlerts(): [boolean, (on: boolean) => void] {
 /**
  * V3: tells a volunteer, in the app, when a new open tag appears near them while the screen is open.
  * Built on the store's own change events and queue, so it works with web push off.
- * The first load after switching on is the baseline; only tags that arrive after it alert.
+ * Only tags reported after alerts went on alert; tags already there when you arrive or move are not
+ * "new", however the queue happens to load.
  */
 export function useNearbyTagAlerts(items: QueueItem[], myId: string, enabled: boolean, ready: boolean) {
   const seen = useRef<Set<string> | null>(null);
+  const since = useRef(0);
   const [alerts, setAlerts] = useState<BannerAlert[]>([]);
 
   useEffect(() => {
@@ -77,8 +79,8 @@ export function useNearbyTagAlerts(items: QueueItem[], myId: string, enabled: bo
       return () => clearTimeout(t);
     }
     if (!ready) return;
-    if (seen.current === null) { seen.current = new Set(items.flatMap((i) => (i.tag ? [i.tag.id] : []))); return; }
-    const fresh = newNearbyTags(seen.current, items, myId);
+    if (seen.current === null) { seen.current = new Set(); since.current = Date.now(); }
+    const fresh = newNearbyTags(seen.current, items, myId).filter((t) => Date.parse(t.createdAt) >= since.current);
     if (fresh.length === 0) return;
     fresh.forEach((t) => seen.current!.add(t.id));
     const at = new Date().toISOString();

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import type { Profile } from '@/lib/data/types';
 import { useStore } from './useStore';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
+import { DEMO_MODE } from '@/lib/ui/demo';
 
 const DEMO: { id: string; label: string; href: string }[] = [
   { id: DEMO_ACCOUNTS.resident, label: 'Resident', href: '/r' },
@@ -11,8 +12,6 @@ const DEMO: { id: string; label: string; href: string }[] = [
   { id: DEMO_ACCOUNTS.volunteer, label: 'Volunteer', href: '/op' },
   { id: DEMO_ACCOUNTS.admin, label: 'Admin', href: '/admin' },
 ];
-
-import { DEMO_MODE } from '@/lib/ui/demo';
 
 // On in local development by default; set NEXT_PUBLIC_DEMO_MODE=true on deployed demos.
 const SHOW = DEMO_MODE;

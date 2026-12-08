@@ -1,7 +1,7 @@
 // One definition of demo mode and the demo location, shared by every role.
 import type { Point } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
-import { distanceM } from '@/lib/rules/geo';
+import { withinOnSiteRadius } from '@/lib/rules/geo';
 import { DEMO_SPOT } from '@/lib/seed/accounts';
 
 export function isDemoMode(flag: string | undefined, nodeEnv: string | undefined): boolean {
@@ -28,7 +28,7 @@ export function demoPointNear(target: Point, offsetM: number = DEMO_OFFSET_M): P
 
 /** True when `here` is within the on-site radius of `target` (what "at this spot" means on screen). */
 export function isAt(here: Point | null | undefined, target: Point): boolean {
-  return !!here && distanceM(here, target) <= RULES.onSiteRadiusM;
+  return !!here && withinOnSiteRadius(here, target);
 }
 
 export function readDemoLocation(): Point | null {

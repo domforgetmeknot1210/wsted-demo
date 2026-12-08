@@ -80,7 +80,7 @@ export default function SettingsPage() {
       <p className="text-quiet">An open tag turns overdue once it has waited this long in its zone. The default is {DEFAULT_HOURS} hours. Zone outlines are fixed in the demo.</p>
       {loaded && zones.length === 0 && <p className="rounded-xl border border-rule bg-card p-6">No zones yet. Press Reset demo.</p>}
       <ul className="flex flex-col gap-3">
-        {store && zones.map((z) => <ZoneRow key={z.id} zone={z} store={store} />)}
+        {store && zones.map((z) => <ZoneRow key={`${z.id}:${z.overdueMinutes}`} zone={z} store={store} />)}
       </ul>
     </main>
   );
