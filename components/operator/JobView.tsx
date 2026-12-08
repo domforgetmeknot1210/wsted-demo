@@ -75,6 +75,7 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
   const zone = zones.find((z) => z.id === tag.zoneId)?.name ?? 'Williamsburg';
   const ageMin = (nowMs - Date.parse(tag.createdAt)) / 60_000;
   const before = photos.find((p) => p.kind === 'before');
+  const afterSaved = photos.find((p) => p.kind === 'after');
   const remaining = mine && tag.status === 'assigned' ? claimRemainingMs(tag, nowMs) : null;
   const claimExpired = remaining !== null && remaining <= 0;
   const open = tag.status === 'open' || tag.status === 'overdue';
@@ -134,7 +135,9 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
         <PhotoTile blob={before?.blob} caption="Before · resident" empty="No photo on this one" />
         {active
           ? <PhotoCapture blob={after} onChange={setAfter} caption="After" buttonLabel="Take after photo" disabled={busy || tag.status !== 'on_site'} />
-          : <div className="flex h-[150px] items-center justify-center rounded-xl border-2 border-dashed border-rule px-3 text-center text-xs text-quiet">After photo comes once you are on site.</div>}
+          : afterSaved
+            ? <PhotoTile blob={afterSaved.blob} caption="After · crew" empty="No after photo" />
+            : <div className="flex h-[150px] items-center justify-center rounded-xl border-2 border-dashed border-rule px-3 text-center text-xs text-quiet">{tag.status === 'cleaned' ? 'No after photo on this one.' : 'After photo comes once you are on site.'}</div>}
       </div>
       {active && tag.status === 'assigned' && <p className="-mt-2 text-xs text-quiet">Tap Arrived first. The after photo unlocks within {RULES.onSiteRadiusM} m.</p>}
 
