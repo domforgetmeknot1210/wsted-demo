@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import { Map as MapLibreMap, type GeoJSONSource } from 'maplibre-gl';
+import { Map as MapLibreMap, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Dropoff, PublicTag, Zone } from '@/lib/data/types';
 import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
@@ -9,6 +9,8 @@ import { TOKENS } from '@/lib/ui/tokens';
 
 // Open basemap, no key. Light style to sit under the studio palette.
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
+// Served from public/ (scripts/copy-maplibre-worker.mjs); the bundler does not emit MapLibre's worker.
+const WORKER_URL = '/maplibre/maplibre-gl-worker.mjs';
 
 
 type Props = { tags: PublicTag[]; dropoffs: Dropoff[]; zones?: Zone[]; now: string; className?: string };
@@ -48,6 +50,7 @@ export function TagMap({ tags, dropoffs, zones = [], now, className }: Props) {
 
   useEffect(() => {
     if (!el.current) return;
+    setWorkerUrl(WORKER_URL);
     const m = new MapLibreMap({ container: el.current, style: STYLE, center: WILLIAMSBURG_VIEW.center, zoom: WILLIAMSBURG_VIEW.zoom, attributionControl: { compact: true } });
     map.current = m;
     let frame = 0;
@@ -104,5 +107,10 @@ export function TagMap({ tags, dropoffs, zones = [], now, className }: Props) {
     (m.getSource('zones') as GeoJSONSource | undefined)?.setData(zoneFeatures(zones));
   }, [tags, dropoffs, zones, now]);
 
-  return <div ref={el} className={className} role="region" aria-label="Map of Williamsburg with tags and drop-offs" />;
+  // MapLibre sets position: relative on its container, so the caller's positioning goes on a wrapper.
+  return (
+    <div className={className}>
+      <div ref={el} className="h-full w-full" role="region" aria-label="Map of Williamsburg with tags and drop-offs" />
+    </div>
+  );
 }

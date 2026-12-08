@@ -24,8 +24,10 @@ export default function AdminLivePage() {
     if (!store) return;
     const t = new Date().toISOString();
     const week = { from: new Date(Date.parse(t) - 7 * 864e5).toISOString(), to: t };
-    const [m, z, mt, who] = await Promise.all([store.listPublicMap(), store.listZones(), store.metrics(week), store.whoami()]);
-    setNow(t); setMap(m); setZones(z); setMetrics(mt); setMe(who);
+    const [m, z, who] = await Promise.all([store.listPublicMap(), store.listZones(), store.whoami()]);
+    setNow(t); setMap(m); setZones(z); setMe(who);
+    // Numbers are admin-only; until this tab is signed in as admin, the map still shows.
+    setMetrics(who?.role === 'admin' ? await store.metrics(week).catch(() => null) : null);
   }, [store]);
 
   useEffect(() => {
@@ -81,6 +83,9 @@ export default function AdminLivePage() {
           <span className="label">{me ? `Signed in as ${me.displayName} (${me.role})` : 'Not signed in'} · demo data</span>
         </div>
 
+        {!empty && !metrics && (
+          <p className="rounded-xl border border-rule bg-card p-4 text-sm text-quiet">Choose Admin in the role switcher to see the numbers.</p>
+        )}
         {empty ? (
           <div className="rounded-xl border border-rule bg-card p-8">
             <p className="text-lg font-semibold">No demo data yet.</p>
