@@ -42,7 +42,7 @@ function storageFiles(): PhotoFiles {
   const ensureBucket = async () => {
     if (bucketReady) return;
     const { data } = await supa().storage.getBucket(PHOTO_BUCKET);
-    if (!data) await supa().storage.createBucket(PHOTO_BUCKET, { public: false, fileSizeLimit: 5 * 1024 * 1024 });
+    if (!data) await supa().storage.createBucket(PHOTO_BUCKET, { public: false, fileSizeLimit: 5 * 1024 * 1024, allowedMimeTypes: ['image/jpeg'] });
     bucketReady = true;
   };
   return {
@@ -57,7 +57,9 @@ function storageFiles(): PhotoFiles {
       return data.signedUrl;
     },
     async remove(paths) {
-      if (paths.length) await supa().storage.from(PHOTO_BUCKET).remove(paths);
+      if (!paths.length) return;
+      const { error } = await supa().storage.from(PHOTO_BUCKET).remove(paths);
+      if (error) throw new Error(`Photo delete failed: ${error.message}`);
     },
   };
 }
@@ -77,11 +79,12 @@ export async function broadcast(messages: ChangeMessage[]) {
   if (!messages.length) return;
   const unique = [...new Map(messages.map((m) => [`${m.channel}:${m.id ?? ''}`, m])).values()];
   try {
-    await fetch(`${env.url}/realtime/v1/api/broadcast`, {
+    const res = await fetch(`${env.url}/realtime/v1/api/broadcast`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: env.secret!, Authorization: `Bearer ${env.secret}` },
       body: JSON.stringify({ messages: unique.map((payload) => ({ topic: REALTIME_TOPIC, event: 'change', payload, private: false })) }),
     });
+    if (!res.ok) console.error('[wsted] live update failed', res.status);
   } catch {
     // Live updates are best-effort; screens also refresh on their own actions.
   }
@@ -120,19 +123,45 @@ export async function callerStore(deviceToken: string, actingAs: string | null):
     session: { get: () => actor, set: (id) => { actor = id; } },
     broadcast: (m) => { if (m.channel !== 'session') changes.push(m); },
     keepLiveOnReset: true,
-    // Photos arrive already sanitised by the phone (EXIF stripped, resized) before upload.
-    sanitizePhoto: async (b) => b,
+    // Phones strip EXIF and resize before upload; the server checks, so a modified phone cannot send location.
+    sanitizePhoto: checkPhoto,
+    storePhoto: (p) => db.storePhoto(p),
   });
 
   if ((await db.db.profiles.count()) === 0) await store.resetDemo(); // first ever request: load the demo data
 
   const own = await ensureOwnProfile(db, ownProfileId(deviceToken));
-  actor = own.id;
-  if (actingAs && actingAs !== own.id) {
-    const other = await db.db.profiles.get(actingAs);
-    if (other && other.role !== 'resident' && DEMO_MODE) actor = other.id;
-  }
+  const other = actingAs && actingAs !== own.id ? await db.db.profiles.get(actingAs) : undefined;
+  actor = pickActor(own, other, DEMO_MODE).id;
   return { store, own, changes };
+}
+
+/**
+ * Who a request acts as: the phone's own account, or a generated crew or admin demo account the tab picked in
+ * demo mode. Never another person's real account (live), whatever role it has.
+ */
+export function pickActor(own: Profile, requested: Profile | undefined, demoMode: boolean): Profile {
+  if (!requested || !demoMode || requested.live || requested.role === 'resident') return own;
+  return requested;
+}
+
+const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+
+/** Accepts only a JPEG without an EXIF block (where phones keep location), within size. */
+export async function checkPhoto(b: Blob): Promise<Blob> {
+  const bytes = new Uint8Array(await b.arrayBuffer());
+  if (bytes.length > MAX_PHOTO_BYTES) throw new DataError('forbidden', 'Photo too large');
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new DataError('forbidden', 'Photos must be JPEG');
+  for (let i = 2; i + 3 < bytes.length && bytes[i] === 0xff;) {
+    const marker = bytes[i + 1];
+    if (marker === 0xda) break; // image data starts; no more metadata blocks
+    const len = (bytes[i + 2] << 8) | bytes[i + 3];
+    if (marker === 0xe1 && bytes[i + 4] === 0x45 && bytes[i + 5] === 0x78 && bytes[i + 6] === 0x69 && bytes[i + 7] === 0x66) {
+      throw new DataError('forbidden', 'Photo still has location data; the app removes it before upload');
+    }
+    i += 2 + len;
+  }
+  return new Blob([bytes], { type: 'image/jpeg' });
 }
 
 /** signInAs in the shared build: crew and admin demo accounts in demo mode; anything resident means "me". */
@@ -141,6 +170,7 @@ export async function resolveSignIn(caller: Caller, target: string): Promise<Pro
   const p = await hostedDb().db.profiles.get(target);
   if (!p) throw new DataError('not_found', 'No such account');
   if (p.role === 'resident') return caller.own;
+  if (p.live) throw new DataError('forbidden', 'That is someone else’s account');
   if (!DEMO_MODE) throw new DataError('forbidden', 'Demo accounts are off');
   return p;
 }
@@ -148,10 +178,10 @@ export async function resolveSignIn(caller: Caller, target: string): Promise<Pro
 /** Overdue alerts, expired claims and the 1-day photo clean-up, at most every couple of minutes. */
 export async function runJobsIfDue(store: CoreStore) {
   const db = hostedDb();
-  const last = Number((await db.getMeta('jobs_at')) ?? 0);
-  if (Date.now() - last < JOBS_EVERY_MS) return;
-  await db.setMeta('jobs_at', String(Date.now()));
+  if (!(await db.claimJobSlot('jobs_at', JOBS_EVERY_MS))) return; // another request is on it
+  // Photos first: the 1-day promise should not wait on the other jobs.
+  try { await db.deletePhotosBefore(new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString()); }
+  catch (e) { console.error('[wsted] photo clean-up failed', e); }
   await store.runOverdueScan();
   await store.runClaimExpiry();
-  await db.deletePhotosBefore(new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString());
 }

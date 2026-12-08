@@ -19,7 +19,7 @@ describe('DEMO_SPOT', () => {
     });
   }
 
-  it('scatters demo reports 20 to 40 m from the spot, in the same zone, and consecutive ones apart', () => {
+  it('scatters demo reports 20 to 90 m from the spot, in the same zone, and consecutive ones apart', () => {
     for (let n = 0; n < 60; n++) {
       const p = scatteredDemoSpot(n);
       const d = distanceM(p, DEMO_SPOT);

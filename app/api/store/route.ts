@@ -15,6 +15,7 @@ export async function POST(req: Request) {
   let body: { method?: string; args?: unknown[] };
   try { body = await req.json(); } catch { return Response.json({ ok: false, code: 'not_found', message: 'Bad request' }, { status: 400 }); }
   const method = body.method as RemoteMethod;
+  if (body.args !== undefined && !Array.isArray(body.args)) return Response.json({ ok: false, code: 'not_found', message: 'Bad request' }, { status: 400 });
   if (!REMOTE_METHODS.includes(method)) return Response.json({ ok: false, code: 'not_found', message: 'Unknown method' }, { status: 404 });
 
   try {

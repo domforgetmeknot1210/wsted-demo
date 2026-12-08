@@ -22,14 +22,14 @@ export const DEMO_OFFSET_M = Math.round(RULES.onSiteRadiusM / 4);
 export { DEMO_SPOT };
 
 /** How far "Use demo location" scatters residents around DEMO_SPOT, so back-to-back demo reports are not duplicates. */
-export const DEMO_SCATTER_M = 40;
+export const DEMO_SCATTER_M = 90;
 
 /**
- * DEMO_SPOT moved 20 to 40 m, a different direction each time (steps of 137.5°), so back-to-back demo reports
+ * DEMO_SPOT moved 20 to 90 m, a different direction each time (steps of 137.5°), so back-to-back demo reports
  * land at least 15 m apart and are never flagged as duplicates. Call it from a click handler, not during render.
  */
 export function scatteredDemoSpot(step: number = nextScatterStep()): Point {
-  const r = DEMO_SCATTER_M / 2 + (step % 3) * (DEMO_SCATTER_M / 4);
+  const r = 20 + (step % 4) * ((DEMO_SCATTER_M - 20) / 3); // rings at 20, 43, 67 and 90 m
   const a = (step * 137.5 * Math.PI) / 180;
   const lat = DEMO_SPOT.lat + (r * Math.cos(a)) / 111_320;
   const lng = DEMO_SPOT.lng + (r * Math.sin(a)) / (111_320 * Math.cos((DEMO_SPOT.lat * Math.PI) / 180));
@@ -38,7 +38,11 @@ export function scatteredDemoSpot(step: number = nextScatterStep()): Point {
 
 function nextScatterStep(): number {
   if (typeof localStorage === 'undefined') return 0;
-  const n = Number(localStorage.getItem('wsted.demoStep') ?? Math.floor(Math.random() * 8)) + 1;
+  // Start each phone at its own step (from its device id), so phones in one demo spread out too.
+  const device = localStorage.getItem('wsted.device') ?? '';
+  let seed = 0;
+  for (const ch of device) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
+  const n = Number(localStorage.getItem('wsted.demoStep') ?? (device ? seed : Math.floor(Math.random() * 997))) + 1;
   localStorage.setItem('wsted.demoStep', String(n % 1000));
   return n;
 }

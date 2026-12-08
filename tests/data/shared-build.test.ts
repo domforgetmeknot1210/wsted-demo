@@ -22,7 +22,7 @@ describe.skipIf(!pg)('shared build', () => {
   const clock = { now: '2026-12-08T15:00:00.000Z' };
   let actor: string | null = null;
   const store = () => new CoreStore({
-    db: pg!.db, now: () => clock.now, keepLiveOnReset: true, sanitizePhoto: async (b) => b,
+    db: pg!.db, now: () => clock.now, keepLiveOnReset: true, sanitizePhoto: async (b) => b, storePhoto: (p) => pg!.storePhoto(p),
     seed: (now) => generateSeed({ now }), session: { get: () => actor, set: (id) => { actor = id; } },
   });
 
@@ -59,5 +59,20 @@ describe.skipIf(!pg)('shared build', () => {
     await s.signInAs('admin');
     expect(await s.listPhotos({ tagId: tag.id })).toHaveLength(0);
     expect((await s.getTag(tag.id)).id).toBe(tag.id);
+  });
+
+  it('Reset deletes the files of photos it does not keep (crew photos on generated tags)', async () => {
+    const s = store();
+    await s.resetDemo();
+    await s.signInAs('contractor-1');
+    const job = (await s.listQueue()).find((i) => i.tag && i.tag.status !== 'assigned' && i.tag.assigneeId !== 'contractor-1')?.tag
+      ?? (await s.listQueue()).find((i) => i.tag)!.tag!;
+    if (job.status !== 'assigned') await s.assignTag(job.id, 'contractor-1');
+    await s.arrive(job.id, job.point);
+    await s.confirmClean(job.id, new Blob(['after'], { type: 'image/jpeg' }), job.point);
+    expect(files.size).toBe(1);
+    await s.signInAs('admin');
+    await s.resetDemo();
+    expect(files.size).toBe(0);
   });
 });

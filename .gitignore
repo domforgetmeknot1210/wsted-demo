@@ -45,3 +45,4 @@ next-env.d.ts
 # Supabase local stack
 supabase/.temp/
 supabase/.branches/
+/2026-*-pr-description.md

@@ -14,6 +14,9 @@ export const RULES = {
   onTimeTarget: 0.9,
   newReporterModeration: 3,
   reportRateLimitPerHour: 10,
+  /** Bags one resident can log in one drop, and one crew service can record. Larger values are capped. */
+  maxBagsPerDrop: 10,
+  maxBagsPerService: 100,
   h3Resolution: 10,
   minCleanupsForHexMedian: 3,
   repeatHotspotDays: 4,

@@ -10,6 +10,7 @@ import { encodeArgs, REMOTE_METHODS, type RemoteMethod } from './wire';
 const DEVICE_KEY = 'wsted.device';
 const ACTOR_KEY = 'wsted.actor';
 const TOPIC = 'wsted';
+const SIGNED_OUT = '-';
 
 export interface RemoteStoreOptions {
   supabaseUrl: string;
@@ -42,7 +43,7 @@ export class RemoteStore {
     }
   }
 
-  private get actor(): string | null { return sessionStorage.getItem(ACTOR_KEY); }
+  private get actor(): string | null { const v = sessionStorage.getItem(ACTOR_KEY); return v === SIGNED_OUT ? null : v; }
   private set actor(id: string | null) { if (id) sessionStorage.setItem(ACTOR_KEY, id); else sessionStorage.removeItem(ACTOR_KEY); }
 
   private async call<T>(method: RemoteMethod, args: unknown[]): Promise<T> {
@@ -58,20 +59,35 @@ export class RemoteStore {
     const json = await res.json().catch(() => ({ ok: false, code: 'not_implemented', message: 'Server error' }));
     if (!json.ok) throw new DataError((json.code ?? 'not_implemented') as DataErrorCode, json.message, json.detail);
     // Our own change: tell this tab right away (other screens hear it through Realtime).
-    if (!/^(list|get|whoami|check|metrics|heatmap|export|neighborhood)/.test(method)) {
-      for (const channel of ['tags', 'dropoffs', 'notifications', 'profiles', 'zones'] as const) this.deliver({ channel });
-    }
+    if (!/^(list|get|whoami|check|metrics|heatmap|export|neighborhood)/.test(method)) this.soon({ channel: 'tags' });
     return json.result as T;
   }
 
   private deliver(m: ChangeMessage) { this.listeners.forEach((l) => l(m)); }
 
+  // Changes arrive in bursts (our own write, then its echo through Realtime, often several channels at once).
+  // Screens reload on each message, so collect a burst and pass each channel on once.
+  private pending = new Map<string, ChangeMessage>();
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private soon(m: ChangeMessage) {
+    this.pending.set(m.channel, m);
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      const batch = [...this.pending.values()];
+      this.pending.clear(); this.flushTimer = null;
+      batch.forEach((x) => this.deliver(x));
+    }, 250);
+  }
+
   // ---------- session: per tab, like the browser build ----------
 
+  /** Shared build: a tab that has not picked a demo account is this phone's own resident account. */
   async whoami(): Promise<Profile | null> {
-    if (!this.actor) return null;
+    if (this.signedOut) return null;
     return this.call<Profile>('whoami', []);
   }
+
+  private get signedOut(): boolean { return sessionStorage.getItem(ACTOR_KEY) === SIGNED_OUT; }
 
   async signInAs(userId: string): Promise<Profile> {
     const p = await this.call<Profile>('signInAs', [userId]);
@@ -81,7 +97,7 @@ export class RemoteStore {
   }
 
   async signOut(): Promise<void> {
-    this.actor = null;
+    sessionStorage.setItem(ACTOR_KEY, SIGNED_OUT);
     this.deliver({ channel: 'session' });
   }
 
@@ -111,7 +127,7 @@ export class RemoteStore {
     const client = createClient(this.opts.supabaseUrl, this.opts.supabaseKey, { auth: { persistSession: false } });
     this.realtime = client
       .channel(TOPIC)
-      .on('broadcast', { event: 'change' }, ({ payload }) => this.deliver(payload as ChangeMessage))
+      .on('broadcast', { event: 'change' }, ({ payload }) => this.soon(payload as ChangeMessage))
       .subscribe();
   }
 }

@@ -52,12 +52,37 @@ export class PgDocDb {
   /** The connection to use: the open transaction if there is one. */
   q(): Sql { return this.tx.getStore() ?? this.sql; }
 
+  private cleared: string[] = [];
+  noteClearedFiles(paths: string[]) { this.cleared.push(...paths); }
+
   async transaction<R>(fn: () => Promise<R>): Promise<R> {
     if (this.tx.getStore()) return fn(); // already inside one
-    return this.sql.begin(async (t) => {
+    const result = await (this.sql.begin(async (t) => {
       await t`select pg_advisory_xact_lock(${WRITE_LOCK})`;
       return this.tx.run(t as unknown as Sql, fn);
-    }) as Promise<R>;
+    }) as Promise<R>);
+    await this.sweepClearedFiles();
+    return result;
+  }
+
+  /** After a reset commits: delete files whose photo rows were not put back. */
+  private async sweepClearedFiles() {
+    if (!this.cleared.length) return;
+    const paths = [...new Set(this.cleared)];
+    this.cleared = [];
+    const kept = new Set((await this.sql<{ path: string }[]>`
+      select data->>'path' as path from wsted_photos where data->>'path' in ${this.sql(paths)}`).map((r) => r.path));
+    const gone = paths.filter((p) => !kept.has(p));
+    if (gone.length) await this.files.remove(gone);
+  }
+
+  /** Saves a photo's bytes to file storage now (outside any transaction); returns the record without them. */
+  async storePhoto(p: Photo): Promise<Photo> {
+    if (!p.blob) return p;
+    const path = photoPath(p);
+    await this.files.put(path, p.blob);
+    const { blob: _b, url: _u, ...rest } = p; void _b; void _u;
+    return { ...rest, path } as Photo;
   }
 
   /** Photos older than `cutoff` (ISO time): their files and rows are deleted; tags and events stay. */
@@ -69,6 +94,17 @@ export class PgDocDb {
     if (paths.length) await this.files.remove(paths);
     await this.sql`delete from wsted_photos where id in ${this.sql(old.map((r) => r.id))}`;
     return old.length;
+  }
+
+  /** True for exactly one caller per `everyMs`: an atomic check-and-set on a timestamp. */
+  async claimJobSlot(key: string, everyMs: number): Promise<boolean> {
+    const now = Date.now();
+    const rows = await this.sql`
+      insert into wsted_meta (key, value) values (${key}, ${String(now)})
+      on conflict (key) do update set value = excluded.value
+        where wsted_meta.value::bigint < ${now - everyMs}
+      returning key`;
+    return rows.length > 0;
   }
 
   async getMeta(key: string): Promise<string | null> {
@@ -88,20 +124,30 @@ export class PgDocDb {
 }
 
 interface Hooks<T> {
+  /** Before a table is cleared: file paths that may need deleting. */
+  beforeClear?(rows: T[]): Promise<string[]>;
   /** Before a row is written: e.g. move a photo's bytes to file storage. */
   beforeWrite?(row: T): Promise<T>;
   /** After rows are read: e.g. add a signed link for a stored photo. */
   afterRead?(rows: T[]): Promise<T[]>;
 }
 
+const photoPath = (p: Photo) => `${p.tagId ?? p.dropoffId ?? 'misc'}/${p.id}.jpg`;
+
 function photoHooks(files: PhotoFiles): Hooks<Photo> {
   return {
     async beforeWrite(p) {
+      // Normally stored already (storePhoto); this is the fallback so bytes never land in the table.
       if (!p.blob) { const { url: _url, ...rest } = p; void _url; return rest as Photo; }
-      const path = `${p.tagId ?? p.dropoffId ?? 'misc'}/${p.id}.jpg`;
+      const path = photoPath(p);
       await files.put(path, p.blob);
       const { blob: _b, url: _u, ...rest } = p; void _b; void _u;
       return { ...rest, path } as Photo;
+    },
+    async beforeClear(rows) {
+      // Reset clears the photo table and puts back only the photos it keeps (same id and path), so remove
+      // the files of the rest once the transaction has committed.
+      return rows.map((r) => (r as Photo & { path?: string }).path).filter((x): x is string => !!x);
     },
     async afterRead(rows) {
       return Promise.all(rows.map(async (p) => {
@@ -166,6 +212,10 @@ class PgTable<T extends Row> implements DocTable<T> {
   }
 
   async clear() {
+    if (this.hooks.beforeClear) {
+      const rows = await this.sql<{ data: T }[]>`select data from ${this.sql(this.name)}`;
+      this.owner.noteClearedFiles(await this.hooks.beforeClear(rows.map((r) => r.data)));
+    }
     await this.sql`delete from ${this.sql(this.name)}`;
   }
 

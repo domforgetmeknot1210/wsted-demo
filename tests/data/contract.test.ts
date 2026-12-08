@@ -64,7 +64,8 @@ const memoryFiles = (): PhotoFiles => {
     remove: async (paths) => { paths.forEach((x) => files.delete(x)); },
   };
 };
-const pgSql = PG_URL ? postgres(PG_URL, { max: 4, onnotice: () => {} }) : null;
+// Same connection settings as the hosted build (the Supabase pooler does not allow prepared statements).
+const pgSql = PG_URL ? postgres(PG_URL, { max: 4, prepare: false, onnotice: () => {} }) : null;
 const pg = pgSql ? new PgDocDb(pgSql, memoryFiles()) : null;
 
 async function makePg(): Promise<Harness> {
@@ -300,6 +301,12 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     await store.setDropoffStatus('d1', 'full');
     await store.signInAs('con');
     expect((await store.listNotifications()).some((n) => n.type === 'dropoff_full' && n.dropoffId === 'd1')).toBe(true);
+  });
+
+  it('R6, C7: bag counts are capped, so one phone cannot inflate the counter', async () => {
+    await store.signInAs('res');
+    expect((await store.logDrop('d1', NEAR, 1e9)).bags).toBe(10);
+    expect((await store.logDrop('d1', NEAR, -5)).bags).toBe(1);
   });
 
   it('R8: volunteering needs the code of conduct', async () => {

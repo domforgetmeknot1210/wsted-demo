@@ -20,6 +20,7 @@ import { computeHeatmap, computeMetrics, type Metrics } from '@/lib/rules/metric
 const addMinutes = (iso: string, m: number) => new Date(Date.parse(iso) + m * 60_000).toISOString();
 const inPeriod = (at: string, p: Period) => at >= p.from && at < p.to;
 const toPublic = ({ id, point, status, createdAt, cleanedAt }: Tag): PublicTag => ({ id, point, status, createdAt, cleanedAt });
+const capBags = (n: number, max: number) => Math.min(max, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
 const inBounds = (p: Point, b?: Bounds) => !b || (p.lat <= b.north && p.lat >= b.south && p.lng <= b.east && p.lng >= b.west);
 
 export interface SessionPort { get(): string | null; set(id: string | null): void }
@@ -36,6 +37,11 @@ export interface CoreDeps {
   broadcast?: (m: ChangeMessage) => void;
   /** Shared build: Reset demo keeps real (live) reports and their history, and replaces only generated data. */
   keepLiveOnReset?: boolean;
+  /**
+   * Shared build: saves a photo's bytes to file storage and returns the record without them. Runs before any
+   * write transaction, so uploads never hold the write lock.
+   */
+  storePhoto?: (photo: Photo) => Promise<Photo>;
 }
 
 export class CoreStore implements DataStore {
@@ -46,6 +52,7 @@ export class CoreStore implements DataStore {
   private session: SessionPort;
   private broadcast: (m: ChangeMessage) => void;
   private keepLiveOnReset: boolean;
+  private storePhoto?: (photo: Photo) => Promise<Photo>;
   private listeners = new Set<(m: ChangeMessage) => void>();
 
   constructor(deps: CoreDeps) {
@@ -58,6 +65,7 @@ export class CoreStore implements DataStore {
     this.session = deps.session;
     this.broadcast = deps.broadcast ?? (() => {});
     this.keepLiveOnReset = deps.keepLiveOnReset ?? false;
+    this.storePhoto = deps.storePhoto;
   }
 
   private get actorId(): string | null { return this.session.get(); }
@@ -110,7 +118,8 @@ export class CoreStore implements DataStore {
   private async cleanPhoto(kind: PhotoKind, blob: Blob | undefined, point: Point, ref: { tagId?: string; dropoffId?: string }): Promise<Photo | null> {
     if (!blob) return null;
     const clean = await this.sanitize(blob); // throws before anything is written
-    return { id: newId('ph'), kind, blob: clean, point, takenAt: this.now(), ...ref };
+    const photo: Photo = { id: newId('ph'), kind, blob: clean, point, takenAt: this.now(), ...ref };
+    return this.storePhoto ? this.storePhoto(photo) : photo;
   }
 
   private async notify(userIds: string[], type: NotificationType, ref: { tagId?: string; dropoffId?: string }) {
@@ -268,7 +277,7 @@ export class CoreStore implements DataStore {
     const d = await this.getDropoff(dropoffId);
     this.assertNear(point, d.point);
     if (d.status !== 'available') throw new DataError('bad_transition', 'This drop-off is not taking bags right now');
-    const log = await this.addLog(d.id, me.id, 'drop', bags);
+    const log = await this.addLog(d.id, me.id, 'drop', capBags(bags, RULES.maxBagsPerDrop));
     this.emit({ channel: 'dropoffs', id: d.id });
     return log;
   }
@@ -413,6 +422,7 @@ export class CoreStore implements DataStore {
   }
 
   async serviceDropoff(dropoffId: string, photo: Blob | undefined, bags: number, point: Point) {
+    bags = capBags(bags, RULES.maxBagsPerService);
     const me = await this.need(['contractor']);
     const d = await this.getDropoff(dropoffId);
     this.assertNear(point, d.point);

@@ -72,8 +72,10 @@ export default function LiveLogPage() {
   useEffect(() => {
     if (!store) return;
     const first = setTimeout(load, 0);
-    const off = store.subscribe('all', () => { load(); });
-    return () => { clearTimeout(first); off(); };
+    // One reload per burst of changes.
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const off = store.subscribe('all', () => { if (t) clearTimeout(t); t = setTimeout(load, 300); });
+    return () => { clearTimeout(first); if (t) clearTimeout(t); off(); };
   }, [store, load]);
 
   const lines: ActivityLine[] = useMemo(() => (ctx ? events.map((e) => activityLine(e, ctx)) : []), [events, ctx]);
