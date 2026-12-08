@@ -1,0 +1,111 @@
+'use client';
+// Shared admin header: wordmark, nav, Reset demo, role switcher. Gates the page on an admin session.
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { RoleSwitcher } from '@/components/RoleSwitcher';
+import { useStore } from '@/components/useStore';
+import type { Profile } from '@/lib/data/types';
+import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
+
+const NAV = [
+  { href: '/admin', label: 'Live' },
+  { href: '/admin/heatmaps', label: 'Heat maps' },
+  { href: '/admin/dropoffs', label: 'Drop-offs' },
+  { href: '/admin/moderation', label: 'Moderation' },
+  { href: '/admin/settings', label: 'Settings' },
+];
+
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  const store = useStore();
+  const pathname = usePathname();
+  const [me, setMe] = useState<Profile | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!store) return;
+    const who = await store.whoami().catch(() => null);
+    setMe(who);
+    setChecked(true);
+  }, [store]);
+
+  // The role switcher changes the session without a navigation, so the session is re-read now and then.
+  useEffect(() => {
+    if (!store) return;
+    const first = setTimeout(refresh, 0);
+    const poll = setInterval(refresh, 2000);
+    return () => { clearTimeout(first); clearInterval(poll); };
+  }, [store, refresh]);
+
+  async function reset() {
+    if (!store) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      await store.signInAs(DEMO_ACCOUNTS.admin).catch(() => {}); // demo: the presenter resets as admin
+      await store.resetDemo();
+      await store.signInAs(DEMO_ACCOUNTS.admin);
+      await store.runOverdueScan();
+      await refresh();
+    } catch {
+      setNote('Reset did not finish. Try again.');
+    }
+    setBusy(false);
+  }
+
+  async function viewAsAdmin() {
+    if (!store) return;
+    try { await store.signInAs(DEMO_ACCOUNTS.admin); setNote(null); await refresh(); } catch { setNote('No demo accounts yet. Press Reset demo first.'); }
+  }
+
+  const isAdmin = me?.role === 'admin';
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-rule bg-card px-4 py-3 md:px-8">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <span className="font-mono text-base font-bold tracking-[0.08em]">WSTED OPS</span>
+          <nav aria-label="Admin" className="flex flex-wrap gap-1 text-sm">
+            {NAV.map((n) => {
+              const active = n.href === '/admin' ? pathname === '/admin' : pathname.startsWith(n.href);
+              return (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-11 items-center rounded-lg px-3 ${active ? 'bg-ink font-semibold text-ground' : 'text-ink hover:bg-rule'}`}
+                >
+                  {n.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <button onClick={reset} disabled={!store || busy} className="h-11 rounded-lg border border-ink px-4 text-sm font-semibold disabled:opacity-40">
+            {busy ? 'Resetting…' : 'Reset demo'}
+          </button>
+          <RoleSwitcher />
+        </div>
+      </header>
+
+      {note && <p role="alert" className="border-b border-rule bg-card px-4 py-2 text-sm md:px-8">{note}</p>}
+
+      {!checked ? (
+        <p className="label px-4 py-8 md:px-8">Loading…</p>
+      ) : isAdmin ? (
+        children
+      ) : (
+        <main className="mx-auto w-full max-w-[1440px] px-4 py-8 md:px-8">
+          <div className="flex max-w-xl flex-col gap-3 rounded-xl border border-rule bg-card p-6">
+            <p className="text-lg font-semibold">Admin screens need an admin account.</p>
+            <p className="text-quiet">{me ? `This tab is signed in as ${me.displayName} (${me.role}).` : 'This tab is not signed in.'} Choose Admin in the role switcher, or use the button.</p>
+            <button onClick={viewAsAdmin} disabled={!store} className="h-11 w-fit rounded-lg bg-blue px-4 text-sm font-semibold text-ground disabled:opacity-40">View as admin</button>
+          </div>
+        </main>
+      )}
+    </div>
+  );
+}

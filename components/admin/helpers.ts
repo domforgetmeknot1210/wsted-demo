@@ -1,0 +1,94 @@
+// Pure helpers for the admin screens: periods, heat colour scale, box select, auto-assign choice, formatting.
+import type { Bounds, Period, Profile, Tag } from '@/lib/data/types';
+
+export type PeriodKey = 'day' | 'week' | 'two_weeks';
+export const PERIODS: { key: PeriodKey; label: string; days: number }[] = [
+  { key: 'day', label: 'Day', days: 1 },
+  { key: 'week', label: 'Week', days: 7 },
+  { key: 'two_weeks', label: '2 weeks', days: 14 },
+];
+
+const DAY_MS = 864e5;
+
+export function periodFor(key: PeriodKey, now: string): Period {
+  const days = PERIODS.find((p) => p.key === key)?.days ?? 7;
+  return { from: new Date(Date.parse(now) - days * DAY_MS).toISOString(), to: now };
+}
+
+/** Whole days covered by a period, at least one. */
+export function periodDays(p: Period): number {
+  return Math.max(1, Math.round((Date.parse(p.to) - Date.parse(p.from)) / DAY_MS));
+}
+
+export function csvFilename(key: PeriodKey, now: string): string {
+  return `wsted-export-${key.replace('_', '-')}-${now.slice(0, 10)}.csv`;
+}
+
+// ---------- heat scale ----------
+
+export const HEAT_MIN_OPACITY = 0.12;
+export const HEAT_MAX_OPACITY = 0.8;
+
+export function heatRange(values: number[]): { min: number; max: number } {
+  if (!values.length) return { min: 0, max: 0 };
+  return { min: Math.min(...values), max: Math.max(...values) };
+}
+
+/** 0 to 1 position of a value in the range; a flat range reads as full. */
+export function heatRatio(value: number, min: number, max: number): number {
+  if (max <= min) return 1;
+  return Math.min(1, Math.max(0, (value - min) / (max - min)));
+}
+
+/** Opacity of the blue fill for a value: sequential, never reaching zero. */
+export function heatOpacity(value: number, min: number, max: number): number {
+  return HEAT_MIN_OPACITY + (HEAT_MAX_OPACITY - HEAT_MIN_OPACITY) * heatRatio(value, min, max);
+}
+
+// ---------- box select ----------
+
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface PxPoint { x: number; y: number }
+export interface LngLat { lng: number; lat: number }
+
+export function normalizeRect(a: PxPoint, b: PxPoint): Rect {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+}
+
+/** A drag shorter than this many pixels counts as a click, not a box. */
+export const MIN_BOX_PX = 6;
+export const isBox = (r: Rect) => r.w >= MIN_BOX_PX || r.h >= MIN_BOX_PX;
+
+export function boundsFromCorners(a: LngLat, b: LngLat): Bounds {
+  return { north: Math.max(a.lat, b.lat), south: Math.min(a.lat, b.lat), east: Math.max(a.lng, b.lng), west: Math.min(a.lng, b.lng) };
+}
+
+export function tagsInBounds<T extends { id: string; point: { lat: number; lng: number } }>(tags: T[], b: Bounds): string[] {
+  return tags.filter((t) => t.point.lat <= b.north && t.point.lat >= b.south && t.point.lng <= b.east && t.point.lng >= b.west).map((t) => t.id);
+}
+
+// ---------- dispatch ----------
+
+/** Tags an admin can dispatch: waiting for a crew. */
+export const isDispatchable = (t: Pick<Tag, 'status'>) => t.status === 'open' || t.status === 'overdue';
+
+export function jobLoad(tags: Tag[]): Map<string, number> {
+  const load = new Map<string, number>();
+  for (const t of tags) {
+    if (t.assigneeId && (t.status === 'assigned' || t.status === 'on_site')) load.set(t.assigneeId, (load.get(t.assigneeId) ?? 0) + 1);
+  }
+  return load;
+}
+
+/** On-shift contractor in the tag's zone with the fewest jobs; ties by id so the choice is stable. */
+export function pickContractor(tag: Pick<Tag, 'zoneId'>, contractors: Profile[], load: Map<string, number>): Profile | undefined {
+  return contractors
+    .filter((c) => c.role === 'contractor' && c.onShift && c.zoneId === tag.zoneId)
+    .sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.id.localeCompare(b.id))[0];
+}
+
+// ---------- formatting ----------
+
+export const fmtMin = (m: number | null) => (m === null ? '–' : m < 60 ? `${Math.round(m)} m` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} m`);
+export const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
+export const ageMinutes = (iso: string, now: string) => Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 60_000));
