@@ -6,6 +6,7 @@ export type DataErrorCode =
   | 'already_claimed'
   | 'not_found'
   | 'forbidden'
+  | 'conflict'
   | 'not_implemented';
 
 export class DataError extends Error {
