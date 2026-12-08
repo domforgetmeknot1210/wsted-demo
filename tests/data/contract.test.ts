@@ -156,6 +156,10 @@ describe('DataStore contract (LocalStore)', () => {
     const d = await store.serviceDropoff('d1', undefined, 6, NEAR);
     expect(d.status).toBe('available');
     expect(d.lastServicedAt).toBe(T0);
+    await store.signInAs('admin');
+    const logs = await store.listDropoffLogs({ dropoffId: 'd1' });
+    expect(logs.map((l) => l.kind).sort()).toEqual(['drop', 'full_report', 'serviced']); // same clock tick, so no order
+    expect(logs.find((l) => l.kind === 'serviced')?.bags).toBe(6);
     const stats = await store.neighborhoodStats({ from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' });
     expect(stats.bagsDroppedOff).toBe(2);
   });
@@ -243,6 +247,15 @@ describe('DataStore contract (LocalStore)', () => {
   it('only an admin can reset a loaded demo', async () => {
     await store.signInAs('res');
     expect(await code(store.resetDemo())).toBe('forbidden');
+  });
+
+  it('signing in tells this tab only', async () => {
+    const seen: string[] = [];
+    const off = store.subscribe('session', (m) => seen.push(m.id ?? 'out'));
+    await store.signInAs('res');
+    await store.signOut();
+    off();
+    expect(seen).toEqual(['res', 'out']);
   });
 
   it('notifies subscribers of changes', async () => {

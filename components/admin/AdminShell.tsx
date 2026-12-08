@@ -31,12 +31,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     setChecked(true);
   }, [store]);
 
-  // The role switcher changes the session without a navigation, so the session is re-read now and then.
+  // The role switcher changes the session without a navigation; the store tells this tab when it does.
   useEffect(() => {
     if (!store) return;
     const first = setTimeout(refresh, 0);
-    const poll = setInterval(refresh, 2000);
-    return () => { clearTimeout(first); clearInterval(poll); };
+    const off = store.subscribe('session', () => { refresh(); });
+    return () => { clearTimeout(first); off(); };
   }, [store, refresh]);
 
   async function reset() {

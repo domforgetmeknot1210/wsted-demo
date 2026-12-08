@@ -89,6 +89,11 @@ export class LocalStore implements DataStore {
     this.channel?.postMessage(msg);
   }
 
+  /** This tab only: the signed-in account is per tab, so other tabs must not hear it. */
+  private emitLocal(msg: ChangeMessage) {
+    this.listeners.forEach((l) => l(msg));
+  }
+
   private async actor(): Promise<Profile> {
     if (!this.actorId) throw new DataError('forbidden', 'Not signed in');
     const p = await this.db.profiles.get(this.actorId);
@@ -198,12 +203,14 @@ export class LocalStore implements DataStore {
     if (!p) throw new DataError('not_found', 'No such account');
     this.actorId = userId;
     if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(this.sessionKey, userId);
+    this.emitLocal({ channel: 'session', id: userId });
     return p;
   }
 
   async signOut() {
     this.actorId = null;
     if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(this.sessionKey);
+    this.emitLocal({ channel: 'session' });
   }
 
   async listProfiles(role?: Profile['role']) {
@@ -491,6 +498,14 @@ export class LocalStore implements DataStore {
 
   async listDropoffs() { return this.db.dropoffs.toArray(); }
   async listZones() { return this.db.zones.toArray(); }
+
+  async listDropoffLogs(filter?: { dropoffId?: string; period?: Period }) {
+    await this.need(['admin']);
+    const rows = filter?.dropoffId
+      ? await this.db.dropoffLogs.where('dropoffId').equals(filter.dropoffId).toArray()
+      : await this.db.dropoffLogs.toArray();
+    return rows.filter((l) => !filter?.period || inPeriod(l.at, filter.period)).sort((a, b) => b.at.localeCompare(a.at));
+  }
 
   async listEvents(period?: Period) {
     await this.need(['admin']);
