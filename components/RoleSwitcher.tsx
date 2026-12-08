@@ -49,7 +49,7 @@ export function RoleSwitcher() {
       <select
         id="role-switcher"
         className="h-11 rounded-lg border border-rule bg-card px-3 text-sm"
-        value={DEMO.find((d) => d.id === me?.id)?.id ?? ''}
+        value={DEMO.find((d) => d.id === me?.id)?.id ?? (me?.live && me.role === 'resident' ? DEMO_ACCOUNTS.resident : '')}
         onChange={(e) => { const d = DEMO.find((x) => x.id === e.target.value); if (d) pick(d.id, d.href); }}
       >
         <option value="" disabled>Choose a role</option>
