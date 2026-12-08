@@ -156,6 +156,10 @@ describe('DataStore contract (LocalStore)', () => {
     const d = await store.serviceDropoff('d1', undefined, 6, NEAR);
     expect(d.status).toBe('available');
     expect(d.lastServicedAt).toBe(T0);
+    await store.signInAs('admin');
+    const logs = await store.listDropoffLogs({ dropoffId: 'd1' });
+    expect(logs.map((l) => l.kind).sort()).toEqual(['drop', 'full_report', 'serviced']); // same clock tick, so no order
+    expect(logs.find((l) => l.kind === 'serviced')?.bags).toBe(6);
     const stats = await store.neighborhoodStats({ from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' });
     expect(stats.bagsDroppedOff).toBe(2);
   });
@@ -168,7 +172,10 @@ describe('DataStore contract (LocalStore)', () => {
     const m = await store.metrics(period);
     expect(m.reports).toBe(1); // the fixture tag has no 'reported' event; only the new one counts
     const cells = await store.heatmap('volume', period);
-    expect(cells.reduce((s, c) => s + c.value, 0)).toBe(2);
+    // Heat maps read events too, so the event-less fixture tag is left out here as well (it was 2 when
+    // the volume layer read tag.createdAt).
+    expect(cells.reduce((s, c) => s + c.value, 0)).toBe(1);
+    expect(cells.reduce((s, c) => s + c.value, 0)).toBe(m.reports);
     expect((await store.metrics(period, { zoneId: 'south-side' })).reports).toBe(0);
     const csv = await store.exportCsv(period);
     expect(csv.split('\n')).toHaveLength(3);
@@ -231,6 +238,25 @@ describe('DataStore contract (LocalStore)', () => {
     expect((await store.listEvents()).some((e) => e.subjectId === 'd1' && e.to === 'out_of_service')).toBe(true);
   });
 
+  it('C2: the job just accepted is first in my queue', async () => {
+    await store.signInAs('con');
+    await store.assignTag('old', 'con');
+    clock.now = new Date(Date.parse(clock.now) + 60_000).toISOString();
+    await store.signInAs('res');
+    const t = await store.createTag({ point: P, size: 'small', surface: 'curb' });
+    await store.signInAs('con');
+    await store.assignTag(t.id, 'con');
+    const q = await store.listQueue();
+    expect(q.filter((i) => i.tag?.assigneeId === 'con').map((i) => i.tag!.id).slice(0, 2)).toEqual([t.id, 'old']);
+  });
+
+  it('A2: admin marking a drop-off full alerts the crew on shift in its zone', async () => {
+    await store.signInAs('admin');
+    await store.setDropoffStatus('d1', 'full');
+    await store.signInAs('con');
+    expect((await store.listNotifications()).some((n) => n.type === 'dropoff_full' && n.dropoffId === 'd1')).toBe(true);
+  });
+
   it('R8: volunteering needs the code of conduct', async () => {
     await store.signInAs('res');
     expect(await code(store.setVolunteer(true))).toBe('forbidden');
@@ -240,6 +266,15 @@ describe('DataStore contract (LocalStore)', () => {
   it('only an admin can reset a loaded demo', async () => {
     await store.signInAs('res');
     expect(await code(store.resetDemo())).toBe('forbidden');
+  });
+
+  it('signing in tells this tab only', async () => {
+    const seen: string[] = [];
+    const off = store.subscribe('session', (m) => seen.push(m.id ?? 'out'));
+    await store.signInAs('res');
+    await store.signOut();
+    off();
+    expect(seen).toEqual(['res', 'out']);
   });
 
   it('notifies subscribers of changes', async () => {

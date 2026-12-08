@@ -2,14 +2,14 @@
 
 Runs the same on one laptop (four tabs) or across phones and a laptop. The Playwright test `tests/e2e/demo-script.spec.ts` follows these steps exactly, so if the test passes, the demo works.
 
-**Before you start:** admin view, press **Reset demo**. Simulate off for steps 1 to 7; turn it on at the end if there are questions.
+**Before you start:** admin view, press **Reset demo**. Simulate off for steps 1 to 7; turn it on at the end if there are questions. Away from Williamsburg, use **Use demo location** on the resident and crew screens: it places the resident inside the demo contractor's zone and the crew within a few metres of the job.
 
 | # | Who | Do | Viewer sees | Stories |
 | --- | --- | --- | --- | --- |
-| 1 | Admin | Open Live, then Heat maps, last 7 days | Two weeks of Williamsburg; South Side zone below SLA; two repeat hot spots | A1, A3, A4 |
+| 1 | Admin | Open Live, then Heat maps, last 7 days | Two weeks of Williamsburg; South Side below the 90% on-time target; two repeat hot spots | A1, A3, A4 |
 | 2 | Resident | Tap **Report waste**, take a photo, pick Large and Sidewalk, send | A pulsing WSTED mark lands on the map; the photo is never shown | R1, R2, R4 |
 | 3 | Resident | Report the same spot again | "Already reported nearby" card; tap **Same one** | R3 |
-| 4 | Contractor | Shift on; alert arrives; **Accept**; **Navigate** | Tag moves to the top of the queue as Assigned; admin map updates | C1–C4, A1 |
+| 4 | Contractor | Already on shift (check the toggle); alert arrives; **Accept**; **Navigate** | Tag moves to the top of the queue as Assigned; admin map updates | C1–C4, A1 |
 | 5 | Contractor | **Arrived**, take the after photo, **Confirm cleaned** | On-site check passes (within 25 m); tag turns Cleaned | C5 |
 | 6 | Resident | Open **My reports** | "Cleaned" with the time from report to clean | R5 |
 | 7 | Volunteer | Open **Nearby**; **Claim for 30 min**; clean and confirm | Same after-photo check; counts as cleaned by a neighbor | V1, V2, R7 |

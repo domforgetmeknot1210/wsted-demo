@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import type { Profile } from '@/lib/data/types';
 import { useStore } from './useStore';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
+import { DEMO_MODE } from '@/lib/ui/demo';
 
 const DEMO: { id: string; label: string; href: string }[] = [
   { id: DEMO_ACCOUNTS.resident, label: 'Resident', href: '/r' },
@@ -13,7 +14,7 @@ const DEMO: { id: string; label: string; href: string }[] = [
 ];
 
 // On in local development by default; set NEXT_PUBLIC_DEMO_MODE=true on deployed demos.
-const SHOW = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_DEMO_MODE !== 'false');
+const SHOW = DEMO_MODE;
 
 /** Presenter menu to jump between demo accounts. Each tab keeps its own account. */
 export function RoleSwitcher() {
@@ -22,7 +23,13 @@ export function RoleSwitcher() {
   const [me, setMe] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { store?.whoami().then(setMe); }, [store]);
+  useEffect(() => {
+    if (!store) return;
+    const read = () => { store.whoami().then(setMe); };
+    const first = setTimeout(read, 0);
+    const off = store.subscribe('session', read); // auto sign-in, Reset, View as admin
+    return () => { clearTimeout(first); off(); };
+  }, [store]);
   if (!SHOW) return null;
 
   async function pick(id: string, href: string) {
@@ -48,7 +55,7 @@ export function RoleSwitcher() {
         <option value="" disabled>Choose a role</option>
         {DEMO.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
       </select>
-      {error && <p role="alert" className="text-xs text-overdue">{error}</p>}
+      {error && <p role="alert" className="text-sm text-ink"><span aria-hidden="true">⚠︎ </span>Problem: {error}</p>}
     </div>
   );
 }

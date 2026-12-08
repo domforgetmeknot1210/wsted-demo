@@ -25,7 +25,7 @@ export interface QueueItem {
   ageMinutes: number;
 }
 
-export type Channel = 'tags' | 'dropoffs' | 'notifications' | 'profiles' | 'zones' | 'all';
+export type Channel = 'tags' | 'dropoffs' | 'notifications' | 'profiles' | 'zones' | 'session' | 'all';
 
 export interface MetricsFilters { zoneId?: string }
 export interface ChangeMessage { channel: Exclude<Channel, 'all'>; id?: string }
@@ -73,9 +73,11 @@ export interface DataStore {
   // Admin (A1–A8)
   listTags(filter?: { statuses?: Tag['status'][] }): Promise<Tag[]>;
   listDropoffs(): Promise<Dropoff[]>;
+  /** Drops, full reports and services, newest first (A7 bag totals and service history). */
+  listDropoffLogs(filter?: { dropoffId?: string; period?: Period }): Promise<DropoffLog[]>;
   listZones(): Promise<Zone[]>;
   listEvents(period?: Period): Promise<StatusEvent[]>;
-  moderate(tagId: string, decision: 'approve' | 'reject'): Promise<Tag>;
+  moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate'): Promise<Tag>;
   upsertZone(zone: Zone): Promise<Zone>;
   /** Adds or moves a drop-off. Status is not set here; use setDropoffStatus. */
   upsertDropoff(dropoff: Omit<Dropoff, 'status' | 'lastServicedAt'> & { status?: DropoffStatus }): Promise<Dropoff>;

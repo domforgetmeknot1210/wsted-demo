@@ -30,3 +30,11 @@ export function visibleOnPublicMap(tag: Tag, now: string, cfg = RULES): boolean 
 export function minutesToClean(tag: Tag): number | null {
   return tag.cleanedAt ? minutesBetween(tag.createdAt, tag.cleanedAt) : null;
 }
+
+/**
+ * Whether a zone is below the on-time target: fewer than RULES.onTimeTarget of its cleaned tags were
+ * cleaned within the zone's overdue threshold. (The metrics field is still called slaMet.) No data, no flag.
+ */
+export function zoneBelowTarget(m: { slaMet: number | null }, target: number = RULES.onTimeTarget): boolean {
+  return m.slaMet !== null && m.slaMet < target;
+}

@@ -14,7 +14,7 @@ import { distanceM, h3For, insideDemoArea, zoneFor } from '@/lib/rules/geo';
 import { findDuplicates } from '@/lib/rules/dedupe';
 import { claimExpired, isOverdue, minutesToClean, needsRealert, visibleOnPublicMap } from '@/lib/rules/sla';
 import { ACTIVE_TAG_STATUSES, newId, reportTag, transitionDropoff, transitionTag } from '@/lib/rules/stateMachine';
-import { computeMetrics, median, type Metrics } from '@/lib/rules/metrics';
+import { computeHeatmap, computeMetrics, type Metrics } from '@/lib/rules/metrics';
 
 class WstedDB extends Dexie {
   profiles!: Table<Profile, string>;
@@ -87,6 +87,11 @@ export class LocalStore implements DataStore {
   private emit(msg: ChangeMessage) {
     this.listeners.forEach((l) => l(msg));
     this.channel?.postMessage(msg);
+  }
+
+  /** This tab only: the signed-in account is per tab, so other tabs must not hear it. */
+  private emitLocal(msg: ChangeMessage) {
+    this.listeners.forEach((l) => l(msg));
   }
 
   private async actor(): Promise<Profile> {
@@ -198,12 +203,14 @@ export class LocalStore implements DataStore {
     if (!p) throw new DataError('not_found', 'No such account');
     this.actorId = userId;
     if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(this.sessionKey, userId);
+    this.emitLocal({ channel: 'session', id: userId });
     return p;
   }
 
   async signOut() {
     this.actorId = null;
     if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(this.sessionKey);
+    this.emitLocal({ channel: 'session' });
   }
 
   async listProfiles(role?: Profile['role']) {
@@ -338,7 +345,7 @@ export class LocalStore implements DataStore {
 
     const mine = tags.filter((t) => t.assigneeId === me.id && (t.status === 'assigned' || t.status === 'on_site'));
     const open = tags.filter((t) => (t.status === 'open' || t.status === 'overdue') && (
-      me.role === 'contractor' ? t.zoneId === me.zoneId : !from || distanceM(from, t.point) <= (me.volunteerRadiusM ?? RULES.defaultVolunteerRadiusM)
+      me.role === 'contractor' ? t.zoneId === me.zoneId : !!from && distanceM(from, t.point) <= (me.volunteerRadiusM ?? RULES.defaultVolunteerRadiusM)
     ));
     const items: QueueItem[] = [...mine, ...open].map((t) => ({ kind: 'tag', tag: t, distanceM: dist(t.point), ageMinutes: age(t.createdAt) }));
     if (me.role === 'contractor') {
@@ -350,7 +357,9 @@ export class LocalStore implements DataStore {
       }
     }
     const rank = (i: QueueItem) => (i.tag && i.tag.assigneeId === me.id ? 0 : 1);
-    return items.sort((a, b) => rank(a) - rank(b) || b.ageMinutes - a.ageMinutes || (a.distanceM ?? 0) - (b.distanceM ?? 0));
+    // My jobs: most recently accepted first, so the one just taken is on top. Everything else: oldest first.
+    const assigned = (i: QueueItem) => (rank(i) === 0 ? Date.parse(i.tag!.assignedAt ?? i.tag!.createdAt) : 0);
+    return items.sort((a, b) => rank(a) - rank(b) || assigned(b) - assigned(a) || b.ageMinutes - a.ageMinutes || (a.distanceM ?? 0) - (b.distanceM ?? 0));
   }
 
   async assignTag(tagId: string, userId: string) {
@@ -492,15 +501,23 @@ export class LocalStore implements DataStore {
   async listDropoffs() { return this.db.dropoffs.toArray(); }
   async listZones() { return this.db.zones.toArray(); }
 
+  async listDropoffLogs(filter?: { dropoffId?: string; period?: Period }) {
+    await this.need(['admin']);
+    const rows = filter?.dropoffId
+      ? await this.db.dropoffLogs.where('dropoffId').equals(filter.dropoffId).toArray()
+      : await this.db.dropoffLogs.toArray();
+    return rows.filter((l) => !filter?.period || inPeriod(l.at, filter.period)).sort((a, b) => b.at.localeCompare(a.at));
+  }
+
   async listEvents(period?: Period) {
     await this.need(['admin']);
     const all = await this.db.events.orderBy('at').toArray();
     return period ? all.filter((e) => inPeriod(e.at, period)) : all;
   }
 
-  async moderate(tagId: string, decision: 'approve' | 'reject') {
+  async moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate') {
     const me = await this.need(['admin']);
-    const next = await this.moveTag(tagId, decision === 'approve' ? 'open' : 'rejected', me.id);
+    const next = await this.moveTag(tagId, decision === 'approve' ? 'open' : 'rejected', me.id, { meta: reason ? { reason } : undefined });
     if (decision === 'approve') await this.notify(await this.onShiftIn(next.zoneId), 'new_tag', { tagId });
     return next;
   }
@@ -524,7 +541,10 @@ export class LocalStore implements DataStore {
 
   async setDropoffStatus(dropoffId: string, status: DropoffStatus) {
     const me = await this.need(['admin']);
-    return this.moveDropoff(dropoffId, status, me.id);
+    const d = await this.moveDropoff(dropoffId, status, me.id);
+    // Admin dispatch (A2): marking a drop-off full alerts the crew on shift in its zone, as a resident report does.
+    if (status === 'full') await this.notify(await this.onShiftIn(d.zoneId), 'dropoff_full', { dropoffId: d.id });
+    return d;
   }
 
   async metrics(period: Period, filters?: MetricsFilters): Promise<Metrics> {
@@ -537,19 +557,8 @@ export class LocalStore implements DataStore {
 
   async heatmap(layer: HeatmapLayer, period: Period): Promise<HeatCell[]> {
     await this.need(['admin']);
-    const tags = await this.db.tags.toArray();
-    const cells = new Map<string, number[]>();
-    const push = (h: string, v: number) => cells.set(h, [...(cells.get(h) ?? []), v]);
-    if (layer === 'volume') {
-      tags.filter((t) => t.status !== 'rejected' && inPeriod(t.createdAt, period)).forEach((t) => push(t.h3, 1));
-    } else {
-      tags.filter((t) => t.status === 'cleaned' && t.cleanedAt && inPeriod(t.cleanedAt, period))
-        .forEach((t) => push(t.h3, minutesToClean(t) ?? 0));
-    }
-    return [...cells].flatMap(([h3, vs]) => {
-      if (layer === 'median_minutes') return vs.length >= RULES.minCleanupsForHexMedian ? [{ h3, value: median(vs)! }] : [];
-      return [{ h3, value: vs.length }];
-    });
+    const [tags, events] = await Promise.all([this.db.tags.toArray(), this.db.events.toArray()]);
+    return computeHeatmap(layer, { tags, events, period });
   }
 
   async exportCsv(period: Period) {

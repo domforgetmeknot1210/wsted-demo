@@ -10,6 +10,8 @@ export const RULES = {
   defaultVolunteerRadiusM: 300,
   claimHoldMinutes: 30,
   cleanedFadeMinutes: 24 * 60,
+  /** On-time target: share of tags a zone should clean within its overdue threshold. Below it, the zone is flagged. */
+  onTimeTarget: 0.9,
   newReporterModeration: 3,
   reportRateLimitPerHour: 10,
   h3Resolution: 10,
