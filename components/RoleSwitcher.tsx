@@ -56,7 +56,7 @@ export function RoleSwitcher() {
         <option value="" disabled>Choose a role</option>
         {DEMO.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
       </select>
-      {error && <p role="alert" className="text-xs text-overdue">{error}</p>}
+      {error && <p role="alert" className="text-sm text-ink"><span aria-hidden="true">⚠︎ </span>Problem: {error}</p>}
     </div>
   );
 }
