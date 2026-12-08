@@ -30,3 +30,11 @@ export function visibleOnPublicMap(tag: Tag, now: string, cfg = RULES): boolean 
 export function minutesToClean(tag: Tag): number | null {
   return tag.cleanedAt ? minutesBetween(tag.createdAt, tag.cleanedAt) : null;
 }
+
+/**
+ * Whether a zone reads as missing its SLA on the admin heat map page: its median time to clean is past
+ * the zone's overdue threshold, or it has tags overdue right now. There is no separate SLA target yet.
+ */
+export function zoneMissedSla(m: { medianMinutesToClean: number | null; overdueNow: number }, zone: Pick<Zone, 'overdueMinutes'>): boolean {
+  return (m.medianMinutesToClean !== null && m.medianMinutesToClean > zone.overdueMinutes) || m.overdueNow > 0;
+}

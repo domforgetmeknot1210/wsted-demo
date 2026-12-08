@@ -345,7 +345,7 @@ export class LocalStore implements DataStore {
 
     const mine = tags.filter((t) => t.assigneeId === me.id && (t.status === 'assigned' || t.status === 'on_site'));
     const open = tags.filter((t) => (t.status === 'open' || t.status === 'overdue') && (
-      me.role === 'contractor' ? t.zoneId === me.zoneId : !from || distanceM(from, t.point) <= (me.volunteerRadiusM ?? RULES.defaultVolunteerRadiusM)
+      me.role === 'contractor' ? t.zoneId === me.zoneId : !!from && distanceM(from, t.point) <= (me.volunteerRadiusM ?? RULES.defaultVolunteerRadiusM)
     ));
     const items: QueueItem[] = [...mine, ...open].map((t) => ({ kind: 'tag', tag: t, distanceM: dist(t.point), ageMinutes: age(t.createdAt) }));
     if (me.role === 'contractor') {
@@ -513,9 +513,9 @@ export class LocalStore implements DataStore {
     return period ? all.filter((e) => inPeriod(e.at, period)) : all;
   }
 
-  async moderate(tagId: string, decision: 'approve' | 'reject') {
+  async moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate') {
     const me = await this.need(['admin']);
-    const next = await this.moveTag(tagId, decision === 'approve' ? 'open' : 'rejected', me.id);
+    const next = await this.moveTag(tagId, decision === 'approve' ? 'open' : 'rejected', me.id, { meta: reason ? { reason } : undefined });
     if (decision === 'approve') await this.notify(await this.onShiftIn(next.zoneId), 'new_tag', { tagId });
     return next;
   }

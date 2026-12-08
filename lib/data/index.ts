@@ -13,5 +13,5 @@ export function getStore(): DataStore {
   return store;
 }
 
-export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+export { DEMO_MODE } from '@/lib/ui/demo';
 export type { DataStore } from './DataStore';
