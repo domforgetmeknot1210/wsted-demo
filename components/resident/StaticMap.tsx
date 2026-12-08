@@ -49,7 +49,7 @@ export function StaticMap({ tags, dropoffs, now, user, selected, className = '' 
       {/* Covers the map so touches scroll the page instead of dragging the fixed view. */}
       <div className="absolute inset-0 z-10" aria-hidden="true">
         {ring && <span className="absolute size-9 -translate-x-1/2 -translate-y-1/2 rounded-lg border-[3px] border-ink" style={ring} />}
-        {me && <span className="absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-ground bg-blue shadow-[0_0_0_8px_rgba(0,34,255,0.15)]" style={me} />}
+        {me && <span className="absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-ground bg-ink shadow-[0_0_0_8px_rgba(10,10,10,0.18)]" style={me} />}
       </div>
     </div>
   );

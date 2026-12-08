@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/components/useStore';
 import type { Profile } from '@/lib/data/types';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
-import { DEMO_ENABLED } from './helpers';
+import { DEMO_MODE } from '@/lib/ui/demo';
 
 /** The store plus the signed-in profile. In demo mode a tab with no account signs in as the demo resident. */
 export function useResident() {
@@ -14,7 +14,7 @@ export function useResident() {
   const refresh = useCallback(async () => {
     if (!store) return;
     let who = await store.whoami().catch(() => null);
-    if (!who && DEMO_ENABLED) who = await store.signInAs(DEMO_ACCOUNTS.resident).catch(() => null);
+    if (!who && DEMO_MODE) who = await store.signInAs(DEMO_ACCOUNTS.resident).catch(() => null);
     setMe(who);
     setReady(true);
   }, [store]);

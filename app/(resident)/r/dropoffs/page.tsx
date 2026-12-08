@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dropoff, PublicTag } from '@/lib/data/types';
 import { StaticMap } from '@/components/resident/StaticMap';
+import { RoleSwitcher } from '@/components/RoleSwitcher';
 import { DemoLocation } from '@/components/resident/DemoLocation';
-import { BTN_PRIMARY, BTN_SECONDARY, DropoffCard, DropoffRow, FOCUS, PageHeader } from '@/components/resident/ui';
-import { errorMessage, nearPoint, sortDropoffs } from '@/components/resident/helpers';
+import { BTN_PRIMARY, BTN_SECONDARY, DropoffCard, DropoffRow, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
+import { errorMessage, sortDropoffs } from '@/components/resident/helpers';
 import { useLocation } from '@/components/resident/useLocation';
+import { DEMO_LOCATION_LABEL, demoPointNear, isAt } from '@/lib/ui/demo';
 import { useResident } from '@/components/resident/useResident';
 
 const EPOCH = '1970-01-01T00:00:00.000Z';
@@ -57,7 +59,7 @@ export default function DropoffsPage() {
 
   return (
     <main className="flex flex-1 flex-col pb-6">
-      <PageHeader title="Drop-offs" />
+      <PageHeader title="Drop-offs" sub="Log a drop, report one full" aside={<RoleSwitcher />} />
       <section aria-label="Map" className="mx-3">
         <StaticMap tags={[]} dropoffs={data.dropoffs} now={now || EPOCH} user={loc.point} selected={selected?.dropoff.point} className="h-[30dvh] min-h-[220px]" />
       </section>
@@ -84,11 +86,13 @@ export default function DropoffsPage() {
         )}
 
         <div aria-live="polite">
-          {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={`text-sm ${message.kind === 'error' ? 'text-overdue' : 'text-ink'}`}>{message.text}</p>}
+          {message && (message.kind === 'error'
+            ? <ErrorNote>{message.text}</ErrorNote>
+            : <p role="status" className="text-sm text-ink"><span aria-hidden="true">✓ </span>{message.text}</p>)}
         </div>
 
         {selected && (
-          <DemoLocation label="Use demo location at this drop-off" target={nearPoint(selected.dropoff.point)} active={loc.source === 'demo'} onUse={(p) => loc.setManual(p, 'demo')} onClear={() => loc.setManual(null)} />
+          <DemoLocation label={`${DEMO_LOCATION_LABEL} at this drop-off`} target={demoPointNear(selected.dropoff.point)} active={loc.source === 'demo' && isAt(loc.point, selected.dropoff.point)} onUse={(p) => loc.setManual(p, 'demo')} onClear={() => loc.setManual(null)} />
         )}
 
         <ul className="flex flex-col gap-2" aria-label="Drop-offs, nearest first">

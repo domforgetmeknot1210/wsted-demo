@@ -1,17 +1,19 @@
 'use client';
 // R1 (photo, GPS or pin, weak-connection retry), R2 (size and surface), R3 (duplicate check).
 // Three taps from home: Report waste, Take photo, Send report.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { PublicTag, Tag, TagSize, TagSurface } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
+import { RoleSwitcher } from '@/components/RoleSwitcher';
 import { PickMap } from '@/components/resident/PickMap';
 import { DemoLocation } from '@/components/resident/DemoLocation';
-import { BTN_INK, BTN_SECONDARY, BTN_PRIMARY, ChipGroup, DuplicateCard, FOCUS, PageHeader } from '@/components/resident/ui';
-import { DEMO_POINT, SIZE_CHIPS, SURFACE_CHIPS, errorMessage, isDataError, unresolvedDuplicates, withRetry } from '@/components/resident/helpers';
+import { BTN_INK, BTN_SECONDARY, BTN_PRIMARY, ChipGroup, DuplicateCard, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
+import { SIZE_CHIPS, SURFACE_CHIPS, errorMessage, isDataError, unresolvedDuplicates, withRetry } from '@/components/resident/helpers';
 import { useLocation } from '@/components/resident/useLocation';
 import { useResident } from '@/components/resident/useResident';
 import type { Point } from '@/lib/data/types';
+import { DEMO_SPOT } from '@/lib/ui/demo';
 
 type Done = { kind: 'sent'; tag: Tag } | { kind: 'same' };
 
@@ -20,8 +22,17 @@ export default function ReportPage() {
   const { store } = useResident();
   const loc = useLocation();
   const [pin, setPin] = useState<Point | null>(null);
-  const [photo, setPhoto] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  // The file and its preview URL travel together, so a retake never shows (or leaks) the old URL.
+  const [shot, setShot] = useState<{ file: File; url: string } | null>(null);
+  const urlRef = useRef<string | null>(null);
+  const photo = shot?.file ?? null;
+  const preview = shot?.url ?? null;
+  const setPhoto = useCallback((file: File | null) => {
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = file ? URL.createObjectURL(file) : null;
+    setShot(file && urlRef.current ? { file, url: urlRef.current } : null);
+  }, []);
+  useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
   const [size, setSize] = useState<TagSize>();
   const [surface, setSurface] = useState<TagSurface>();
   const [dups, setDups] = useState<PublicTag[]>([]);
@@ -37,14 +48,6 @@ export default function ReportPage() {
   const needsPin = !point && (loc.status === 'denied' || loc.status === 'unavailable');
   const lat = point?.lat;
   const lng = point?.lng;
-
-  // Preview of the photo before sending. Revoked as soon as it changes or the page goes.
-  useEffect(() => {
-    if (!photo) return;
-    const url = URL.createObjectURL(photo);
-    const t = setTimeout(() => setPreview(url), 0);
-    return () => { clearTimeout(t); URL.revokeObjectURL(url); };
-  }, [photo]);
 
   // R3: look for an active tag nearby as soon as there is a point, so the card is there before Send.
   useEffect(() => {
@@ -80,19 +83,19 @@ export default function ReportPage() {
       const tag = await withRetry(() => store.createTag({ photo, point, size, surface }), {
         onRetry: () => setNotice('Weak connection. Trying once more…'),
       });
-      setPhoto(null); setPreview(null); // the raw photo is not shown again
+      setPhoto(null); // the raw photo is not shown again
       setDone({ kind: 'sent', tag });
     } catch (e) {
       setError(errorMessage(e) + (isDataError(e) ? '' : ' Your photo is still here.'));
     } finally { setBusy(false); setNotice(null); }
-  }, [store, busy, photo, point, size, surface, dismissed]);
+  }, [store, busy, photo, point, size, surface, dismissed, setPhoto]);
 
   async function sameOne() {
     if (!store || !pending.length) return;
     setBusy(true); setError(null);
     try {
       await withRetry(() => store.confirmDuplicate(pending[0].id));
-      setPhoto(null); setPreview(null);
+      setPhoto(null);
       setDone({ kind: 'same' });
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
@@ -100,7 +103,7 @@ export default function ReportPage() {
   if (done) {
     return (
       <main className="flex flex-1 flex-col">
-        <PageHeader title="Report waste" back={null} />
+        <PageHeader title="Report waste" back={null} aside={<RoleSwitcher />} />
         <div role="status" className="mx-5 flex flex-col gap-3 rounded-xl border border-ink bg-card p-5">
           <h2 className="text-xl font-semibold">{done.kind === 'same' ? 'Counted with the first report' : 'Report sent'}</h2>
           <p className="text-sm leading-snug text-quiet">
@@ -121,7 +124,7 @@ export default function ReportPage() {
 
   return (
     <main className="flex flex-1 flex-col pb-6">
-      <PageHeader title="Report waste" sub="Photo, place, send" />
+      <PageHeader title="Report waste" sub="Photo, place, send" aside={<RoleSwitcher />} />
 
       <div className="mx-5 flex flex-col gap-4">
         <section aria-label="Photo" className="flex flex-col gap-2">
@@ -153,7 +156,7 @@ export default function ReportPage() {
               <button type="button" onClick={() => { setPin(null); loc.locate(); }} className={`h-11 self-start rounded-lg border border-rule px-3 text-sm ${FOCUS}`}>Try my location again</button>
             </>
           ) : null}
-          <DemoLocation label="Use demo location" target={DEMO_POINT} active={loc.source === 'demo'} onUse={(p) => { setPin(null); loc.setManual(p, 'demo'); }} onClear={() => loc.setManual(null)} />
+          <DemoLocation target={DEMO_SPOT} active={loc.source === 'demo'} onUse={(p) => { setPin(null); loc.setManual(p, 'demo'); }} onClear={() => loc.setManual(null)} />
         </section>
 
         <ChipGroup legend="Size" options={SIZE_CHIPS} value={size} onChange={setSize} />
@@ -172,11 +175,11 @@ export default function ReportPage() {
 
         <div aria-live="polite" className="flex flex-col gap-2">
           {notice && <p className="text-sm text-quiet">{notice}</p>}
-          {error && <p role="alert" className="text-sm text-overdue">{error}</p>}
+          {error && <ErrorNote>{error}</ErrorNote>}
         </div>
 
         <div>
-          <button type="button" onClick={send} disabled={busy} className={`${BTN_INK} ${FOCUS}`}>{busy ? 'Sending…' : 'Send report'}</button>
+          <button type="button" onClick={send} disabled={busy} className={`${photo ? BTN_PRIMARY : BTN_INK} ${FOCUS}`}>{busy ? 'Sending…' : 'Send report'}</button>
           <p className="mt-2.5 text-center text-xs text-quiet">Shows on the map as a WSTED mark, never as your photo.</p>
         </div>
       </div>

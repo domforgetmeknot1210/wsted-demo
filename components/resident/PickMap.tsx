@@ -4,10 +4,8 @@ import { Map as MapLibreMap, Marker, setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Point } from '@/lib/data/types';
 import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
+import { MAP_STYLE, MAP_WORKER_URL } from '@/lib/ui/map';
 
-// Same basemap and worker as TagMap (see components/TagMap.tsx).
-const STYLE = 'https://tiles.openfreemap.org/styles/positron';
-const WORKER_URL = '/maplibre/maplibre-gl-worker.mjs';
 
 /** A small map for dropping a pin when GPS is off (R1). Tap to place; tap again to move it. */
 export function PickMap({ value, onPick, className }: { value: Point | null; onPick: (p: Point) => void; className?: string }) {
@@ -19,8 +17,8 @@ export function PickMap({ value, onPick, className }: { value: Point | null; onP
 
   useEffect(() => {
     if (!el.current) return;
-    setWorkerUrl(WORKER_URL);
-    const m = new MapLibreMap({ container: el.current, style: STYLE, center: WILLIAMSBURG_VIEW.center, zoom: 15, attributionControl: { compact: true } });
+    setWorkerUrl(MAP_WORKER_URL);
+    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, center: WILLIAMSBURG_VIEW.center, zoom: 15, attributionControl: { compact: true } });
     map.current = m;
     m.on('click', (e) => cb.current({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
     return () => { marker.current?.remove(); marker.current = null; m.remove(); map.current = null; };

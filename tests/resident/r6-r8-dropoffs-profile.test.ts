@@ -7,25 +7,42 @@ import type { Dropoff } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
 import { distanceM } from '@/lib/rules/geo';
 import { ConductCard, CounterStrip, DropoffCard, DropoffRow } from '@/components/resident/ui';
-import { CODE_OF_CONDUCT, DEMO_POINT, errorMessage, hereLine, nearPoint, sortDropoffs, weekPeriod, withinDropRange } from '@/components/resident/helpers';
+import { DEMO_SPOT, demoPointNear, isAt } from '@/lib/ui/demo';
+import { DROPOFF_STATUS_WORDS } from '@/lib/ui/status';
+import { readFileSync } from 'node:fs';
+import { CODE_OF_CONDUCT, errorMessage, hereLine, sortDropoffs, weekPeriod, withinDropRange } from '@/components/resident/helpers';
 
 const NOW = '2026-12-08T12:00:00.000Z';
 const drop = (id: string, name: string, dLat: number, status: Dropoff['status'] = 'available'): Dropoff => ({
-  id, name, zoneId: 'south-side', status, point: { lat: DEMO_POINT.lat + dLat, lng: DEMO_POINT.lng },
+  id, name, zoneId: 'south-side', status, point: { lat: DEMO_SPOT.lat + dLat, lng: DEMO_SPOT.lng },
 });
 
 describe('R6 drop-offs', () => {
   const rows = [drop('far', 'N 7th St', 0.004), drop('near', 'Bedford Ave', 0.0005, 'full'), drop('mid', 'Driggs Ave', 0.002)];
   it('sorts nearest first when location is known, by name when it is not', () => {
-    expect(sortDropoffs(rows, DEMO_POINT).map((r) => r.dropoff.id)).toEqual(['near', 'mid', 'far']);
+    expect(sortDropoffs(rows, DEMO_SPOT).map((r) => r.dropoff.id)).toEqual(['near', 'mid', 'far']);
     expect(sortDropoffs(rows, null).map((r) => r.dropoff.id)).toEqual(['near', 'mid', 'far'].sort((a, b) => rows.find((r) => r.id === a)!.name.localeCompare(rows.find((r) => r.id === b)!.name)));
     expect(sortDropoffs(rows, null)[0].distanceM).toBeUndefined();
   });
   it('the demo spot at a drop-off is inside the on-site radius', () => {
     const d = drop('x', 'X', 0);
-    expect(distanceM(nearPoint(d.point), d.point)).toBeLessThanOrEqual(RULES.onSiteRadiusM);
-    expect(withinDropRange(distanceM(nearPoint(d.point), d.point))).toBe(true);
+    expect(distanceM(demoPointNear(d.point), d.point)).toBeLessThanOrEqual(RULES.onSiteRadiusM);
+    expect(withinDropRange(distanceM(demoPointNear(d.point), d.point))).toBe(true);
     expect(withinDropRange(RULES.onSiteRadiusM + 1)).toBe(false);
+  });
+  it('"at this drop-off" is isAt, so a demo location at another drop-off does not count', () => {
+    const here = drop('here', 'Here', 0);
+    const other = drop('other', 'Other', 0.004);
+    const me = demoPointNear(here.point);
+    expect(isAt(me, here.point)).toBe(true);
+    expect(isAt(me, other.point)).toBe(false);
+    expect(isAt(null, here.point)).toBe(false);
+    const page = readFileSync('app/(resident)/r/dropoffs/page.tsx', 'utf8');
+    expect(page).toContain("active={loc.source === 'demo' && isAt(loc.point, selected.dropoff.point)}");
+  });
+  it('status words come from the shared list', () => {
+    const html = renderToStaticMarkup(createElement('ul', null, createElement(DropoffRow, { dropoff: drop('o', 'O', 0, 'out_of_service'), distanceM: 5, selected: false, onSelect: () => {} })));
+    expect(html).toContain(`>${DROPOFF_STATUS_WORDS.out_of_service}<`);
   });
   it('says whether you are within range, using the configured radius', () => {
     expect(hereLine(10)).toContain(`within ${RULES.onSiteRadiusM} m`);

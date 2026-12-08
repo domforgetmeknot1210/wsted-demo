@@ -3,9 +3,10 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Dropoff, Point, PublicTag } from '@/lib/data/types';
 import type { MyReport, NeighborhoodStats } from '@/lib/data/DataStore';
+import { DROPOFF_STATUS_WORDS, tagDetails, tagStatusWord } from '@/lib/ui/status';
 import {
-  CODE_OF_CONDUCT, DROPOFF_STATUS_LABEL, type CleanedBanner, bannerText, closedReasonText, duplicateSummary, formatAgo,
-  formatDistance, formatDuration, hereLine, sizeLabel, statusWord, surfaceLabel,
+  CODE_OF_CONDUCT, type CleanedBanner, bannerText, closedReasonText, duplicateSummary, formatAgo,
+  formatDistance, formatDuration, hereLine,
 } from './helpers';
 
 // Shared button looks. Every one is at least 44 px tall.
@@ -19,7 +20,18 @@ export function StatusBadge({ label, strong }: { label: string; strong?: boolean
   return <span className={`label shrink-0 rounded-md border px-2 py-1 ${strong ? 'border-ink text-ink!' : 'border-rule'}`}>{label}</span>;
 }
 
-export function PageHeader({ title, sub, back = '/r' }: { title: string; sub?: string; back?: string | null }) {
+/** A problem message in ink with an icon and the word "Problem", never colour alone and never orange (orange is overdue only). */
+export function ErrorNote({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="flex items-start gap-2 rounded-lg border border-ink bg-card px-3 py-2.5 text-sm text-ink">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="mt-px shrink-0"><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5v.5" /></svg>
+      <span><span className="font-semibold">Problem: </span>{children}</span>
+    </p>
+  );
+}
+
+/** `aside` is the top-right slot; sub-pages put the demo RoleSwitcher there, as /r home does. */
+export function PageHeader({ title, sub, back = '/r', aside }: { title: string; sub?: string; back?: string | null; aside?: ReactNode }) {
   return (
     <header className="flex items-center gap-3 px-5 py-4">
       {back && (
@@ -31,6 +43,7 @@ export function PageHeader({ title, sub, back = '/r' }: { title: string; sub?: s
         <h1 className="text-lg font-semibold">{title}</h1>
         {sub && <span className="label">{sub}</span>}
       </div>
+      {aside && <div className="ml-auto">{aside}</div>}
     </header>
   );
 }
@@ -98,12 +111,12 @@ export function DuplicateCard({ point, dups, now, busy, onSame, onDifferent }: {
   point: Point; dups: PublicTag[]; now: string; busy?: boolean; onSame: () => void; onDifferent: () => void;
 }) {
   return (
-    <section role="alert" aria-labelledby="dup-title" className="flex flex-col gap-2.5 rounded-xl border border-blue bg-wash px-4 py-3.5">
+    <section role="alert" aria-labelledby="dup-title" className="flex flex-col gap-2.5 rounded-xl border border-ink bg-card px-4 py-3.5">
       <h2 id="dup-title" className="text-[15px] font-semibold">Already reported nearby</h2>
       <p className="text-sm leading-snug">{duplicateSummary(point, dups, now)}</p>
       <div className="flex gap-2">
         <button type="button" disabled={busy} onClick={onSame} className={`h-11 flex-1 rounded-[10px] bg-blue text-sm font-semibold text-white disabled:opacity-40 ${FOCUS}`}>Same one</button>
-        <button type="button" disabled={busy} onClick={onDifferent} className={`h-11 flex-1 rounded-[10px] border border-blue bg-card text-sm font-semibold text-blue disabled:opacity-40 ${FOCUS}`}>It’s a different one</button>
+        <button type="button" disabled={busy} onClick={onDifferent} className={`h-11 flex-1 rounded-[10px] border border-ink bg-card text-sm font-semibold text-ink disabled:opacity-40 ${FOCUS}`}>It’s a different one</button>
       </div>
     </section>
   );
@@ -150,7 +163,7 @@ export function CleanedBanners({ items, onDismiss }: { items: CleanedBanner[]; o
 
 export function ReportRow({ report, now }: { report: MyReport; now: string }) {
   const { tag, minutesToClean } = report;
-  const what = [sizeLabel(tag.size), surfaceLabel(tag.surface)].filter(Boolean).join(' · ');
+  const what = tagDetails(tag);
   const note = tag.status === 'cleaned' && minutesToClean !== null
     ? `Cleaned in ${formatDuration(minutesToClean)}`
     : tag.status === 'not_cleanable' ? closedReasonText(tag.closedReason)
@@ -161,7 +174,7 @@ export function ReportRow({ report, now }: { report: MyReport; now: string }) {
     <li className="flex flex-col gap-1.5 rounded-xl border border-rule bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <span className="text-[15px] font-semibold">{what || 'Waste report'}</span>
-        <StatusBadge label={statusWord(tag.status)} strong={tag.status === 'cleaned'} />
+        <StatusBadge label={tagStatusWord(tag.status, 'resident')} strong={tag.status === 'cleaned'} />
       </div>
       <span className="label">Reported {formatAgo(tag.createdAt, now)}</span>
       {note && <p className="text-sm text-ink">{note}</p>}
@@ -185,7 +198,7 @@ export function DropoffRow({ dropoff, distanceM, selected, onSelect }: { dropoff
           <span className="text-[15px] font-semibold">{dropoff.name}</span>
           <span className="label">{distanceM === undefined ? 'Distance unknown' : formatDistance(distanceM)}</span>
         </span>
-        <StatusBadge label={DROPOFF_STATUS_LABEL[dropoff.status]} strong={dropoff.status === 'available'} />
+        <StatusBadge label={DROPOFF_STATUS_WORDS[dropoff.status]} strong={dropoff.status === 'available'} />
       </button>
     </li>
   );
@@ -199,7 +212,7 @@ export function DropoffCard({ dropoff, distanceM, now, children }: { dropoff: Dr
           <h2 className="text-[17px] font-semibold">{dropoff.name}</h2>
           <span className="text-[13px] text-quiet">{hereLine(distanceM)}</span>
         </div>
-        <StatusBadge label={DROPOFF_STATUS_LABEL[dropoff.status]} strong />
+        <StatusBadge label={DROPOFF_STATUS_WORDS[dropoff.status]} strong />
       </div>
       <div className="flex flex-col gap-0.5 border-t border-rule pt-3">
         <span className="label">Last emptied</span>

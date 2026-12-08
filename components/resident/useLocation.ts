@@ -1,11 +1,10 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Point } from '@/lib/data/types';
+import { readDemoLocation, writeDemoLocation } from '@/lib/ui/demo';
 
 export type LocStatus = 'locating' | 'ok' | 'denied' | 'unavailable';
 export type LocSource = 'gps' | 'demo' | 'pin';
-
-const DEMO_KEY = 'wsted.demoLoc';
 
 /** Current position from the browser, with a manual override (demo location or a dropped pin). */
 export function useLocation() {
@@ -32,10 +31,8 @@ export function useLocation() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      try {
-        const saved = sessionStorage.getItem(DEMO_KEY);
-        if (saved) setManualState({ point: JSON.parse(saved) as Point, source: 'demo' });
-      } catch { /* no storage: fine */ }
+      const saved = readDemoLocation();
+      if (saved) setManualState({ point: saved, source: 'demo' });
       locate();
     }, 0);
     return () => { clearTimeout(t); stop(); };
@@ -43,10 +40,8 @@ export function useLocation() {
 
   const setManual = useCallback((point: Point | null, source: LocSource = 'demo') => {
     setManualState(point ? { point, source } : null);
-    try {
-      if (!point) sessionStorage.removeItem(DEMO_KEY);
-      else if (source === 'demo') sessionStorage.setItem(DEMO_KEY, JSON.stringify(point));
-    } catch { /* ignore */ }
+    if (!point) writeDemoLocation(null);
+    else if (source === 'demo') writeDemoLocation(point);
   }, []);
 
   const point = manual?.point ?? gps;

@@ -1,27 +1,10 @@
 // Pure helpers for the resident screens (R1–R8). No React, no storage: easy to test in node.
-import type { AppNotification, Dropoff, DropoffStatus, Point, PublicTag, Tag, TagSize, TagStatus, TagSurface } from '@/lib/data/types';
+import type { AppNotification, Dropoff, Point, PublicTag, Tag, TagSize, TagSurface } from '@/lib/data/types';
 import type { MyReport } from '@/lib/data/DataStore';
 import { DataError } from '@/lib/data/errors';
-import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
 import { RULES } from '@/lib/rules/config';
 import { distanceM } from '@/lib/rules/geo';
-
-// ---------- demo mode ----------
-
-export function isDemoEnabled(demoFlag: string | undefined, nodeEnv: string | undefined): boolean {
-  return demoFlag === 'true' || nodeEnv === 'development';
-}
-// Literal env reads so the bundler can inline them in the browser build.
-export const DEMO_ENABLED = isDemoEnabled(process.env.NEXT_PUBLIC_DEMO_MODE, process.env.NODE_ENV);
-
-/** A point inside Williamsburg, for demos run from somewhere else. */
-export const DEMO_POINT: Point = { lat: WILLIAMSBURG_VIEW.center[1], lng: WILLIAMSBURG_VIEW.center[0], accuracyM: 5 };
-
-/** A point a few metres north of `p`, well inside the on-site radius. */
-export function nearPoint(p: Point): Point {
-  const metres = RULES.onSiteRadiusM / 5;
-  return { lat: p.lat + metres / 111_320, lng: p.lng, accuracyM: 5 };
-}
+import { SIZE_WORDS, SURFACE_WORDS } from '@/lib/ui/status';
 
 // ---------- time ----------
 
@@ -107,18 +90,8 @@ export async function withRetry<T>(
 
 // ---------- R2: chips ----------
 
-export const SIZE_CHIPS: { value: TagSize; label: string }[] = [
-  { value: 'small', label: 'Small' },
-  { value: 'large', label: 'Large' },
-];
-export const SURFACE_CHIPS: { value: TagSurface; label: string }[] = [
-  { value: 'sidewalk', label: 'Sidewalk' },
-  { value: 'tree_pit', label: 'Tree pit' },
-  { value: 'grass', label: 'Grass' },
-  { value: 'curb', label: 'Curb' },
-];
-export const surfaceLabel = (s?: TagSurface) => SURFACE_CHIPS.find((c) => c.value === s)?.label;
-export const sizeLabel = (s?: TagSize) => SIZE_CHIPS.find((c) => c.value === s)?.label;
+export const SIZE_CHIPS: { value: TagSize; label: string }[] = (Object.keys(SIZE_WORDS) as TagSize[]).map((value) => ({ value, label: SIZE_WORDS[value] }));
+export const SURFACE_CHIPS: { value: TagSurface; label: string }[] = (Object.keys(SURFACE_WORDS) as TagSurface[]).map((value) => ({ value, label: SURFACE_WORDS[value] }));
 
 // ---------- R3: duplicates ----------
 
@@ -145,19 +118,6 @@ export function unresolvedDuplicates(dups: PublicTag[], dismissed: ReadonlySet<s
 
 // ---------- R5: my reports ----------
 
-export function statusWord(status: TagStatus): string {
-  switch (status) {
-    case 'reported': return 'In review';
-    case 'open':
-    case 'overdue': return 'Open';
-    case 'assigned': return 'Assigned';
-    case 'on_site': return 'Crew on site';
-    case 'cleaned': return 'Cleaned';
-    case 'not_cleanable': return 'Not cleanable';
-    case 'rejected': return 'Not accepted';
-  }
-}
-
 export function closedReasonText(reason?: Tag['closedReason']): string | undefined {
   switch (reason) {
     case 'not_found': return 'The crew could not find it.';
@@ -181,12 +141,6 @@ export function bannerText(b: CleanedBanner): string {
 }
 
 // ---------- R6: drop-offs ----------
-
-export const DROPOFF_STATUS_LABEL: Record<DropoffStatus, string> = {
-  available: 'Available',
-  full: 'Full',
-  out_of_service: 'Out of service',
-};
 
 export interface DropoffWithDistance { dropoff: Dropoff; distanceM?: number }
 
