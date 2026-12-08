@@ -126,7 +126,7 @@ export default function AdminLivePage() {
     ['Overdue now', String(metrics.overdueNow), metrics.overdueNow > 0],
     ['Cleaned · 7 days', String(metrics.cleaned)],
     ['Median time to clean', fmtMin(metrics.medianMinutesToClean)],
-    [`SLA met · ${RULES.overdueMinutes / 60} h`, pct(metrics.slaMet)],
+    [`Cleaned within ${RULES.overdueMinutes / 60} h`, pct(metrics.slaMet)],
   ] : [];
 
   return (

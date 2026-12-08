@@ -6,7 +6,7 @@ Runs the same on one laptop (four tabs) or across phones and a laptop. The Playw
 
 | # | Who | Do | Viewer sees | Stories |
 | --- | --- | --- | --- | --- |
-| 1 | Admin | Open Live, then Heat maps, last 7 days | Two weeks of Williamsburg; South Side zone below SLA; two repeat hot spots | A1, A3, A4 |
+| 1 | Admin | Open Live, then Heat maps, last 7 days | Two weeks of Williamsburg; South Side below the 90% on-time target; two repeat hot spots | A1, A3, A4 |
 | 2 | Resident | Tap **Report waste**, take a photo, pick Large and Sidewalk, send | A pulsing WSTED mark lands on the map; the photo is never shown | R1, R2, R4 |
 | 3 | Resident | Report the same spot again | "Already reported nearby" card; tap **Same one** | R3 |
 | 4 | Contractor | Already on shift (check the toggle); alert arrives; **Accept**; **Navigate** | Tag moves to the top of the queue as Assigned; admin map updates | C1–C4, A1 |

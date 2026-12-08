@@ -74,7 +74,7 @@ export default function SettingsPage() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 md:px-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-3xl font-bold">Zones and SLAs</h1>
+        <h1 className="text-3xl font-bold">Zones and cleanup times</h1>
         <span className="label">demo data</span>
       </div>
       <p className="text-quiet">An open tag turns overdue once it has waited this long in its zone. The default is {DEFAULT_HOURS} hours. Zone outlines are fixed in the demo.</p>

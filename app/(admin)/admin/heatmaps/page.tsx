@@ -10,7 +10,7 @@ import type { Zone } from '@/lib/data/types';
 import type { Metrics } from '@/lib/rules/metrics';
 import { zoneFor } from '@/lib/rules/geo';
 import { RULES } from '@/lib/rules/config';
-import { zoneMissedSla } from '@/lib/rules/sla';
+import { zoneBelowTarget } from '@/lib/rules/sla';
 
 const LAYERS: { key: HeatmapLayer; label: string; more: string; fmt: (v: number) => string }[] = [
   { key: 'volume', label: 'Report volume', more: 'More reports', fmt: (v) => String(Math.round(v)) },
@@ -145,22 +145,23 @@ export default function HeatmapsPage() {
                   <th scope="col" className="border-b border-rule py-2 pr-2 text-left font-normal">Zone</th>
                   <th scope="col" className="border-b border-rule p-2 text-left font-normal">Reports</th>
                   <th scope="col" className="border-b border-rule p-2 text-left font-normal">Median</th>
-                  <th scope="col" className="border-b border-rule p-2 text-left font-normal">SLA met</th>
+                  <th scope="col" className="border-b border-rule p-2 text-left font-normal">Cleaned on time</th>
                   <th scope="col" className="border-b border-rule p-2 text-left font-normal">Volunteer</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(({ zone, m }) => {
-                  const missed = zoneMissedSla(m, zone);
+                  const missed = zoneBelowTarget(m);
                   return (
                     <tr key={zone.id}>
-                      <th scope="row" className={`border-b border-rule py-2 pr-2 text-left font-semibold ${missed ? 'text-overdue' : ''}`}>
+                      <th scope="row" className="border-b border-rule py-2 pr-2 text-left font-semibold">
                         {zone.name}
-                        {missed && <span className="label mt-0.5 block text-overdue!">SLA missed · {m.overdueNow} overdue now</span>}
+                        {missed && <span className="label mt-0.5 block text-ink!"><span aria-hidden="true">▼ </span>Below {Math.round(RULES.onTimeTarget * 100)}% on time</span>}
+                        {m.overdueNow > 0 && <span className="label mt-0.5 block text-overdue!">{m.overdueNow} overdue now</span>}
                       </th>
                       <td className="border-b border-rule p-2 font-mono tabular-nums">{m.reports}</td>
                       <td className={`border-b border-rule p-2 font-mono tabular-nums`}>{fmtMin(m.medianMinutesToClean)}</td>
-                      <td className={`border-b border-rule p-2 font-mono tabular-nums ${missed ? 'text-overdue' : ''}`}>{pct(m.slaMet)}</td>
+                      <td className={`border-b border-rule p-2 font-mono tabular-nums ${missed ? 'font-bold underline' : ''}`}>{pct(m.slaMet)}</td>
                       <td className="border-b border-rule p-2 font-mono tabular-nums">{pct(m.volunteerShare)}</td>
                     </tr>
                   );

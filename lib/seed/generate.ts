@@ -46,7 +46,7 @@ interface ZoneParams {
   contractorId: string;
 }
 
-/** South Side work times are longer, so its 6 h SLA is missed more often. */
+/** South Side work times are longer, so it cleans fewer tags within 6 h and falls below the on-time target. */
 const ZONE_PARAMS: Record<string, ZoneParams> = {
   waterfront: { weight: 0.18, assign: [10, 80], workMean: 70, workSd: 30, volunteerShare: 0.5, contractorId: 'contractor-4' },
   'north-side': { weight: 0.3, assign: [8, 70], workMean: 55, workSd: 25, volunteerShare: 0.15, contractorId: 'contractor-1' },

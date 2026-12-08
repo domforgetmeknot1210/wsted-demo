@@ -12,7 +12,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 ## Architecture rules
 
 - Screens never touch storage. They call `lib/data/DataStore.ts`. Both `LocalStore` and `SupabaseStore` must pass the same contract tests in `tests/data/`.
-- All business rules live in `lib/rules/` (dedupe, distance, state machine, SLA, metrics) as pure functions with unit tests. Defaults come from `lib/rules/config.ts`, never hard-coded in screens.
+- All business rules live in `lib/rules/` (dedupe, distance, state machine, cleanup times, metrics) as pure functions with unit tests. Defaults come from `lib/rules/config.ts`, never hard-coded in screens.
 - Tag and drop-off status changes go through `lib/rules/stateMachine.ts`. Every change writes an `events` row. Metrics read events only.
 - In Supabase, rules that protect data (distance checks, status transitions) also run as Postgres functions, so a modified client cannot skip them.
 - Raw photos never appear in public views (resident map, community counter). Strip EXIF on the client before upload.
@@ -25,6 +25,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | On-site check (cleanup, drop-off) | 25 m |
 | Overdue threshold | 360 min, per zone |
 | Overdue re-alert | every 120 min until assigned |
+| On-time target (zone flagged below it) | 90% cleaned within the overdue threshold |
 | Volunteer claim hold | 30 min |
 | Cleaned tag fade on public map | 24 h |
 | New-reporter moderation | first 3 reports |

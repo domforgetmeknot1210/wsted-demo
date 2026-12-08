@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { tagStatusWord, tagDetails } from '@/lib/ui/status';
 import { isDemoMode, demoPointNear, isAt } from '@/lib/ui/demo';
 import { tagLook } from '@/lib/ui/map';
-import { zoneMissedSla } from '@/lib/rules/sla';
+import { zoneBelowTarget } from '@/lib/rules/sla';
 import { RULES } from '@/lib/rules/config';
 
 describe('shared status words', () => {
@@ -49,11 +49,12 @@ describe('tag look', () => {
   });
 });
 
-describe('zoneMissedSla', () => {
-  const zone = { overdueMinutes: RULES.overdueMinutes };
-  it('flags a slow median or anything overdue now', () => {
-    expect(zoneMissedSla({ medianMinutesToClean: 100, overdueNow: 0 }, zone)).toBe(false);
-    expect(zoneMissedSla({ medianMinutesToClean: RULES.overdueMinutes + 1, overdueNow: 0 }, zone)).toBe(true);
-    expect(zoneMissedSla({ medianMinutesToClean: 100, overdueNow: 2 }, zone)).toBe(true);
+describe('zoneBelowTarget', () => {
+  it('flags a zone under the on-time target, and nothing without data', () => {
+    expect(RULES.onTimeTarget).toBe(0.9);
+    expect(zoneBelowTarget({ slaMet: 0.89 })).toBe(true);
+    expect(zoneBelowTarget({ slaMet: 0.9 })).toBe(false);
+    expect(zoneBelowTarget({ slaMet: 0.98 })).toBe(false);
+    expect(zoneBelowTarget({ slaMet: null })).toBe(false);
   });
 });

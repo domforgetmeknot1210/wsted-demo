@@ -20,7 +20,7 @@ These give the dashboard something to say in a demo:
 
 - Reports peak in the morning and evening dog-walking hours.
 - Two repeat hot spots: a stretch near the park edge and a block of Berry Street.
-- South Side misses SLA more often, so its zone row shows in the alert color.
+- South Side cleans fewer tags within 6 hours, so it is the zone flagged below the 90% on-time target.
 - Volunteers clean a larger share near the waterfront.
 
 ## Rules

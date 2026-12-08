@@ -44,7 +44,7 @@ From the PRD. IDs carry into code, tests and PR descriptions. Rule values come f
 | A3 | Read heat maps | Hex grid with three layers: report volume, cleanup frequency, median time to clean; filter by day, week, two weeks |
 | A4 | Read metrics | Dashboard of the PRD metrics, with contractor and volunteer split, per zone |
 | A5 | Moderate | Review new-reporter photos; approve, or reject as spam or duplicate |
-| A6 | Set zones and SLAs | Set the overdue threshold per zone (default 6 h); drawing zones is out of scope for the demo |
+| A6 | Set zones and cleanup times | Set the overdue threshold per zone (default 6 h); drawing zones is out of scope for the demo |
 | A7 | Manage drop-offs | Add, move, take out of service and back; see service history and bags collected |
 | A8 | Export | CSV of tags and drop-off logs for a date range |
 

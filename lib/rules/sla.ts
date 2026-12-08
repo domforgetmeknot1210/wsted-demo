@@ -32,9 +32,9 @@ export function minutesToClean(tag: Tag): number | null {
 }
 
 /**
- * Whether a zone reads as missing its SLA on the admin heat map page: its median time to clean is past
- * the zone's overdue threshold, or it has tags overdue right now. There is no separate SLA target yet.
+ * Whether a zone is below the on-time target: fewer than RULES.onTimeTarget of its cleaned tags were
+ * cleaned within the zone's overdue threshold. (The metrics field is still called slaMet.) No data, no flag.
  */
-export function zoneMissedSla(m: { medianMinutesToClean: number | null; overdueNow: number }, zone: Pick<Zone, 'overdueMinutes'>): boolean {
-  return (m.medianMinutesToClean !== null && m.medianMinutesToClean > zone.overdueMinutes) || m.overdueNow > 0;
+export function zoneBelowTarget(m: { slaMet: number | null }, target: number = RULES.onTimeTarget): boolean {
+  return m.slaMet !== null && m.slaMet < target;
 }
