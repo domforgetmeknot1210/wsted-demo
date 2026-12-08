@@ -14,7 +14,7 @@ import { distanceM, h3For, insideDemoArea, zoneFor } from '@/lib/rules/geo';
 import { findDuplicates } from '@/lib/rules/dedupe';
 import { claimExpired, isOverdue, minutesToClean, needsRealert, visibleOnPublicMap } from '@/lib/rules/sla';
 import { ACTIVE_TAG_STATUSES, newId, reportTag, transitionDropoff, transitionTag } from '@/lib/rules/stateMachine';
-import { computeMetrics, median, type Metrics } from '@/lib/rules/metrics';
+import { computeHeatmap, computeMetrics, type Metrics } from '@/lib/rules/metrics';
 
 class WstedDB extends Dexie {
   profiles!: Table<Profile, string>;
@@ -537,19 +537,8 @@ export class LocalStore implements DataStore {
 
   async heatmap(layer: HeatmapLayer, period: Period): Promise<HeatCell[]> {
     await this.need(['admin']);
-    const tags = await this.db.tags.toArray();
-    const cells = new Map<string, number[]>();
-    const push = (h: string, v: number) => cells.set(h, [...(cells.get(h) ?? []), v]);
-    if (layer === 'volume') {
-      tags.filter((t) => t.status !== 'rejected' && inPeriod(t.createdAt, period)).forEach((t) => push(t.h3, 1));
-    } else {
-      tags.filter((t) => t.status === 'cleaned' && t.cleanedAt && inPeriod(t.cleanedAt, period))
-        .forEach((t) => push(t.h3, minutesToClean(t) ?? 0));
-    }
-    return [...cells].flatMap(([h3, vs]) => {
-      if (layer === 'median_minutes') return vs.length >= RULES.minCleanupsForHexMedian ? [{ h3, value: median(vs)! }] : [];
-      return [{ h3, value: vs.length }];
-    });
+    const [tags, events] = await Promise.all([this.db.tags.toArray(), this.db.events.toArray()]);
+    return computeHeatmap(layer, { tags, events, period });
   }
 
   async exportCsv(period: Period) {
