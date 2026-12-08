@@ -2,11 +2,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/components/useStore';
-import { DataError } from '@/lib/data/errors';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { Dropoff } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
 import { DemoLocation } from './DemoLocation';
+import { Notice } from './Notice';
 import { checkOnSite, dropoffStatusWord, errorMessage, formatDistance, mapsUrl, tooFarMessage } from './helpers';
 import { useCurrentPoint, useIsApple } from './hooks';
 import { BackHeader, PhotoCapture } from './JobShell';
@@ -69,7 +69,7 @@ function Service({ store, dropoff, reload }: { store: DataStore; dropoff: Dropof
       setDone(`Emptied: ${n} ${n === 1 ? 'bag' : 'bags'} logged, ${check.distanceM} m from the drop-off. Status is back to Available.`);
       setPhoto(null);
       await reload();
-    } catch (e) { setError(e instanceof DataError ? errorMessage(e) : e instanceof Error ? e.message : errorMessage(e)); } finally { setBusy(false); }
+    } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
 
   return (
@@ -83,8 +83,8 @@ function Service({ store, dropoff, reload }: { store: DataStore; dropoff: Dropof
         </div>
       </section>
 
-      {done && <p role="status" className="rounded-xl border border-ink bg-card p-3 text-sm font-semibold">{done}</p>}
-      {error && <p role="alert" className="rounded-xl border border-overdue bg-card p-3 text-sm text-overdue">{error}</p>}
+      {done && <Notice kind="done">{done}</Notice>}
+      {error && <Notice kind="error">{error}</Notice>}
 
       {outOfService ? (
         <p className={`${card} text-sm`}>This drop-off is out of service, so there is nothing to empty.</p>
@@ -94,8 +94,8 @@ function Service({ store, dropoff, reload }: { store: DataStore; dropoff: Dropof
           <div className="flex flex-col gap-1.5">
             <label htmlFor="bags" className="text-sm font-semibold">Bags collected</label>
             <input id="bags" type="number" inputMode="numeric" min={1} max={99} value={bags} onChange={(e) => setBags(e.target.value)}
-              className="h-11 w-28 rounded-lg border border-rule bg-card px-3 font-mono text-base" aria-invalid={!bagsOk} />
-            {!bagsOk && <span className="text-xs text-overdue">Enter a whole number from 1 to 99.</span>}
+              className="h-11 w-28 rounded-lg border border-rule bg-card px-3 font-mono text-base" aria-invalid={!bagsOk} aria-describedby={bagsOk ? undefined : 'bags-help'} />
+            {!bagsOk && <span id="bags-help" className="text-xs font-semibold">Enter a whole number from 1 to 99.</span>}
           </div>
           {live && <p className="label" role="status">You are {formatDistance(live.distanceM)} from the drop-off · needs {RULES.onSiteRadiusM} m or less</p>}
           {!gps.point && gps.error && <p className="text-xs text-quiet">{gps.error}</p>}

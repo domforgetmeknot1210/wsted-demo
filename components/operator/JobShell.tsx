@@ -44,12 +44,12 @@ export function PhotoCapture({ blob, onChange, caption, buttonLabel, disabled }:
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="flex flex-col gap-2">
-      <figure className={`relative flex h-[150px] flex-col justify-between overflow-hidden rounded-xl border-2 p-2.5 ${blob ? 'border-blue bg-wash' : 'border-dashed border-rule bg-card'}`}>
+      <figure className={`relative flex h-[150px] flex-col justify-between overflow-hidden rounded-xl border-2 p-2.5 ${blob ? 'border-ink bg-wash' : 'border-dashed border-rule bg-card'}`}>
         {url && (
           // eslint-disable-next-line @next/next/no-img-element -- object URL of a local blob
           <img src={url} alt="Photo you just took" className="absolute inset-0 h-full w-full object-cover" />
         )}
-        <figcaption className={`label relative mt-auto w-fit rounded bg-card/90 px-1.5 py-0.5 ${blob ? 'text-blue!' : ''}`}>{blob ? `${caption} · ready` : caption}</figcaption>
+        <figcaption className={`label relative mt-auto w-fit rounded bg-card/90 px-1.5 py-0.5 text-ink!`}>{blob ? `${caption} · ready` : caption}</figcaption>
       </figure>
       <label className={`${btnSecondary} cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
         {blob ? 'Retake photo' : buttonLabel}

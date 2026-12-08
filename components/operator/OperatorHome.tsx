@@ -2,6 +2,7 @@
 import { useStore } from '@/components/useStore';
 import { ContractorQueue } from './ContractorQueue';
 import { CrewHeader } from './CrewHeader';
+import { Notice } from './Notice';
 import { useCurrentPoint } from './hooks';
 import { useCrewHome } from './useCrewHome';
 import { VolunteerNearby } from './VolunteerNearby';
@@ -27,7 +28,7 @@ export function OperatorHome() {
         </div>
       ) : (
         <>
-          {home.error && <p role="alert" className="text-sm text-overdue">{home.error}</p>}
+          {home.error && <Notice kind="error">{home.error}</Notice>}
           {gps.error && gps.source === 'none' && <p className="text-xs text-quiet">{gps.error}</p>}
           {me.role === 'contractor'
             ? <ContractorQueue store={store} home={home} me={me} demoActive={gps.source === 'demo'} />
