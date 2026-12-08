@@ -168,7 +168,10 @@ describe('DataStore contract (LocalStore)', () => {
     const m = await store.metrics(period);
     expect(m.reports).toBe(1); // the fixture tag has no 'reported' event; only the new one counts
     const cells = await store.heatmap('volume', period);
-    expect(cells.reduce((s, c) => s + c.value, 0)).toBe(2);
+    // Heat maps read events too, so the event-less fixture tag is left out here as well (it was 2 when
+    // the volume layer read tag.createdAt).
+    expect(cells.reduce((s, c) => s + c.value, 0)).toBe(1);
+    expect(cells.reduce((s, c) => s + c.value, 0)).toBe(m.reports);
     expect((await store.metrics(period, { zoneId: 'south-side' })).reports).toBe(0);
     const csv = await store.exportCsv(period);
     expect(csv.split('\n')).toHaveLength(3);
