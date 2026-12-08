@@ -1,11 +1,10 @@
 'use client';
 // Browser hooks for the operator screens: clock, GPS with a demo override, small stored flags, object URLs.
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { QueueItem } from '@/lib/data/DataStore';
 import type { Point } from '@/lib/data/types';
-import { isApplePlatform } from './helpers';
-
-/** Demo controls show on deployed demos (NEXT_PUBLIC_DEMO_MODE=true) and in local development. */
-export const DEMO_TOOLS = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || process.env.NODE_ENV === 'development';
+import { DEMO_LOCATION_KEY, writeDemoLocation } from '@/lib/ui/demo';
+import { LocationError, isApplePlatform, nearbyBanner, newNearbyTags, type BannerAlert } from './helpers';
 
 /** Re-renders on an interval so ages and countdowns stay current. */
 export function useNow(intervalMs = 1000): number {
@@ -40,15 +39,56 @@ function makeStored(area: 'session' | 'local', key: string) {
   };
 }
 
-const demoPointStore = makeStored('session', 'wsted.demoPoint');
 const nearbyAlertsStore = makeStored('local', 'wsted.nearbyAlerts');
 
-export const setDemoPoint = (p: Point | null) => demoPointStore.set(p ? JSON.stringify(p) : null);
+// The demo location is one per-tab sessionStorage value shared with the resident screens (lib/ui/demo).
+const demoListeners = new Set<() => void>();
+export function setDemoPoint(p: Point | null) {
+  writeDemoLocation(p);
+  demoListeners.forEach((l) => l());
+}
+function subscribeDemo(cb: () => void) {
+  demoListeners.add(cb);
+  const onStorage = (e: StorageEvent) => { if (e.key === DEMO_LOCATION_KEY) cb(); };
+  window.addEventListener('storage', onStorage);
+  return () => { demoListeners.delete(cb); window.removeEventListener('storage', onStorage); };
+}
+const readDemoRaw = () => { try { return sessionStorage.getItem(DEMO_LOCATION_KEY) ?? ''; } catch { return ''; } };
 
-/** V3: optional nearby alerts. Kept on this device; it takes effect when push notifications arrive. Off by default. */
+/** V3: optional nearby alerts. A device preference, off by default. */
 export function useNearbyAlerts(): [boolean, (on: boolean) => void] {
   const raw = nearbyAlertsStore.use();
   return [raw === 'on', (on) => nearbyAlertsStore.set(on ? 'on' : null)];
+}
+
+/**
+ * V3: tells a volunteer, in the app, when a new open tag appears near them while the screen is open.
+ * Built on the store's own change events and queue, so it works with web push off.
+ * The first load after switching on is the baseline; only tags that arrive after it alert.
+ */
+export function useNearbyTagAlerts(items: QueueItem[], myId: string, enabled: boolean, ready: boolean) {
+  const seen = useRef<Set<string> | null>(null);
+  const [alerts, setAlerts] = useState<BannerAlert[]>([]);
+
+  useEffect(() => {
+    if (!enabled) {
+      seen.current = null;
+      const t = setTimeout(() => setAlerts([]), 0);
+      return () => clearTimeout(t);
+    }
+    if (!ready) return;
+    if (seen.current === null) { seen.current = new Set(items.flatMap((i) => (i.tag ? [i.tag.id] : []))); return; }
+    const fresh = newNearbyTags(seen.current, items, myId);
+    if (fresh.length === 0) return;
+    fresh.forEach((t) => seen.current!.add(t.id));
+    const at = new Date().toISOString();
+    const byId = new Map(items.flatMap((i) => (i.tag ? [[i.tag.id, i] as const] : [])));
+    const t = setTimeout(() => setAlerts((prev) => [...fresh.map((tag) => nearbyBanner({ tag, distanceM: byId.get(tag.id)?.distanceM }, at)), ...prev]), 0);
+    return () => clearTimeout(t);
+  }, [items, myId, enabled, ready]);
+
+  const dismiss = useCallback((id: string) => setAlerts((prev) => prev.filter((a) => a.id !== id)), []);
+  return { alerts, dismiss };
 }
 
 // ---- Location -------------------------------------------------------------------------------
@@ -61,11 +101,11 @@ export interface CurrentPoint {
   getFix: () => Promise<Point>;
 }
 
-const GPS_FAILED = "Can't read your location. Allow location access and try again.";
+const GPS_FAILED = "Can't read your location. Turn on location access (or use demo location).";
 
 export function useCurrentPoint(): CurrentPoint {
-  const raw = demoPointStore.use();
-  const demo = useMemo(() => (raw ? (JSON.parse(raw) as Point) : null), [raw]);
+  const raw = useSyncExternalStore(subscribeDemo, readDemoRaw, () => '');
+  const demo = useMemo<Point | null>(() => { try { return raw ? (JSON.parse(raw) as Point) : null; } catch { return null; } }, [raw]);
   const [gps, setGps] = useState<Point | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,10 +123,10 @@ export function useCurrentPoint(): CurrentPoint {
   const getFix = useCallback((): Promise<Point> => {
     if (demo) return Promise.resolve(demo);
     return new Promise((resolve, reject) => {
-      if (!('geolocation' in navigator)) return reject(new Error(GPS_FAILED));
+      if (!('geolocation' in navigator)) return reject(new LocationError());
       navigator.geolocation.getCurrentPosition(
         (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracyM: pos.coords.accuracy }),
-        () => reject(new Error(GPS_FAILED)),
+        () => reject(new LocationError()),
         { enableHighAccuracy: true, timeout: 10_000, maximumAge: 5_000 },
       );
     });

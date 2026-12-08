@@ -5,19 +5,17 @@ import { useStore } from '@/components/useStore';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { ClosedReason, Photo, Profile, Tag, Zone } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
+import { CLOSED_REASON_WORDS, tagStatusWord } from '@/lib/ui/status';
 import { DemoLocation } from './DemoLocation';
+import { Notice } from './Notice';
 import {
-  checkOnSite, claimRemainingMs, errorMessage, formatAge, formatCountdown, formatDistance, mapsUrl, tagDetailLine, tagStatusWord, tooFarMessage,
+  checkOnSite, claimRemainingMs, errorMessage, formatAge, formatCountdown, formatDistance, mapsUrl, tagDetailLine, tooFarMessage,
 } from './helpers';
 import { useCurrentPoint, useIsApple, useNow } from './hooks';
 import { BackHeader, PhotoCapture, PhotoTile } from './JobShell';
 import { btnPrimary, btnSecondary, card, chip, focus } from './ui';
 
-const REASONS: { id: ClosedReason; label: string }[] = [
-  { id: 'not_found', label: 'Not found' },
-  { id: 'inaccessible', label: "Can't reach it" },
-  { id: 'hazardous', label: 'Hazardous' },
-];
+const REASONS = (Object.keys(CLOSED_REASON_WORDS) as ClosedReason[]).map((id) => ({ id, label: CLOSED_REASON_WORDS[id] }));
 
 const time = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 
@@ -91,7 +89,7 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
   /** The 25 m rule from lib/rules; on a fail the measured distance goes on screen. Returns the fix when it passes. */
   async function fixWithinRange() {
     let here;
-    try { here = await gps.getFix(); } catch (e) { setError((e as Error).message); return null; }
+    try { here = await gps.getFix(); } catch (e) { setError(errorMessage(e)); return null; }
     const check = checkOnSite(here, tag.point);
     if (!check.ok) { setError(tooFarMessage(check.distanceM)); return null; }
     return { here, distanceM: check.distanceM };
@@ -140,8 +138,8 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
       </div>
       {active && tag.status === 'assigned' && <p className="-mt-2 text-xs text-quiet">Tap Arrived first. The after photo unlocks within {RULES.onSiteRadiusM} m.</p>}
 
-      {doneNote && <p role="status" className="rounded-xl border border-ink bg-card p-3 text-sm font-semibold">{doneNote}</p>}
-      {error && <p role="alert" className="rounded-xl border border-overdue bg-card p-3 text-sm text-overdue">{error}</p>}
+      {doneNote && <Notice kind="done">{doneNote}</Notice>}
+      {error && <Notice kind="error">{error}</Notice>}
 
       {open && (
         <section className="flex flex-col gap-2.5">
@@ -154,7 +152,7 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
       )}
 
       {!open && !mine && !terminal && <p className={`${card} text-sm`}>Someone else has this one.</p>}
-      {terminal && !doneNote && <p className={`${card} text-sm`}>This tag is closed: {tagStatusWord(tag.status, me.role).toLowerCase()}{tag.closedReason ? ` (${REASONS.find((r) => r.id === tag.closedReason)?.label.toLowerCase()})` : ''}.</p>}
+      {terminal && !doneNote && <p className={`${card} text-sm`}>This tag is closed: {tagStatusWord(tag.status, me.role).toLowerCase()}{tag.closedReason ? ` (${CLOSED_REASON_WORDS[tag.closedReason].toLowerCase()})` : ''}.</p>}
 
       {claimExpired && (
         <section className={`${card} flex flex-col gap-2`}>

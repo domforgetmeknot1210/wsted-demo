@@ -4,7 +4,8 @@ import type { DataStore } from '@/lib/data/DataStore';
 import type { Profile } from '@/lib/data/types';
 import { AlertBanner } from './AlertBanner';
 import { DemoLocation } from './DemoLocation';
-import { visibleAlerts } from './helpers';
+import { notificationBanner, shiftCopy, visibleAlerts } from './helpers';
+import { Notice } from './Notice';
 import { useNow } from './hooks';
 import { QueueRow } from './QueueRow';
 import type { CrewHome } from './useCrewHome';
@@ -15,8 +16,9 @@ export function ContractorQueue({ store, home, me, demoActive }: { store: DataSt
   const nowMs = useNow(30_000);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const alerts = visibleAlerts(me.role, home.notifications);
-  const onShift = !!me.onShift;
+  const alerts = visibleAlerts(me.role, home.notifications).map(notificationBanner);
+  const shift = shiftCopy(me);
+  const onShift = shift.on;
   const firstWithPoint = home.items.find((i) => (i.tag ?? i.dropoff)?.point);
 
   async function toggleShift(on: boolean) {
@@ -32,8 +34,8 @@ export function ContractorQueue({ store, home, me, demoActive }: { store: DataSt
     <>
       <div className="flex items-center justify-between gap-3 rounded-xl border border-rule bg-card p-3">
         <div className="flex flex-col">
-          <label htmlFor="shift" className="text-sm font-semibold">{onShift ? 'On shift' : 'Off shift'}</label>
-          <span className="text-xs text-quiet">{onShift ? 'You get dispatches and alerts.' : 'No dispatches or alerts until you start a shift.'}</span>
+          <label htmlFor="shift" className="text-sm font-semibold">{shift.title}</label>
+          <span className="text-xs text-quiet">{shift.hint}</span>
         </div>
         <button
           id="shift" type="button" role="switch" aria-checked={onShift} disabled={busy}
@@ -44,7 +46,7 @@ export function ContractorQueue({ store, home, me, demoActive }: { store: DataSt
           <span aria-hidden className={`absolute top-1 h-8 w-8 rounded-full border border-ink bg-card transition-all ${onShift ? 'left-[30px]' : 'left-1'}`} />
         </button>
       </div>
-      {error && <p role="alert" className="text-sm text-overdue">{error}</p>}
+      {error && <Notice kind="error">{error}</Notice>}
 
       <AlertBanner alerts={alerts} nowMs={nowMs} onRead={markRead} />
 

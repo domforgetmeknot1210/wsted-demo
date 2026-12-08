@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import type { QueueItem } from '@/lib/data/DataStore';
 import type { Profile, Zone } from '@/lib/data/types';
-import { dropoffStatusWord, formatAge, formatDistance, markKind, tagDetailLine, tagStatusWord } from './helpers';
+import { tagStatusWord } from '@/lib/ui/status';
+import { dropoffStatusWord, formatAge, formatDistance, markKind, tagDetailLine } from './helpers';
 import { DropoffMark, TagMark } from './Mark';
 import { focus } from './ui';
 

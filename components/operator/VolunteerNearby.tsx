@@ -1,30 +1,46 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { DataStore } from '@/lib/data/DataStore';
-import type { Profile, PublicTag } from '@/lib/data/types';
+import type { Point, Profile, PublicTag } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
 import { TagMap } from '@/components/TagMap';
+import { DEMO_SPOT } from '@/lib/ui/demo';
+import { AlertBanner } from './AlertBanner';
 import { DemoLocation } from './DemoLocation';
-import { errorMessage, formatAge, formatDistance, tagDetailLine } from './helpers';
-import { useNearbyAlerts } from './hooks';
+import { NO_LOCATION_TITLE, errorMessage, formatAge, formatDistance, tagDetailLine } from './helpers';
+import { useNearbyAlerts, useNearbyTagAlerts, useNow } from './hooks';
+import { Notice } from './Notice';
 import { QueueRow } from './QueueRow';
 import type { CrewHome } from './useCrewHome';
 import { btnPrimary, focus } from './ui';
 
-/** V1 nearby list and map, V3 optional alerts. No dispatches, no overdue alerts. */
+/** V1 nearby list and map, V2 claim, V3 optional in-app alerts. No dispatches, no overdue alerts. */
 export function VolunteerNearby({ store, home, me, hasPoint, demoActive }: { store: DataStore; home: CrewHome; me: Profile; hasPoint: boolean; demoActive: boolean }) {
   const router = useRouter();
+  const nowMs = useNow(30_000);
   const [alertsOn, setAlertsOn] = useNearbyAlerts();
+  const nearby = useNearbyTagAlerts(home.items, me.id, alertsOn, home.loaded && hasPoint);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [spot, setSpot] = useState<Point>(DEMO_SPOT);
   const radius = me.volunteerRadiusM ?? RULES.defaultVolunteerRadiusM;
   const tags = home.items.filter((i) => i.tag);
   const mine = tags.filter((i) => i.tag!.assigneeId === me.id);
   const open = tags.filter((i) => i.tag!.assigneeId !== me.id);
   const [next, ...rest] = open;
   const mapTags: PublicTag[] = tags.map(({ tag: t }) => ({ id: t!.id, point: t!.point, status: t!.status === 'overdue' ? 'open' : t!.status, createdAt: t!.createdAt }));
-  const nowIso = new Date().toISOString();
+  const nowIso = new Date(nowMs).toISOString();
+
+  // Without a location the queue is empty by design (V1). For the demo button, aim at an open tag from the public map.
+  useEffect(() => {
+    let alive = true;
+    store.listPublicMap().then(({ tags: pub }) => {
+      const t = pub.find((x) => x.status === 'open' || x.status === 'overdue');
+      if (alive && t) setSpot(t.point);
+    }).catch(() => { /* the fallback spot stays */ });
+    return () => { alive = false; };
+  }, [store]);
 
   async function claim(id: string) {
     setBusy(true); setError(null);
@@ -43,14 +59,26 @@ export function VolunteerNearby({ store, home, me, hasPoint, demoActive }: { sto
           <span className="label">Nearby alerts {alertsOn ? 'on' : 'off'}</span>
         </label>
       </div>
-      {alertsOn && <p className="-mt-2 text-xs text-quiet">Saved on this device. Alerts start working when push notifications arrive; nothing is sent yet.</p>}
+      {alertsOn && (
+        <p className="-mt-2 text-xs text-quiet">
+          {hasPoint
+            ? 'A banner appears here when a new tag opens near you while this screen is open. No push notifications needed.'
+            : 'Alerts start once your location is on.'}
+        </p>
+      )}
+      <AlertBanner alerts={nearby.alerts} nowMs={nowMs} onRead={nearby.dismiss} readLabel="Dismiss" />
 
-      {!hasPoint && <p className="rounded-xl border border-rule bg-card p-4 text-sm text-quiet">Allow location access to see tags within {radius} m. Nothing is shared with the neighborhood.</p>}
-
-      <div className="relative h-[300px] overflow-hidden rounded-xl border border-rule">
-        <TagMap tags={mapTags} dropoffs={[]} now={nowIso} className="absolute inset-0" />
-      </div>
-      {error && <p role="alert" className="text-sm text-overdue">{error}</p>}
+      {!hasPoint ? (
+        <section className="flex flex-col gap-1.5 rounded-xl border border-rule bg-card p-4">
+          <p className="text-sm font-semibold">{NO_LOCATION_TITLE}</p>
+          <p className="text-xs text-quiet">We look for open tags within {radius} m of you. Your location is not shared with the neighborhood.</p>
+        </section>
+      ) : (
+        <div className="relative h-[300px] overflow-hidden rounded-xl border border-rule">
+          <TagMap tags={mapTags} dropoffs={[]} now={nowIso} className="absolute inset-0" />
+        </div>
+      )}
+      {error && <Notice kind="error">{error}</Notice>}
 
       {mine.length > 0 && (
         <section aria-label="Your claim" className="flex flex-col">
@@ -82,7 +110,7 @@ export function VolunteerNearby({ store, home, me, hasPoint, demoActive }: { sto
       )}
 
       <p className="rounded-[10px] bg-wash px-3.5 py-3 text-[13px] leading-snug">Gloves and bags on. Skip anything that looks hazardous or sits on private property.</p>
-      <DemoLocation target={(next ?? mine[0])?.tag?.point} active={demoActive} label="the nearest tag" />
+      <DemoLocation target={(next ?? mine[0])?.tag?.point ?? spot} active={demoActive} label="the nearest tag" />
     </>
   );
 }

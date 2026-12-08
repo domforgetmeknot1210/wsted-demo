@@ -3,9 +3,11 @@ import { DataError } from '@/lib/data/errors';
 import type { AppNotification, Point } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
 import { distanceM } from '@/lib/rules/geo';
+import { demoPointNear } from '@/lib/ui/demo';
+import { tagStatusWord } from '@/lib/ui/status';
 import {
-  alertHref, checkOnSite, claimRemainingMs, demoPointNear, errorMessage, formatAge, formatCountdown, formatDistance, isApplePlatform,
-  mapsUrl, markKind, tagStatusWord, visibleAlerts,
+  alertHref, checkOnSite, claimRemainingMs, errorMessage, formatAge, formatCountdown, formatDistance, isApplePlatform,
+  mapsUrl, markKind, visibleAlerts,
 } from '@/components/operator/helpers';
 
 const tag: Point = { lat: 40.72, lng: -73.955 };
