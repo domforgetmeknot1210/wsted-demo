@@ -35,7 +35,7 @@ cp .env.example .env.local     # NEXT_PUBLIC_DATA=local needs nothing else
 pnpm dev                       # http://localhost:3000
 ```
 
-Open `/admin`, press **Reset demo**, then use the role switcher (top right, demo mode only) to move between views. Full setup, including Supabase: [docs/SETUP.md](docs/SETUP.md).
+Open `/admin`, press **Reset demo**, then use the role switcher (top right) to move between views. It shows in `pnpm dev` by default; on a deployed demo set `NEXT_PUBLIC_DEMO_MODE=true`. Full setup, including Supabase: [docs/SETUP.md](docs/SETUP.md).
 
 ## Docs
 
@@ -52,4 +52,4 @@ Product and system specs live in the studio's artifacts: the PRD, the system arc
 
 ## Stack
 
-Next.js (App Router), TypeScript, Tailwind, PWA · MapLibre GL, deck.gl H3 hex layer, h3-js · Dexie · Supabase · Web Push · Vercel · Vitest, Playwright.
+Next.js 16 (App Router), TypeScript, Tailwind 4, PWA · MapLibre GL with the free OpenFreeMap Positron basemap, deck.gl H3 hex layer, h3-js · Dexie · Supabase · Web Push · Vercel · Vitest, Playwright.

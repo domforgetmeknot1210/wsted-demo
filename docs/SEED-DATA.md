@@ -1,6 +1,6 @@
 # Seed data
 
-`lib/seed/` generates two weeks of synthetic Williamsburg activity so heat maps and metrics read well on first open. Everything is fictional. The generator is seeded, so **Reset demo** always restores the same state.
+`lib/seed/` generates two weeks of synthetic Williamsburg activity so heat maps and metrics read well on first open. Everything is fictional. The generator is seeded, so **Reset demo** always restores the same pattern of data, placed relative to the moment you press it: tags that are 7 hours old at reset are 7 hours old on screen. Peak hours assume New York standard time (UTC−5), which is right for a December demo.
 
 ## Contents
 

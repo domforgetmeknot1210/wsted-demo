@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+:root {
+  --ground: #F7F6F2;
+  --card: #FBFBF9;
+  --ink: #0A0A0A;
+  --quiet: #5C5C5C;
+  --rule: #E2E1DC;
+  --blue: #0022FF;
+  --wash: #EEF1FF;
+  --overdue: #C2410C;
+  --cleaned: #A8A7A2;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-quiet: var(--quiet);
+  --color-rule: var(--rule);
+  --color-blue: var(--blue);
+  --color-wash: var(--wash);
+  --color-overdue: var(--overdue);
+  --color-cleaned: var(--cleaned);
+  --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}

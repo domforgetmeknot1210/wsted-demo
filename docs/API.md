@@ -26,30 +26,37 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | Call | Who | Does | Errors | Stories |
 | --- | --- | --- | --- | --- |
 | `createTag(photo, point, size?, surface?)` | Resident | Strips EXIF, stores photo, saves tag with H3 index and zone, writes Reported event; moves to Open unless the reporter is new | `rate_limited`, `outside_area` | R1, R2 |
-| `checkDuplicate(point)` | Resident | Open tags within 15 m from the last 24 h | | R3 |
+| `checkDuplicate(point)` | Resident | Active tags within 15 m from the last 24 h, as public records (no reporter, nothing awaiting moderation) | | R3 |
 | `confirmDuplicate(tagId)` | Resident | Adds 1 to `duplicateCount` | | R3 |
 | `listPublicMap(bounds)` | All | Tags and drop-offs in view; no photos, no reporter | | R4, R6 |
 | `listMyReports()` | Resident | Own tags with status and time to clean | | R5 |
 | `logDrop(dropoffId, point)` | Resident | 25 m check, writes a drop log | `too_far` | R6 |
 | `reportFull(dropoffId)` | Resident, contractor | Drop-off to Full, alerts zone | | R6, C3 |
 | `neighborhoodStats(period)` | Resident | Cleaned, cleaned by neighbors, bags dropped off | | R7 |
-| `setVolunteer(on)` | Resident | Toggles volunteer role after code of conduct | | R8 |
+| `setVolunteer(on, acceptedCodeOfConduct?)` | Resident | Toggles volunteer role; turning on needs the code of conduct accepted | `forbidden` | R8 |
 | `setShift(on)` | Contractor | Toggles `onShift` | | C1 |
 | `listQueue()` | Contractor, volunteer | Assigned first, then open in zone (contractor) or radius (volunteer), by age then distance | | C2, V1 |
 | `assignTag(tagId, userId)` | Admin, contractor (self) | Open or Overdue to Assigned | `bad_transition` | A2, C4 |
 | `claimTag(tagId)` | Volunteer | Assigned for 30 min, then released | `already_claimed` | V2 |
+| `releaseTag(tagId)` | Assignee, admin | Hands a tag back: Assigned to Open | `forbidden` | C4, V2 |
 | `arrive(tagId, point)` | Contractor, volunteer | Assigned to On site if within 25 m | `too_far` | C5 |
 | `confirmClean(tagId, photo, point)` | Contractor, volunteer | 25 m check on the photo point, stores after photo, On site to Cleaned | `too_far`, `bad_transition` | C5, V2 |
 | `closeNotCleanable(tagId, reason, note?)` | Contractor | To Not cleanable | | C6 |
 | `serviceDropoff(id, photo, bags, point)` | Contractor | 25 m check, Full to Available, writes service log | `too_far` | C7 |
+| `markNotificationsRead(ids?)` | Signed-in user | Sets `readAt` on the user's notifications | | C3 |
+| `getTag(tagId)` | Admin, assignee, reporter, crew | Full tag record | `forbidden` | C4, A2 |
+| `listPhotos({ tagId \| dropoffId })` | Admin, crew | Before, after and service photos; never for public views | `forbidden` | A5, C4, C5 |
 | `moderate(tagId, decision)` | Admin | Reported to Open or Rejected | | A5 |
 | `upsertZone(zone)` | Admin | Polygon and overdue minutes | | A6 |
-| `upsertDropoff(dropoff)` | Admin | Add, move, out of service | | A7 |
-| `metrics(period, filters)` | Admin | The PRD metric set from events | | A4 |
+| `upsertDropoff(dropoff)` | Admin | Add or move; never changes status | | A7 |
+| `setDropoffStatus(id, status)` | Admin | Status change through the state machine (out of service and back) | `bad_transition` | A7 |
+| `metrics(period, { zoneId? })` | Admin | The PRD metric set, optionally for one zone | | A4 |
 | `heatmap(layer, period)` | Admin | Rows of `{ h3, value }` for volume, cleanups or median time | | A3 |
 | `exportCsv(range)` | Admin | Tags and drop-off logs | | A8 |
 | `subscribe(channel, handler)` | All | Live updates; returns an unsubscribe function | | All |
-| `simulate(on)`, `resetDemo()` | Admin, demo mode | Demo controls | | Demo |
+| `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build | | C3, V2 |
+| `whoami()`, `signInAs(id)`, `signOut()` | All | Demo session; magic links in Supabase | | Demo |
+| `simulate(on)`, `resetDemo()` | Admin, demo mode | Demo controls; reset is allowed on an empty database or for an admin | | Demo |
 
 ## Events
 
@@ -57,4 +64,4 @@ Every status change writes one row: `{ subject: 'tag' | 'dropoff', subjectId, ac
 
 ## Errors
 
-Calls throw `DataError` with a `code` from the table above. Screens show a plain message for each code; `too_far` shows the distance and offers retry.
+Calls throw `DataError` (its `name` is `WstedDataError`, so Dexie does not mistake it for its own error) with a `code` from the table above. Screens show a plain message for each code; `too_far` shows the distance and offers retry.
