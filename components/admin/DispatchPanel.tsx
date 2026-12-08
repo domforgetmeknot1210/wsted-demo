@@ -1,6 +1,7 @@
 'use client';
 // Dispatch side panel (A2): selected tags, on-shift contractors, Dispatch, auto-assign toggle.
 import type { Profile, Tag, Zone } from '@/lib/data/types';
+import { tagStatusWord } from '@/lib/ui/status';
 import { ageMinutes, fmtMin, isDispatchable } from './helpers';
 
 export interface TagFailure { tagId: string; message: string }
@@ -61,7 +62,7 @@ export function DispatchPanel(p: Props) {
               <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1 text-sm">
                 <input type="checkbox" className="size-5 accent-blue" checked={p.selected.includes(t.id)} onChange={() => p.onToggleTag(t.id)} />
                 <span className="flex-1">{zoneName.get(t.zoneId) ?? t.zoneId} · #{shortId(t.id)}</span>
-                <span className={`label ${t.status === 'overdue' ? 'text-overdue!' : ''}`}>{t.status === 'overdue' ? 'Overdue' : 'Open'} · {fmtMin(ageMinutes(t.createdAt, p.now))}</span>
+                <span className={`label ${t.status === 'overdue' ? 'text-overdue!' : ''}`}>{tagStatusWord(t.status)} · {fmtMin(ageMinutes(t.createdAt, p.now))}</span>
               </label>
             </li>
           ))}
@@ -79,6 +80,7 @@ export function DispatchPanel(p: Props) {
           </label>
         ))}
         {!onShift.length && <p className="text-sm text-quiet">No contractors are on shift.</p>}
+        <p className="text-xs text-quiet">Crew positions are not tracked in the demo, so crew appear here as a list, not as markers on the map.</p>
         {offShift.map((c) => (
           <div key={c.id} className="flex min-h-11 items-center gap-3 rounded-lg border border-rule px-3 py-2 text-quiet">
             <span className="flex-1 text-sm">{c.displayName}</span>

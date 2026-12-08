@@ -5,6 +5,7 @@ import { useStore } from '@/components/useStore';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { Zone } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
+import { COMMON_ERRORS, errorText } from '@/components/admin/helpers';
 
 const DEFAULT_HOURS = RULES.overdueMinutes / 60;
 const MIN_HOURS = 0.5;
@@ -24,7 +25,7 @@ function ZoneRow({ zone, store }: { zone: Zone; store: DataStore }) {
       setHours(String(h));
       setMsg({ ok: true, text: `Saved. Tags in ${zone.name} turn overdue after ${h} h.` });
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not save.' });
+      setMsg({ ok: false, text: errorText(e, COMMON_ERRORS, 'Could not save. Try again.') });
     }
     setBusy(false);
   }
@@ -79,7 +80,7 @@ export default function SettingsPage() {
       <p className="text-quiet">An open tag turns overdue once it has waited this long in its zone. The default is {DEFAULT_HOURS} hours. Zone outlines are fixed in the demo.</p>
       {loaded && zones.length === 0 && <p className="rounded-xl border border-rule bg-card p-6">No zones yet. Press Reset demo.</p>}
       <ul className="flex flex-col gap-3">
-        {store && zones.map((z) => <ZoneRow key={`${z.id}-${z.overdueMinutes}`} zone={z} store={store} />)}
+        {store && zones.map((z) => <ZoneRow key={z.id} zone={z} store={store} />)}
       </ul>
     </main>
   );

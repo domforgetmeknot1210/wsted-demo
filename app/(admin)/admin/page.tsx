@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminMap, type SelectMode } from '@/components/admin/AdminMap';
 import { DispatchPanel, type TagFailure } from '@/components/admin/DispatchPanel';
-import { fmtMin, isDispatchable, jobLoad, pct, periodFor, pickContractor } from '@/components/admin/helpers';
+import { COMMON_ERRORS, errorText, fmtMin, isDispatchable, jobLoad, pct, periodFor, pickContractor } from '@/components/admin/helpers';
 import { useStore } from '@/components/useStore';
 import type { Dropoff, Profile, Tag, Zone } from '@/lib/data/types';
 import type { Metrics } from '@/lib/rules/metrics';
 import { RULES } from '@/lib/rules/config';
+import { visibleOnPublicMap } from '@/lib/rules/sla';
 
 const REASONS: Record<string, string> = {
+  ...COMMON_ERRORS,
   bad_transition: 'No longer waiting for a crew (someone got there first).',
   forbidden: 'This contractor cannot take that tag.',
   not_found: 'Tag not found.',
@@ -106,8 +108,7 @@ export default function AdminLivePage() {
     // One at a time: each assignment is its own state-machine step.
     for (const id of selected) {
       try { await store.assignTag(id, contractorId); ok.push(id); } catch (e) {
-        const code = (e as { code?: string }).code ?? '';
-        fails.push({ tagId: id, message: REASONS[code] ?? (e instanceof Error ? e.message : 'Could not dispatch.') });
+        fails.push({ tagId: id, message: errorText(e, REASONS, 'Could not dispatch.') });
       }
     }
     setSelected((prev) => prev.filter((id) => !ok.includes(id)));
@@ -117,8 +118,7 @@ export default function AdminLivePage() {
     load();
   }
 
-  const mapTags = tags.filter((t) => ['open', 'overdue', 'assigned', 'on_site'].includes(t.status)
-    || (t.status === 'cleaned' && t.cleanedAt && Date.parse(now) - Date.parse(t.cleanedAt) < RULES.cleanedFadeMinutes * 60_000));
+  const mapTags = now ? tags.filter((t) => visibleOnPublicMap(t, now)) : [];
   const onShiftCount = contractors.filter((c) => c.onShift).length;
   const empty = loaded && zones.length === 0;
   const tiles: [string, string, boolean?][] = metrics ? [
@@ -157,11 +157,12 @@ export default function AdminLivePage() {
           <AdminMap tags={mapTags} dropoffs={dropoffs} zones={zones} now={now || '1970-01-01T00:00:00.000Z'} selected={selected} onSelect={select} className="absolute inset-0" />
           <div className="label absolute bottom-3 left-3 right-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-rule bg-card px-3 py-2">
             <span className="text-ink!">● New, under {RULES.agingMinutes / 60} h</span>
-            <span className="text-blue!">● Aging or crew assigned</span>
+            <span className="text-blue!">● Aging</span>
+            <span className="text-blue!">◎ Crew assigned (ring)</span>
             <span className="text-overdue!">◉ Overdue, past {RULES.overdueMinutes / 60} h</span>
             <span className="text-quiet!">• Cleaned, last 24 h</span>
             <span className="text-ink!">□ Drop-off · ■ full · ☒ out of service</span>
-            <span className="text-ink!">◯ Ring = selected</span>
+            <span className="text-ink!">Thick blue ring = selected</span>
           </div>
         </section>
         <DispatchPanel

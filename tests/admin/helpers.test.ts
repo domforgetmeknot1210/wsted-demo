@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  boundsFromCorners, csvFilename, fmtMin, heatOpacity, heatRange, heatRatio, HEAT_MAX_OPACITY, HEAT_MIN_OPACITY,
+  boundsFromCorners, COMMON_ERRORS, csvFilename, csvFilenameRange, dropoffSummary, errorText, fmtMin, HEAT_COLOR, periodFromDates, heatOpacity, heatRange, heatRatio, HEAT_MAX_OPACITY, HEAT_MIN_OPACITY,
   isBox, jobLoad, normalizeRect, periodDays, periodFor, pickContractor, tagsInBounds,
 } from '@/components/admin/helpers';
+import { TOKENS } from '@/lib/ui/tokens';
 import type { Profile, Tag } from '@/lib/data/types';
 
 const now = '2026-12-08T12:00:00.000Z';
@@ -79,5 +80,53 @@ describe('format', () => {
     expect(fmtMin(null)).toBe('–');
     expect(fmtMin(45)).toBe('45 m');
     expect(fmtMin(125)).toBe('2 h 05 m');
+  });
+});
+
+describe('fmtMin rounding', () => {
+  it('never shows 60 minutes', () => {
+    expect(fmtMin(119.6)).toBe('2 h 00 m');
+    expect(fmtMin(59.6)).toBe('1 h 00 m');
+    expect(fmtMin(59.4)).toBe('59 m');
+    expect(fmtMin(0)).toBe('0 m');
+    expect(fmtMin(null)).toBe('–');
+  });
+});
+
+describe('export range', () => {
+  it('includes both end days', () => {
+    const r = periodFromDates('2026-12-01', '2026-12-03', now);
+    expect(r).toEqual({ period: { from: '2026-12-01T00:00:00.000Z', to: '2026-12-03T23:59:59.999Z' } });
+    expect(csvFilenameRange('2026-12-01', '2026-12-03')).toBe('wsted-export-2026-12-01-to-2026-12-03.csv');
+  });
+  it('caps the end at now and rejects bad ranges', () => {
+    expect(periodFromDates('2026-12-07', '2026-12-31', now)).toEqual({ period: { from: '2026-12-07T00:00:00.000Z', to: now } });
+    expect(periodFromDates('2026-12-05', '2026-12-01', now)).toEqual({ error: 'order' });
+    expect(periodFromDates('', '2026-12-01', now)).toEqual({ error: 'missing' });
+    expect(periodFromDates('2027-01-01', '2027-01-02', now)).toEqual({ error: 'future' });
+  });
+});
+
+describe('errorText', () => {
+  it('uses the per-code sentence and never the raw message', () => {
+    const e = Object.assign(new Error('raw db detail'), { code: 'forbidden' });
+    expect(errorText(e, COMMON_ERRORS, 'x')).toBe(COMMON_ERRORS.forbidden);
+    expect(errorText(new Error('raw db detail'), COMMON_ERRORS, 'Fallback.')).toBe('Fallback.');
+    expect(errorText(null, {}, 'Fallback.')).toBe('Fallback.');
+  });
+});
+
+describe('dropoff summary', () => {
+  it('counts bags only from drops', () => {
+    expect(dropoffSummary([
+      { kind: 'drop', bags: 2 }, { kind: 'drop', bags: 1 }, { kind: 'full_report', bags: 0 }, { kind: 'serviced', bags: 9 },
+    ])).toEqual({ bags: 3, drops: 2, fullReports: 1, services: 1 });
+  });
+});
+
+describe('heat colour', () => {
+  it('avoids the reserved hues', () => {
+    expect(HEAT_COLOR).toBe(TOKENS.ink);
+    expect([TOKENS.blue, TOKENS.overdue]).not.toContain(HEAT_COLOR);
   });
 });

@@ -2,10 +2,13 @@
 // A5: review reports from new reporters. Approve opens the tag; Reject closes it.
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/components/useStore';
-import { ageMinutes, fmtMin } from '@/components/admin/helpers';
+import { ageMinutes, COMMON_ERRORS, errorText, fmtMin } from '@/components/admin/helpers';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { Profile, Tag, Zone } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
+import { REJECT_REASON_WORDS, tagDetails, tagStatusWord } from '@/lib/ui/status';
+
+type Reason = keyof typeof REJECT_REASON_WORDS;
 
 function BeforePhoto({ store, tagId }: { store: DataStore; tagId: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -60,12 +63,12 @@ export default function ModerationPage() {
     return () => { clearTimeout(first); off(); };
   }, [store, load]);
 
-  async function decide(id: string, decision: 'approve' | 'reject') {
+  async function decide(id: string, decision: 'approve' | 'reject', reason?: Reason) {
     if (!store) return;
     setBusyId(id);
     setErrors((e) => { const n = { ...e }; delete n[id]; return n; });
-    try { await store.moderate(id, decision); await load(); } catch (e) {
-      setErrors((x) => ({ ...x, [id]: e instanceof Error ? e.message : 'Could not save.' }));
+    try { await store.moderate(id, decision, reason); await load(); } catch (e) {
+      setErrors((x) => ({ ...x, [id]: errorText(e, { ...COMMON_ERRORS, bad_transition: 'Someone already decided this report.' }, 'Could not save. Try again.') }));
     }
     setBusyId(null);
   }
@@ -95,13 +98,19 @@ export default function ModerationPage() {
             <li key={t.id} className="flex flex-col gap-3 rounded-xl border border-rule bg-card p-4">
               <BeforePhoto store={store} tagId={t.id} />
               <div className="flex flex-col gap-1 text-sm">
-                <span className="font-semibold">{zoneName(t.zoneId)}{t.size ? ` · ${t.size}` : ''}{t.surface ? ` · ${t.surface.replace('_', ' ')}` : ''}</span>
+                <span className="font-semibold">{[zoneName(t.zoneId), tagDetails(t)].filter(Boolean).join(' · ')}</span>
+                <span className="label text-ink!">{tagStatusWord(t.status)}</span>
                 <span className="label">Reported {fmtMin(ageMinutes(t.createdAt, now))} ago · #{t.id.slice(-6)}</span>
                 <span className="text-quiet">By {reporter?.displayName ?? 'unknown'}{reporter ? ` · ${reporter.reportCount} ${reporter.reportCount === 1 ? 'report' : 'reports'}` : ''}</span>
               </div>
-              <div className="mt-auto flex flex-wrap gap-2">
-                <button onClick={() => decide(t.id, 'approve')} disabled={busyId === t.id} className="h-11 flex-1 rounded-lg bg-blue px-4 text-sm font-semibold text-ground disabled:opacity-40">Approve</button>
-                <button onClick={() => decide(t.id, 'reject')} disabled={busyId === t.id} className="h-11 flex-1 rounded-lg border border-ink px-4 text-sm font-semibold disabled:opacity-40">Reject</button>
+              <div className="mt-auto flex flex-col gap-2">
+                <button onClick={() => decide(t.id, 'approve')} disabled={busyId === t.id} className="h-11 rounded-lg bg-blue px-4 text-sm font-semibold text-ground disabled:opacity-40">Approve</button>
+                <div role="group" aria-label="Reject this report" className="flex flex-wrap items-center gap-2">
+                  <span className="label">Reject as</span>
+                  {(Object.keys(REJECT_REASON_WORDS) as Reason[]).map((r) => (
+                    <button key={r} onClick={() => decide(t.id, 'reject', r)} disabled={busyId === t.id} className="h-11 flex-1 rounded-lg border border-ink px-4 text-sm font-semibold disabled:opacity-40">{REJECT_REASON_WORDS[r]}</button>
+                  ))}
+                </div>
               </div>
               {errors[t.id] && <p role="alert" className="text-sm">{errors[t.id]}</p>}
             </li>

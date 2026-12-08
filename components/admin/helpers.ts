@@ -1,5 +1,6 @@
 // Pure helpers for the admin screens: periods, heat colour scale, box select, auto-assign choice, formatting.
-import type { Bounds, Period, Profile, Tag } from '@/lib/data/types';
+import type { Bounds, DropoffLog, Period, Profile, Tag } from '@/lib/data/types';
+import { TOKENS } from '@/lib/ui/tokens';
 
 export type PeriodKey = 'day' | 'week' | 'two_weeks';
 export const PERIODS: { key: PeriodKey; label: string; days: number }[] = [
@@ -24,8 +25,48 @@ export function csvFilename(key: PeriodKey, now: string): string {
   return `wsted-export-${key.replace('_', '-')}-${now.slice(0, 10)}.csv`;
 }
 
+/** A custom export range from two YYYY-MM-DD dates (UTC, both days included), or an error word for the screen. */
+export function periodFromDates(from: string, to: string, now: string): { period: Period } | { error: 'missing' | 'order' | 'future' } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return { error: 'missing' };
+  const start = Date.parse(`${from}T00:00:00.000Z`);
+  const end = Date.parse(`${to}T23:59:59.999Z`);
+  if (Number.isNaN(start) || Number.isNaN(end)) return { error: 'missing' };
+  if (end < start) return { error: 'order' };
+  if (start > Date.parse(now)) return { error: 'future' };
+  return { period: { from: new Date(start).toISOString(), to: new Date(Math.min(end, Date.parse(now))).toISOString() } };
+}
+
+export const csvFilenameRange = (from: string, to: string) => `wsted-export-${from}-to-${to}.csv`;
+
+// ---------- errors ----------
+
+/** A sentence for a DataError code, never the raw message. Unknown codes get the fallback. */
+export function errorText(e: unknown, byCode: Record<string, string>, fallback: string): string {
+  const code = typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : '';
+  return byCode[code] ?? fallback;
+}
+
+export const COMMON_ERRORS: Record<string, string> = {
+  forbidden: 'This account is not allowed to do that. Sign in as an admin.',
+  not_found: 'That item no longer exists. It may have been removed.',
+  bad_transition: 'Its status changed in the meantime. Refresh and try again.',
+};
+
+// ---------- drop-off history ----------
+
+export function dropoffSummary(logs: Pick<DropoffLog, 'kind' | 'bags'>[]) {
+  return {
+    bags: logs.filter((l) => l.kind === 'drop').reduce((s, l) => s + l.bags, 0),
+    drops: logs.filter((l) => l.kind === 'drop').length,
+    fullReports: logs.filter((l) => l.kind === 'full_report').length,
+    services: logs.filter((l) => l.kind === 'serviced').length,
+  };
+}
+
 // ---------- heat scale ----------
 
+/** Heat is an ink ramp: blue and orange are reserved for actions and overdue. */
+export const HEAT_COLOR = TOKENS.ink;
 export const HEAT_MIN_OPACITY = 0.12;
 export const HEAT_MAX_OPACITY = 0.8;
 
@@ -40,7 +81,7 @@ export function heatRatio(value: number, min: number, max: number): number {
   return Math.min(1, Math.max(0, (value - min) / (max - min)));
 }
 
-/** Opacity of the blue fill for a value: sequential, never reaching zero. */
+/** Opacity of the ink fill for a value: sequential, never reaching zero. */
 export function heatOpacity(value: number, min: number, max: number): number {
   return HEAT_MIN_OPACITY + (HEAT_MAX_OPACITY - HEAT_MIN_OPACITY) * heatRatio(value, min, max);
 }
@@ -89,6 +130,10 @@ export function pickContractor(tag: Pick<Tag, 'zoneId'>, contractors: Profile[],
 
 // ---------- formatting ----------
 
-export const fmtMin = (m: number | null) => (m === null ? '–' : m < 60 ? `${Math.round(m)} m` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} m`);
+export function fmtMin(m: number | null): string {
+  if (m === null) return '–';
+  const total = Math.round(m); // round first, so 119.6 is "2 h 00 m", never "1 h 60 m"
+  return total < 60 ? `${total} m` : `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')} m`;
+}
 export const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
 export const ageMinutes = (iso: string, now: string) => Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 60_000));
