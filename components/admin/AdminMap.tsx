@@ -5,7 +5,7 @@ import { Map as MapLibreMap, setWorkerUrl, type GeoJSONSource } from 'maplibre-g
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Dropoff, Tag, Zone } from '@/lib/data/types';
 import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
-import { MAP_STYLE, MAP_WORKER_URL, TAG_COLOR, TAG_RING_KINDS, dropoffIcon, prefersReducedMotion, tagFeatureCollection } from '@/lib/ui/map';
+import { MAP_STYLE, MAP_WORKER_URL, TAG_COLOR, TAG_RING_KINDS, dropoffIcon, prefersReducedMotion, tagFeatureCollection, TAG_STROKE_COLOR, TAG_STROKE_WIDTH } from '@/lib/ui/map';
 import { TOKENS } from '@/lib/ui/tokens';
 import { boundsFromCorners, isBox, isDispatchable, normalizeRect, tagsInBounds, type PxPoint, type Rect } from './helpers';
 
@@ -64,7 +64,7 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
       m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': TOKENS.ink, 'line-opacity': 0.25, 'line-width': 1, 'line-dasharray': [3, 3] } });
       const color = TAG_COLOR;
       m.addLayer({ id: 'tags-pulse', type: 'circle', source: 'tags', filter: ['!=', ['get', 'kind'], 'cleaned'], paint: { 'circle-radius': ['get', 'radius'], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': color, 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.5 } });
-      m.addLayer({ id: 'tags', type: 'circle', source: 'tags', paint: { 'circle-radius': ['get', 'radius'], 'circle-color': color, 'circle-opacity': ['get', 'opacity'], 'circle-stroke-color': TOKENS.ground, 'circle-stroke-width': 2, 'circle-stroke-opacity': ['get', 'opacity'] } });
+      m.addLayer({ id: 'tags', type: 'circle', source: 'tags', paint: { 'circle-radius': ['get', 'radius'], 'circle-color': color, 'circle-opacity': ['get', 'opacity'], 'circle-stroke-color': TAG_STROKE_COLOR, 'circle-stroke-width': TAG_STROKE_WIDTH, 'circle-stroke-opacity': ['get', 'opacity'] } });
       // Shape, not just colour: overdue and crew-assigned tags get a hollow centre.
       m.addLayer({ id: 'tags-ring-core', type: 'circle', source: 'tags', filter: ['in', ['get', 'kind'], ['literal', TAG_RING_KINDS]], paint: { 'circle-radius': ['*', ['get', 'radius'], 0.45], 'circle-color': TOKENS.ground } });
       // Selected tags get a thick blue ring: a shape change, not only a colour change.
