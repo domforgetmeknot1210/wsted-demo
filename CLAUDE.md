@@ -1,0 +1,46 @@
+# WSTED demo app: rules for Claude Code
+
+Read this before any work in this repo. Specs: the PRD and system architecture artifacts (story IDs R1–R8, C1–C7, V1–V3, A1–A8).
+
+## Ground rules
+
+- Work on a branch, never on `main`. Open a PR per phase; Dom merges.
+- Ask before anything leaves the machine: pushing to a new remote, deploying to production, sending push notifications to real devices.
+- Ask before deleting, overwriting or renaming files you did not create in this session.
+- Every PR description lists the story IDs it covers and how they were tested.
+
+## Architecture rules
+
+- Screens never touch storage. They call `lib/data/DataStore.ts`. Both `LocalStore` and `SupabaseStore` must pass the same contract tests in `tests/data/`.
+- All business rules live in `lib/rules/` (dedupe, distance, state machine, SLA, metrics) as pure functions with unit tests. Defaults come from `lib/rules/config.ts`, never hard-coded in screens.
+- Tag and drop-off status changes go through `lib/rules/stateMachine.ts`. Every change writes an `events` row. Metrics read events only.
+- In Supabase, rules that protect data (distance checks, status transitions) also run as Postgres functions, so a modified client cannot skip them.
+- Raw photos never appear in public views (resident map, community counter). Strip EXIF on the client before upload.
+
+## Rule defaults (lib/rules/config.ts)
+
+| Rule | Default |
+| --- | --- |
+| Duplicate radius and window | 15 m, 24 h |
+| On-site check (cleanup, drop-off) | 25 m |
+| Overdue threshold | 360 min, per zone |
+| Overdue re-alert | every 120 min until assigned |
+| Volunteer claim hold | 30 min |
+| Cleaned tag fade on public map | 24 h |
+| New-reporter moderation | first 3 reports |
+| Report rate limit | 10 per hour |
+
+## Design rules
+
+- Studio light theme: off-white ground `#F7F6F2`, ink `#0A0A0A`, blue `#0022FF` only for primary actions and active states, orange `#C2410C` only for overdue.
+- Instrument Sans for interface text, Space Mono for labels, counts and timestamps.
+- Tag mark: abstract WSTED mark that pulses and grows with age (black new, blue aging, orange overdue). Drop-off: square, filled when full.
+- Touch targets at least 44 px. Text contrast WCAG AA. Status never shown by color alone.
+- WSTED wordmark in the app. No WaterBoys mark in the app.
+
+## Working style
+
+- Small PRs, one role or one rules module at a time.
+- Tests first for anything in `lib/rules/`.
+- Run `pnpm lint && pnpm test` before every commit; run `pnpm e2e` (the demo script) before every checkpoint.
+- Seed data is generated, never hand-edited: change `lib/seed/` and regenerate.
