@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Copied from node_modules by scripts/copy-maplibre-worker.mjs
 /public/maplibre/
+# Supabase local stack
+supabase/.temp/
+supabase/.branches/

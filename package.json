@@ -13,6 +13,7 @@
     "e2e": "echo 'Playwright demo script arrives in Phase 3' && exit 0"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "dexie": "^4.4.7",
     "h3-js": "^4.5.0",
     "maplibre-gl": "^6.21.0",
@@ -28,6 +29,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "fake-indexeddb": "^6.2.9",
+    "supabase": "3.5.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"
