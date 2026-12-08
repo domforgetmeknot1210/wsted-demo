@@ -13,7 +13,7 @@ import { SIZE_CHIPS, SURFACE_CHIPS, errorMessage, isDataError, unresolvedDuplica
 import { useLocation } from '@/components/resident/useLocation';
 import { useResident } from '@/components/resident/useResident';
 import type { Point } from '@/lib/data/types';
-import { DEMO_SPOT, isAt } from '@/lib/ui/demo';
+import { DEMO_SPOT, atDemoSpot, scatteredDemoSpot } from '@/lib/ui/demo';
 
 type Done = { kind: 'sent'; tag: Tag } | { kind: 'same' };
 
@@ -156,7 +156,7 @@ export default function ReportPage() {
               <button type="button" onClick={() => { setPin(null); loc.locate(); }} className={`h-11 self-start rounded-lg border border-rule px-3 text-sm ${FOCUS}`}>Try my location again</button>
             </>
           ) : null}
-          <DemoLocation target={DEMO_SPOT} active={loc.source === 'demo' && isAt(loc.point, DEMO_SPOT)} onUse={(p) => { setPin(null); loc.setManual(p, 'demo'); }} onClear={() => loc.setManual(null)} />
+          <DemoLocation target={DEMO_SPOT} active={loc.source === 'demo' && atDemoSpot(loc.point)} onUse={() => { setPin(null); loc.setManual(scatteredDemoSpot(), 'demo'); }} onClear={() => loc.setManual(null)} />
         </section>
 
         <ChipGroup legend="Size" options={SIZE_CHIPS} value={size} onChange={setSize} />

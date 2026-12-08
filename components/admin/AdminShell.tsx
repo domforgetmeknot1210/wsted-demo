@@ -10,6 +10,7 @@ import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 
 const NAV = [
   { href: '/admin', label: 'Live' },
+  { href: '/admin/log', label: 'Live log' },
   { href: '/admin/heatmaps', label: 'Heat maps' },
   { href: '/admin/dropoffs', label: 'Drop-offs' },
   { href: '/admin/moderation', label: 'Moderation' },
