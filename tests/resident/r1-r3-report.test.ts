@@ -1,21 +1,32 @@
 // R1 (photo, GPS or pin, retry), R2 (chips), R3 (duplicates). Pure helpers and presentational pieces.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { DataError } from '@/lib/data/errors';
 import type { DataErrorCode } from '@/lib/data/errors';
 import type { PublicTag } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
 import { zoneFor, insideDemoArea } from '@/lib/rules/geo';
+import { DEMO_SPOT, isDemoMode } from '@/lib/ui/demo';
 import { ZONES } from '@/lib/geo/williamsburg';
-import { ChipGroup, DuplicateCard } from '@/components/resident/ui';
+import { ChipGroup, DuplicateCard, ErrorNote } from '@/components/resident/ui';
 import {
-  DEMO_POINT, SIZE_CHIPS, SURFACE_CHIPS, duplicateSummary, errorMessage, isDemoEnabled, nearestDuplicate, unresolvedDuplicates, withRetry,
+  SIZE_CHIPS, SURFACE_CHIPS, duplicateSummary, errorMessage, nearestDuplicate, unresolvedDuplicates, withRetry,
 } from '@/components/resident/helpers';
+
+function residentFiles(dir = 'components/resident'): string[] {
+  const walk = (d: string): string[] => readdirSync(d).flatMap((n) => {
+    const p = join(d, n);
+    return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(n) ? [p] : [];
+  });
+  return [...walk(dir), ...walk('app/(resident)')];
+}
 
 const NOW = '2026-12-08T12:00:00.000Z';
 const dup = (id: string, dLat: number, minutesAgo: number): PublicTag => ({
-  id, point: { lat: DEMO_POINT.lat + dLat, lng: DEMO_POINT.lng }, status: 'open', createdAt: new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString(),
+  id, point: { lat: DEMO_SPOT.lat + dLat, lng: DEMO_SPOT.lng }, status: 'open', createdAt: new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString(),
 });
 
 describe('R1 report with a photo', () => {
@@ -47,15 +58,50 @@ describe('R1 report with a photo', () => {
   it('shows the distance on too_far', () => {
     expect(errorMessage(new DataError('too_far', 'x', { distanceM: 62 }))).toContain('62 m');
   });
-  it('demo location sits inside Williamsburg and inside a zone', () => {
-    expect(insideDemoArea(DEMO_POINT)).toBe(true);
-    expect(zoneFor(DEMO_POINT, ZONES)).toBeDefined();
+  it('demo location is the shared DEMO_SPOT: inside Williamsburg and inside a zone', () => {
+    expect(insideDemoArea(DEMO_SPOT)).toBe(true);
+    expect(zoneFor(DEMO_SPOT, ZONES)).toBeDefined();
+  });
+  it('the report screen offers DEMO_SPOT, not the map centre, and keeps no private demo key or flag', () => {
+    const report = readFileSync('app/(resident)/r/report/page.tsx', 'utf8');
+    expect(report).toContain('target={DEMO_SPOT}');
+    for (const f of residentFiles()) {
+      const src = readFileSync(f, 'utf8');
+      expect(src, f).not.toMatch(/DEMO_POINT|nearPoint|isDemoEnabled|DEMO_ENABLED|wsted\.demoLoc/);
+    }
   });
   it('demo controls show only in demo mode or development', () => {
-    expect(isDemoEnabled('true', 'production')).toBe(true);
-    expect(isDemoEnabled(undefined, 'development')).toBe(true);
-    expect(isDemoEnabled(undefined, 'production')).toBe(false);
-    expect(isDemoEnabled('false', 'production')).toBe(false);
+    expect(isDemoMode('true', 'production')).toBe(true);
+    expect(isDemoMode(undefined, 'development')).toBe(true);
+    expect(isDemoMode(undefined, 'production')).toBe(false);
+    expect(isDemoMode('false', 'development')).toBe(false);
+  });
+  it('a retaken photo revokes the old preview URL, and unmount revokes the last', () => {
+    const report = readFileSync('app/(resident)/r/report/page.tsx', 'utf8');
+    expect(report).toMatch(/if \(urlRef\.current\) URL\.revokeObjectURL\(urlRef\.current\);\s*urlRef\.current = file/);
+    expect(report).toMatch(/useEffect\(\(\) => \(\) => \{ if \(urlRef\.current\) URL\.revokeObjectURL/);
+  });
+  it('is three taps from home to a sent report: Report waste, Take photo, Send report', () => {
+    const home = readFileSync('app/(resident)/r/page.tsx', 'utf8');
+    const report = readFileSync('app/(resident)/r/report/page.tsx', 'utf8');
+    expect(home).toMatch(/href="\/r\/report"[^>]*>Report waste</);
+    expect(report).toContain("'Take photo'");
+    expect(report).toContain("'Send report'");
+    expect(report).not.toMatch(/step|wizard|Next</i); // one screen, no extra step
+  });
+  it('shows errors in ink with an icon and the word Problem, never orange', () => {
+    const html = renderToStaticMarkup(createElement(ErrorNote, null, 'Take a photo first.'));
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Problem: ');
+    expect(html).toContain('<svg');
+    expect(html).not.toMatch(/overdue|orange|C2410C/i);
+    for (const f of residentFiles()) expect(readFileSync(f, 'utf8'), f).not.toMatch(/text-overdue|bg-overdue|border-overdue/);
+  });
+  it('keeps blue for primary actions and the active tab, not for decoration', () => {
+    for (const f of residentFiles()) {
+      const src = readFileSync(f, 'utf8');
+      expect(src, f).not.toMatch(/border-blue|shadow-\[0_0_0_\d+px_rgba\(0,34,255/);
+    }
   });
 });
 
@@ -74,7 +120,7 @@ describe('R2 size and surface chips', () => {
 });
 
 describe('R3 duplicate card', () => {
-  const point = DEMO_POINT;
+  const point = DEMO_SPOT;
   it('finds the nearest and words the summary with distance and age', () => {
     const near = dup('a', 0.00005, 40); // ~5.6 m
     const far = dup('b', 0.0001, 10);

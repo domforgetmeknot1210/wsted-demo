@@ -2,7 +2,8 @@
 // R8: account, volunteer toggle with a code of conduct to accept.
 import { useState } from 'react';
 import Link from 'next/link';
-import { ConductCard, FOCUS, PageHeader } from '@/components/resident/ui';
+import { RoleSwitcher } from '@/components/RoleSwitcher';
+import { ConductCard, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
 import { errorMessage } from '@/components/resident/helpers';
 import { useResident } from '@/components/resident/useResident';
 
@@ -31,7 +32,7 @@ export default function ProfilePage() {
 
   return (
     <main className="flex flex-1 flex-col pb-6">
-      <PageHeader title="Profile" />
+      <PageHeader title="Profile" aside={<RoleSwitcher />} />
       <div className="mx-5 flex flex-col gap-4">
         {ready && !me && <p className="rounded-xl border border-rule bg-card p-4 text-sm text-quiet">No account on this tab yet. Use the demo menu on the map screen to pick Resident.</p>}
         {me && (
@@ -68,7 +69,7 @@ export default function ProfilePage() {
               </div>
               <p className="text-sm leading-snug text-quiet">
                 Volunteers pick up open spots near them. You do that in the crew view at{' '}
-                <Link href="/op" className={`font-mono text-ink underline ${FOCUS}`}>/op</Link>, not here. Turn it off any time.
+                <Link href="/op" className={`inline-flex min-h-11 items-center font-mono text-ink underline ${FOCUS}`}>/op</Link>, not here. Turn it off any time.
               </p>
               {isVolunteer && (
                 <Link href="/op" className={`flex h-12 items-center justify-center rounded-[10px] border border-ink text-[15px] font-semibold ${FOCUS}`}>Open the crew view</Link>
@@ -76,7 +77,7 @@ export default function ProfilePage() {
             </section>
 
             {reading && !isVolunteer && <ConductCard accepted={accepted} onToggleAccept={setAccepted} onConfirm={() => set(true, true)} busy={busy} />}
-            {error && <p role="alert" className="text-sm text-overdue">{error}</p>}
+            {error && <ErrorNote>{error}</ErrorNote>}
           </>
         )}
       </div>

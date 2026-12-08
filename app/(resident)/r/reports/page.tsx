@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { MyReport } from '@/lib/data/DataStore';
 import type { AppNotification } from '@/lib/data/types';
-import { CleanedBanners, PageHeader, ReportRow, BTN_PRIMARY, FOCUS } from '@/components/resident/ui';
+import { RoleSwitcher } from '@/components/RoleSwitcher';
+import { CleanedBanners, ErrorNote, PageHeader, ReportRow, BTN_PRIMARY, FOCUS } from '@/components/resident/ui';
 import { cleanedBanners, errorMessage } from '@/components/resident/helpers';
 import { useResident } from '@/components/resident/useResident';
 
@@ -40,11 +41,11 @@ export default function MyReportsPage() {
 
   return (
     <main className="flex flex-1 flex-col pb-6">
-      <PageHeader title="My reports" sub="Only you see this list" />
+      <PageHeader title="My reports" sub="Only you see this list" aside={<RoleSwitcher />} />
       <div className="mx-5 flex flex-col gap-3">
         <CleanedBanners items={banners} onDismiss={dismiss} />
         {ready && !me && <p className="rounded-xl border border-rule bg-card p-4 text-sm text-quiet">No account on this tab yet. Use the demo menu on the map screen to pick Resident.</p>}
-        {error && <p role="alert" className="text-sm text-overdue">{error}</p>}
+        {error && <ErrorNote>{error}</ErrorNote>}
         {reports && reports.length === 0 && (
           <div className="flex flex-col gap-3 rounded-xl border border-rule bg-card p-5">
             <p className="text-[15px] font-semibold">Nothing reported yet.</p>

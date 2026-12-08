@@ -8,8 +8,11 @@ import type { Dropoff, PublicTag } from '@/lib/data/types';
 import { StaticMap } from '@/components/resident/StaticMap';
 import { DemoLocation } from '@/components/resident/DemoLocation';
 import { BTN_PRIMARY, BTN_SECONDARY, CounterStrip, FOCUS } from '@/components/resident/ui';
-import { DEMO_POINT, DROPOFF_STATUS_LABEL, formatDistance, sortDropoffs, weekPeriod } from '@/components/resident/helpers';
+import { formatDistance, sortDropoffs, weekPeriod } from '@/components/resident/helpers';
 import { useLocation } from '@/components/resident/useLocation';
+import { DEMO_SPOT } from '@/lib/ui/demo';
+import { DROPOFF_STATUS_WORDS } from '@/lib/ui/status';
+import { ErrorNote } from '@/components/resident/ui';
 import { useResident } from '@/components/resident/useResident';
 
 const EPOCH = '1970-01-01T00:00:00.000Z';
@@ -57,16 +60,16 @@ export default function ResidentHome() {
           <span className="label rounded-full border border-rule bg-card px-2.5 py-1.5 text-ink!">{open} open</span>
           {nearest?.distanceM !== undefined && (
             <span className="label rounded-full border border-rule bg-card px-2.5 py-1.5 text-ink!">
-              Nearest drop-off · {formatDistance(nearest.distanceM)} · {DROPOFF_STATUS_LABEL[nearest.dropoff.status]}
+              Nearest drop-off · {formatDistance(nearest.distanceM)} · {DROPOFF_STATUS_WORDS[nearest.dropoff.status]}
             </span>
           )}
         </div>
       </section>
 
       <div className="mx-5 mt-3">
-        <DemoLocation label="Use demo location" target={DEMO_POINT} active={loc.source === 'demo'} onUse={(p) => loc.setManual(p, 'demo')} onClear={() => loc.setManual(null)} />
+        <DemoLocation target={DEMO_SPOT} active={loc.source === 'demo'} onUse={(p) => loc.setManual(p, 'demo')} onClear={() => loc.setManual(null)} />
       </div>
-      {failed && <p role="alert" className="mx-5 mt-3 text-sm text-overdue">Couldn’t load the map. Pull to refresh, or reset the demo from the admin tab.</p>}
+      {failed && <div className="mx-5 mt-3"><ErrorNote>Couldn’t load the map. Pull to refresh, or reset the demo from the admin tab.</ErrorNote></div>}
 
       <div className="mx-5 mt-4"><CounterStrip stats={stats} /></div>
 
