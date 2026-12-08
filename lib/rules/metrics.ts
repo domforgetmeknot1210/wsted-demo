@@ -21,6 +21,10 @@ export interface Metrics {
   slaMet: number | null;
   notCleanableRate: number | null;
   volunteerShare: number | null;
+  cleanedByContractors: number;
+  cleanedByVolunteers: number;
+  /** H3 cells with reports on at least RULES.repeatHotspotDays distinct days in the period. */
+  repeatHotspots: { h3: string; days: number }[];
 }
 
 export function computeMetrics(input: {
@@ -58,5 +62,23 @@ export function computeMetrics(input: {
     slaMet: cleanedTags.length ? met.length / cleanedTags.length : null,
     notCleanableRate: closedAll ? closedNC / closedAll : null,
     volunteerShare: cleanedEvents.length ? byVolunteer.length / cleanedEvents.length : null,
+    cleanedByContractors: cleanedEvents.filter((e) => roleOf.get(e.actorId) === 'contractor').length,
+    cleanedByVolunteers: byVolunteer.length,
+    repeatHotspots: repeatHotspots(reported, byId),
   };
+}
+
+function repeatHotspots(reported: StatusEvent[], byId: Map<string, Tag>) {
+  const days = new Map<string, Set<string>>();
+  for (const e of reported) {
+    const t = byId.get(e.subjectId);
+    if (!t || t.status === 'rejected') continue;
+    const set = days.get(t.h3) ?? new Set<string>();
+    set.add(e.at.slice(0, 10));
+    days.set(t.h3, set);
+  }
+  return [...days]
+    .filter(([, d]) => d.size >= RULES.repeatHotspotDays)
+    .map(([h3, d]) => ({ h3, days: d.size }))
+    .sort((a, b) => b.days - a.days);
 }
