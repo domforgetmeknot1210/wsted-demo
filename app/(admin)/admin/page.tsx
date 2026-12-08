@@ -5,6 +5,8 @@ import { RoleSwitcher } from '@/components/RoleSwitcher';
 import { useStore } from '@/components/useStore';
 import type { Dropoff, Profile, PublicTag, Zone } from '@/lib/data/types';
 import type { Metrics } from '@/lib/rules/metrics';
+import { RULES } from '@/lib/rules/config';
+import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 
 const fmtMin = (m: number | null) => (m === null ? '–' : m < 60 ? `${Math.round(m)} m` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} m`);
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
@@ -30,14 +32,18 @@ export default function AdminLivePage() {
     if (!store) return;
     const first = setTimeout(load, 0);
     const off = store.subscribe('all', () => { load(); });
-    return () => { clearTimeout(first); off(); };
+    // In the browser build the admin tab runs the scheduled jobs (pg_cron does this in Supabase).
+    const jobs = setInterval(() => { store.runOverdueScan().then(() => store.runClaimExpiry()).catch(() => {}); }, 60_000);
+    return () => { clearTimeout(first); off(); clearInterval(jobs); };
   }, [store, load]);
 
   async function reset() {
     if (!store) return;
     setBusy(true);
+    await store.signInAs(DEMO_ACCOUNTS.admin).catch(() => {}); // demo: the presenter resets as admin
     await store.resetDemo();
-    await store.signInAs('admin');
+    await store.signInAs(DEMO_ACCOUNTS.admin);
+    await store.runOverdueScan();
     await load();
     setBusy(false);
   }
@@ -45,10 +51,10 @@ export default function AdminLivePage() {
   const empty = zones.length === 0;
   const tiles: [string, string, boolean?][] = metrics ? [
     ['Open now', String(metrics.openNow)],
-    ['Overdue now', String(metrics.overdueNow), true],
+    ['Overdue now', String(metrics.overdueNow), metrics.overdueNow > 0],
     ['Cleaned · 7 days', String(metrics.cleaned)],
     ['Median time to clean', fmtMin(metrics.medianMinutesToClean)],
-    ['SLA met · 6 h', pct(metrics.slaMet)],
+    [`SLA met · ${RULES.overdueMinutes / 60} h`, pct(metrics.slaMet)],
   ] : [];
 
   return (
@@ -94,8 +100,11 @@ export default function AdminLivePage() {
         <section className="relative min-h-[520px] flex-1 overflow-hidden rounded-xl border border-rule">
           <TagMap tags={map.tags} dropoffs={map.dropoffs} zones={zones} now={now || "1970-01-01T00:00:00.000Z"} className="absolute inset-0" />
           <div className="label absolute bottom-3 left-3 flex flex-wrap gap-3 rounded-lg border border-rule bg-card px-3 py-2">
-            <span className="text-ink!">● New</span><span className="text-blue!">● Aging or assigned</span>
-            <span className="text-overdue!">● Overdue</span><span className="text-ink!">■ Drop-off (filled = full)</span>
+            <span className="text-ink!">● New, under {RULES.agingMinutes / 60} h</span>
+            <span className="text-blue!">● Aging or crew assigned</span>
+            <span className="text-overdue!">◉ Overdue, past {RULES.overdueMinutes / 60} h</span>
+            <span className="text-quiet!">• Cleaned, last 24 h</span>
+            <span className="text-ink!">□ Drop-off · ■ full · ☒ out of service</span>
           </div>
         </section>
       </main>

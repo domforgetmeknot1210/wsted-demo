@@ -55,6 +55,7 @@ describe('DataStore contract (LocalStore)', () => {
     const t = await store.createTag({ point: P, size: 'large', surface: 'sidewalk' });
     expect(t.status).toBe('open');
     expect(t.zoneId).toBe('north-side');
+    await store.signInAs('admin');
     const ev = await store.listEvents();
     expect(ev.filter((e) => e.subjectId === t.id).map((e) => e.to)).toEqual(['reported', 'open']);
     await store.signInAs('con');
@@ -120,6 +121,7 @@ describe('DataStore contract (LocalStore)', () => {
     expect(await code(store.assignTag('old', 'con'))).toBe('bad_transition');
     clock.now = '2026-12-07T12:31:00.000Z';
     expect(await store.runClaimExpiry()).toBe(1);
+    await store.signInAs('admin');
     expect((await store.listTags()).find((x) => x.id === 'old')?.status).toBe('open');
   });
 
@@ -134,6 +136,7 @@ describe('DataStore contract (LocalStore)', () => {
 
   it('C3: overdue scan moves tags open past 6 h and alerts once, then every 2 h', async () => {
     expect(await store.runOverdueScan()).toBe(1); // 'old' opened at 04:00, now 12:00
+    await store.signInAs('admin');
     expect((await store.listTags()).find((x) => x.id === 'old')?.status).toBe('overdue');
     expect(await store.runOverdueScan()).toBe(0);
     clock.now = '2026-12-07T14:00:00.000Z';
@@ -161,13 +164,82 @@ describe('DataStore contract (LocalStore)', () => {
     const period = { from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' };
     await store.signInAs('res');
     await store.createTag({ point: P });
+    await store.signInAs('admin');
     const m = await store.metrics(period);
     expect(m.reports).toBe(1); // the fixture tag has no 'reported' event; only the new one counts
     const cells = await store.heatmap('volume', period);
     expect(cells.reduce((s, c) => s + c.value, 0)).toBe(2);
-    await store.signInAs('admin');
+    expect((await store.metrics(period, { zoneId: 'south-side' })).reports).toBe(0);
     const csv = await store.exportCsv(period);
     expect(csv.split('\n')).toHaveLength(3);
+  });
+
+  it('two tabs racing for one tag: only the first wins', async () => {
+    const other = new LocalStore({ dbName: (store as unknown as { db: { name: string } }).db.name, now: () => clock.now, seed: fixture, sessionKey: 'k2' });
+    await store.signInAs('con');
+    await other.signInAs('vol');
+    const results = await Promise.allSettled([store.assignTag('old', 'con'), other.claimTag('old')]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    await store.signInAs('admin');
+    const ev = (await store.listEvents()).filter((e) => e.subjectId === 'old' && e.to === 'assigned');
+    expect(ev).toHaveLength(1);
+    await other.close();
+  });
+
+  it('the overdue scan leaves a tag alone if it was accepted in the meantime', async () => {
+    await store.signInAs('con');
+    await store.assignTag('old', 'con');
+    expect(await store.runOverdueScan()).toBe(0);
+    expect((await store.getTag('old')).assigneeId).toBe('con');
+  });
+
+  it('refuses to store a photo without a sanitizer, and writes nothing', async () => {
+    await store.signInAs('res');
+    expect(await code(store.createTag({ point: P, photo: new Blob(['x']) }))).toBe('not_implemented');
+    await store.signInAs('admin');
+    expect((await store.listTags()).filter((t) => t.reporterId === 'res')).toHaveLength(1); // only the fixture tag
+  });
+
+  it('checkDuplicate returns public records only, never tags awaiting moderation', async () => {
+    await store.signInAs('newbie');
+    await store.createTag({ point: P });
+    expect(await store.checkDuplicate(P)).toHaveLength(0);
+    await store.signInAs('res');
+    const t = await store.createTag({ point: P });
+    const [hit] = await store.checkDuplicate(NEAR);
+    expect(hit.id).toBe(t.id);
+    expect('reporterId' in hit).toBe(false);
+  });
+
+  it('release, read notifications, photos, sign out', async () => {
+    await store.signInAs('con');
+    await store.assignTag('old', 'con');
+    expect((await store.releaseTag('old')).status).toBe('open');
+    await store.runOverdueScan();
+    expect(await store.markNotificationsRead()).toBeGreaterThan(0);
+    expect((await store.listNotifications()).every((n) => n.readAt)).toBe(true);
+    expect(await store.listPhotos({ tagId: 'old' })).toEqual([]);
+    await store.signOut();
+    expect(await store.whoami()).toBeNull();
+  });
+
+  it('A7: drop-off status changes only through the state machine', async () => {
+    await store.signInAs('admin');
+    const d = await store.upsertDropoff({ id: 'd1', name: 'Renamed', point: P, zoneId: 'north-side', status: 'full' });
+    expect(d.status).toBe('available');
+    expect((await store.setDropoffStatus('d1', 'out_of_service')).status).toBe('out_of_service');
+    expect((await store.listEvents()).some((e) => e.subjectId === 'd1' && e.to === 'out_of_service')).toBe(true);
+  });
+
+  it('R8: volunteering needs the code of conduct', async () => {
+    await store.signInAs('res');
+    expect(await code(store.setVolunteer(true))).toBe('forbidden');
+    expect((await store.setVolunteer(true, true)).role).toBe('volunteer');
+  });
+
+  it('only an admin can reset a loaded demo', async () => {
+    await store.signInAs('res');
+    expect(await code(store.resetDemo())).toBe('forbidden');
   });
 
   it('notifies subscribers of changes', async () => {

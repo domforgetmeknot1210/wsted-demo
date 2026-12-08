@@ -3,15 +3,19 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Profile } from '@/lib/data/types';
 import { useStore } from './useStore';
+import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 
 const DEMO: { id: string; label: string; href: string }[] = [
-  { id: 'resident-1', label: 'Resident', href: '/r' },
-  { id: 'contractor-1', label: 'Contractor', href: '/op' },
-  { id: 'volunteer-1', label: 'Volunteer', href: '/op' },
-  { id: 'admin', label: 'Admin', href: '/admin' },
+  { id: DEMO_ACCOUNTS.resident, label: 'Resident', href: '/r' },
+  { id: DEMO_ACCOUNTS.contractor, label: 'Contractor', href: '/op' },
+  { id: DEMO_ACCOUNTS.volunteer, label: 'Volunteer', href: '/op' },
+  { id: DEMO_ACCOUNTS.admin, label: 'Admin', href: '/admin' },
 ];
 
-/** Presenter menu to jump between demo accounts. Shown only when NEXT_PUBLIC_DEMO_MODE=true. Each tab keeps its own account. */
+// On in local development by default; set NEXT_PUBLIC_DEMO_MODE=true on deployed demos.
+const SHOW = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_DEMO_MODE !== 'false');
+
+/** Presenter menu to jump between demo accounts. Each tab keeps its own account. */
 export function RoleSwitcher() {
   const store = useStore();
   const router = useRouter();
@@ -19,7 +23,7 @@ export function RoleSwitcher() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { store?.whoami().then(setMe); }, [store]);
-  if (process.env.NEXT_PUBLIC_DEMO_MODE !== 'true') return null;
+  if (!SHOW) return null;
 
   async function pick(id: string, href: string) {
     if (!store) return;

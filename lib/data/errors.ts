@@ -15,6 +15,7 @@ export class DataError extends Error {
     public readonly detail?: Record<string, unknown>,
   ) {
     super(message ?? code);
-    this.name = 'DataError';
+    // Not 'DataError': Dexie maps errors named like IndexedDB DOMExceptions to its own classes and drops our code.
+    this.name = 'WstedDataError';
   }
 }

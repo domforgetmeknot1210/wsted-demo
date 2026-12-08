@@ -7,12 +7,7 @@ export { generateSeed, DEFAULT_SEED, STREET_GRID } from './generate';
 /** Fixed reference time for the demo. Reset demo always restores data relative to this instant. */
 export const DEMO_NOW = '2026-12-08T14:30:00.000Z';
 
-export const DEMO_ACCOUNTS = {
-  resident: 'resident-1',
-  contractor: 'contractor-1',
-  volunteer: 'volunteer-1',
-  admin: 'admin',
-} as const;
+export { DEMO_ACCOUNTS } from './accounts';
 
 function buildDemoSeed(): SeedData {
   return generateSeed({ now: DEMO_NOW, seed: DEFAULT_SEED });

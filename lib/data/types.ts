@@ -31,6 +31,8 @@ export interface Profile {
   zoneId?: string;
   onShift?: boolean;
   volunteerRadiusM?: number;
+  /** When the volunteer accepted the code of conduct (R8). */
+  volunteerAcceptedAt?: string;
   reportCount: number;
 }
 

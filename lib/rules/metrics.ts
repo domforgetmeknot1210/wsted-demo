@@ -24,9 +24,12 @@ export interface Metrics {
 }
 
 export function computeMetrics(input: {
-  tags: Tag[]; events: StatusEvent[]; zones: Zone[]; profiles: Profile[]; period: Period; now: string;
+  tags: Tag[]; events: StatusEvent[]; zones: Zone[]; profiles: Profile[]; period: Period; now: string; zoneId?: string;
 }): Metrics {
-  const { tags, events, zones, profiles, period, now } = input;
+  const { zones, profiles, period, now, zoneId } = input;
+  const tags = zoneId ? input.tags.filter((t) => t.zoneId === zoneId) : input.tags;
+  const inZone = new Set(tags.map((t) => t.id));
+  const events = zoneId ? input.events.filter((e) => e.subject !== 'tag' || inZone.has(e.subjectId)) : input.events;
   const zoneOf = new Map(zones.map((z) => [z.id, z]));
   const roleOf = new Map(profiles.map((p) => [p.id, p.role]));
   const byId = new Map(tags.map((t) => [t.id, t]));

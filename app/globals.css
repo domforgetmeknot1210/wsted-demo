@@ -9,6 +9,7 @@
   --blue: #0022FF;
   --wash: #EEF1FF;
   --overdue: #C2410C;
+  --cleaned: #A8A7A2;
 }
 
 @theme inline {
@@ -20,6 +21,7 @@
   --color-blue: var(--blue);
   --color-wash: var(--wash);
   --color-overdue: var(--overdue);
+  --color-cleaned: var(--cleaned);
   --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
   --font-mono: var(--font-space-mono), ui-monospace, monospace;
 }

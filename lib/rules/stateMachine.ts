@@ -29,6 +29,13 @@ let seq = 0;
 export const newId = (prefix: string) =>
   `${prefix}_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
+/** The first event of every tag: it enters the machine as Reported. */
+export function reportTag(tag: Tag, actorId: string, at: string): { tag: Tag; event: StatusEvent } {
+  const next: Tag = { ...tag, status: 'reported', createdAt: at };
+  const event: StatusEvent = { id: newId('ev'), subject: 'tag', subjectId: tag.id, actorId, from: null, to: 'reported', at };
+  return { tag: next, event };
+}
+
 export function transitionTag(
   tag: Tag, to: TagStatus, actorId: string, at: string, meta?: Record<string, unknown>,
 ): { tag: Tag; event: StatusEvent } {
