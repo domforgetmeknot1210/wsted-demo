@@ -43,6 +43,11 @@ function nextScatterStep(): number {
   return n;
 }
 
+/** A point `offsetM` metres north of the target. */
+export function demoPointNear(target: Point, offsetM: number = DEMO_OFFSET_M): Point {
+  return { lat: target.lat + offsetM / 111_320, lng: target.lng, accuracyM: 5 };
+}
+
 /** True when `here` is one of the scattered demo spots (so the demo-location control shows as on). */
 export function atDemoSpot(here: Point | null | undefined): boolean {
   return !!here && distanceM(here, DEMO_SPOT) <= DEMO_SCATTER_M + 5;
