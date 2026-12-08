@@ -33,12 +33,16 @@ const segment = (marker: number, body: number[]) => [0xff, marker, 0, body.lengt
 const EXIF = [0x45, 0x78, 0x69, 0x66, 0, 0, 1, 2];
 
 describe('checkPhoto', () => {
-  it('accepts a plain JPEG and refuses one that still carries EXIF', async () => {
-    expect(await code(checkPhoto(jpeg(segment(0xe0, [0x4a, 0x46, 0x49, 0x46, 0]))))).toBe('ok');
-    expect(await code(checkPhoto(jpeg(segment(0xe1, EXIF))))).toBe('forbidden');
+  it('keeps a plain JPEG and its colour profile, and strips EXIF (where location lives)', async () => {
+    const jfif = segment(0xe0, [0x4a, 0x46, 0x49, 0x46, 0]);
+    const icc = segment(0xe2, [0x49, 0x43, 0x43, 0]);
+    const out = new Uint8Array(await (await checkPhoto(jpeg(jfif, segment(0xe1, EXIF), icc, segment(0xfe, [1, 2])))).arrayBuffer());
+    const kept = new Uint8Array(await jpeg(jfif, icc).arrayBuffer());
+    expect([...out]).toEqual([...kept]);
+    expect(String.fromCharCode(...out)).not.toContain('Exif');
   });
-  it('refuses files that are not JPEG', async () => {
-    expect(await code(checkPhoto(new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])])))).toBe('forbidden');
+  it('refuses files that are not JPEG, with a photo error the screens can explain', async () => {
+    expect(await code(checkPhoto(new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])])))).toBe('bad_photo');
   });
 });
 

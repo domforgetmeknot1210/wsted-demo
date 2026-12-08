@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { RoleSwitcher } from '@/components/RoleSwitcher';
 import { ConductCard, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
 import { errorMessage } from '@/components/resident/helpers';
+import { DataError } from '@/lib/data/errors';
 import { useResident } from '@/components/resident/useResident';
 
 export default function ProfilePage() {
@@ -20,7 +21,9 @@ export default function ProfilePage() {
     if (!store) return;
     setBusy(true); setError(null);
     try { await store.setVolunteer(on, ok); setReading(false); setAccepted(false); await refresh(); }
-    catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+    catch (e) {
+      setError(e instanceof DataError && e.code === 'forbidden' ? 'To volunteer, accept the code of conduct first.' : errorMessage(e));
+    } finally { setBusy(false); }
   }
 
   function toggle() {

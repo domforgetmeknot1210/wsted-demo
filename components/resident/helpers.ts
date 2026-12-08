@@ -63,7 +63,9 @@ export function errorMessage(e: unknown): string {
     case 'not_found':
       return 'We can’t find that any more. It may have been removed.';
     case 'forbidden':
-      return 'This account can’t do that. For volunteering, accept the code of conduct first.';
+      return 'This account can’t do that. Check the role in the demo menu, or refresh and try again.';
+    case 'bad_photo':
+      return 'We couldn’t use that photo. Retake it and send again.';
     case 'not_implemented':
       return 'That isn’t available in this build yet.';
     default:

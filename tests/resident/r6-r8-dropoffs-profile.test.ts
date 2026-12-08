@@ -97,7 +97,8 @@ describe('R8 become a volunteer', () => {
     expect(on).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Become a volunteer/);
     expect(on).toContain('type="checkbox"');
   });
-  it('explains forbidden in terms of the code of conduct', () => {
-    expect(errorMessage(new DataError('forbidden'))).toMatch(/code of conduct/);
+  it('explains forbidden and photo problems in plain words', () => {
+    expect(errorMessage(new DataError('forbidden'))).toMatch(/can’t do that/);
+    expect(errorMessage(new DataError('bad_photo'))).toMatch(/Retake/);
   });
 });

@@ -60,7 +60,7 @@ export default function ReportPage() {
   // After sending: confirm, then back to the map.
   useEffect(() => {
     if (!done) return;
-    const t = setTimeout(() => router.push('/r'), 2800);
+    const t = setTimeout(() => router.push('/r'), 7000);
     return () => clearTimeout(t);
   }, [done, router]);
 
@@ -105,14 +105,16 @@ export default function ReportPage() {
       <main className="flex flex-1 flex-col">
         <PageHeader title="Report waste" back={null} aside={<RoleSwitcher />} />
         <div role="status" className="mx-5 flex flex-col gap-3 rounded-xl border border-ink bg-card p-5">
-          <h2 className="text-xl font-semibold">{done.kind === 'same' ? 'Counted with the first report' : 'Report sent'}</h2>
+          <p className="label flex items-center gap-2 text-ink!"><span aria-hidden="true">✓</span>{done.kind === 'same' ? 'Logged' : 'Photo and location received'}</p>
+          <h2 className="text-xl font-semibold">{done.kind === 'same' ? 'Counted with the first report' : done.tag.status === 'reported' ? 'Report sent to the WSTED team' : 'Report sent. The WSTED crew has been alerted'}</h2>
           <p className="text-sm leading-snug text-quiet">
             {done.kind === 'same'
               ? 'No second tag. Your confirmation helps the crew see it matters.'
               : done.tag.status === 'reported'
-                ? `As a new reporter, your first ${RULES.newReporterModeration} reports get a quick look before they reach the map. It’s under My reports meanwhile.`
-                : 'It’s on the map as a WSTED mark, never as your photo. You’ll hear when it’s cleaned.'}
+                ? `The WSTED team checks a new reporter’s first ${RULES.newReporterModeration} reports, then alerts the cleanup crew. Follow it in My reports.`
+                : 'The crew on shift nearby has it in their queue. It shows on the map as a WSTED mark, never as your photo, and you’ll hear when it’s cleaned.'}
           </p>
+          {done.kind === 'sent' && <button type="button" onClick={() => router.push('/r/reports')} className={`h-11 rounded-lg border border-ink px-3 text-sm font-semibold ${FOCUS}`}>See it in My reports</button>}
           <button type="button" onClick={() => router.push('/r')} className={`${BTN_PRIMARY} ${FOCUS}`}>Back to the map</button>
         </div>
       </main>

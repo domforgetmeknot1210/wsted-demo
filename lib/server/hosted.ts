@@ -145,23 +145,33 @@ export function pickActor(own: Profile, requested: Profile | undefined, demoMode
   return requested;
 }
 
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
+// Metadata blocks kept: JFIF (APP0), colour profile (APP2), Adobe colour transform (APP14). Everything else
+// before the image data (EXIF with GPS in APP1, IPTC in APP13, comments) is dropped.
+const KEEP_MARKERS = new Set([0xe0, 0xe2, 0xee]);
 
-/** Accepts only a JPEG without an EXIF block (where phones keep location), within size. */
+/**
+ * Makes sure a stored photo carries no location: accepts a JPEG and removes its metadata blocks, keeping the
+ * pixels. Phones already re-encode photos before upload; this catches any that still carry EXIF (iPhones add
+ * a small EXIF block to canvas output) and any modified client.
+ */
 export async function checkPhoto(b: Blob): Promise<Blob> {
   const bytes = new Uint8Array(await b.arrayBuffer());
-  if (bytes.length > MAX_PHOTO_BYTES) throw new DataError('forbidden', 'Photo too large');
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new DataError('forbidden', 'Photos must be JPEG');
-  for (let i = 2; i + 3 < bytes.length && bytes[i] === 0xff;) {
+  if (bytes.length > MAX_PHOTO_BYTES) throw new DataError('bad_photo', 'Photo too large');
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new DataError('bad_photo', 'Photos must be JPEG');
+  const parts: Uint8Array[] = [bytes.subarray(0, 2)];
+  let i = 2;
+  while (i + 3 < bytes.length && bytes[i] === 0xff) {
     const marker = bytes[i + 1];
-    if (marker === 0xda) break; // image data starts; no more metadata blocks
-    const len = (bytes[i + 2] << 8) | bytes[i + 3];
-    if (marker === 0xe1 && bytes[i + 4] === 0x45 && bytes[i + 5] === 0x78 && bytes[i + 6] === 0x69 && bytes[i + 7] === 0x66) {
-      throw new DataError('forbidden', 'Photo still has location data; the app removes it before upload');
-    }
-    i += 2 + len;
+    if (marker === 0xda) break; // image data starts here
+    const end = i + 2 + ((bytes[i + 2] << 8) | bytes[i + 3]);
+    if (end > bytes.length) throw new DataError('bad_photo', 'Photo file is damaged');
+    const isMetadata = (marker >= 0xe0 && marker <= 0xef) || marker === 0xfe;
+    if (!isMetadata || KEEP_MARKERS.has(marker)) parts.push(bytes.subarray(i, end));
+    i = end;
   }
-  return new Blob([bytes], { type: 'image/jpeg' });
+  parts.push(bytes.subarray(i));
+  return new Blob(parts as BlobPart[], { type: 'image/jpeg' });
 }
 
 /** signInAs in the shared build: crew and admin demo accounts in demo mode; anything resident means "me". */
