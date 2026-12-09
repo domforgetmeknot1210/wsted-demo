@@ -1,0 +1,49 @@
+// How DataStore calls travel between a phone and the server in the shared build.
+import type { DataStore } from './DataStore';
+
+export type RemoteMethod = Exclude<keyof DataStore, 'subscribe'>;
+
+/** Every DataStore method the server will run. Live updates (subscribe) go through Supabase Realtime instead. */
+export const REMOTE_METHODS: RemoteMethod[] = [
+  'whoami', 'signInAs', 'signOut', 'listProfiles',
+  'createTag', 'checkDuplicate', 'confirmDuplicate', 'listPublicMap', 'listMyReports', 'logDrop', 'reportFull',
+  'neighborhoodStats', 'setVolunteer',
+  'setShift', 'listQueue', 'assignTag', 'claimTag', 'releaseTag', 'arrive', 'confirmClean', 'closeNotCleanable',
+  'serviceDropoff', 'listNotifications', 'markNotificationsRead',
+  'getTag', 'listPhotos',
+  'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'upsertZone', 'upsertDropoff',
+  'setDropoffStatus', 'metrics', 'heatmap', 'exportCsv',
+  'runOverdueScan', 'runClaimExpiry', 'resetDemo', 'simulate',
+];
+
+export interface WireBlob { __blob: string; type: string }
+
+const isWireBlob = (v: unknown): v is WireBlob => !!v && typeof v === 'object' && typeof (v as WireBlob).__blob === 'string';
+
+/** Server side: turns { __blob } values back into Blobs, at any depth. */
+export function decodeArgs(args: unknown[]): unknown[] {
+  const walk = (v: unknown): unknown => {
+    if (isWireBlob(v)) return new Blob([Buffer.from(v.__blob, 'base64')], { type: v.type || 'image/jpeg' });
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  return args.map(walk);
+}
+
+/** Phone side: turns Blobs into { __blob } values after `prepare` (EXIF stripping) runs on each one. */
+export async function encodeArgs(args: unknown[], prepare: (b: Blob) => Promise<Blob>): Promise<unknown[]> {
+  const walk = async (v: unknown): Promise<unknown> => {
+    if (typeof Blob !== 'undefined' && v instanceof Blob) {
+      const clean = await prepare(v);
+      const bytes = new Uint8Array(await clean.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return { __blob: btoa(bin), type: clean.type || 'image/jpeg' } satisfies WireBlob;
+    }
+    if (Array.isArray(v)) return Promise.all(v.map(walk));
+    if (v && typeof v === 'object') return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await walk(x)])));
+    return v;
+  };
+  return Promise.all(args.map(walk));
+}

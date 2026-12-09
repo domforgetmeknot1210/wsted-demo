@@ -4,19 +4,23 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/copy-maplibre-worker.mjs && next dev",
-    "build": "node scripts/copy-maplibre-worker.mjs && next build",
+    "build": "node scripts/copy-maplibre-worker.mjs && node scripts/migrate.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "next typegen && tsc --noEmit",
-    "e2e": "echo 'Playwright demo script arrives in Phase 3' && exit 0"
+    "e2e": "echo 'Playwright demo script arrives in Phase 3' && exit 0",
+    "test:pg": "WSTED_TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres vitest run tests/data",
+    "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "dexie": "^4.4.7",
     "h3-js": "^4.5.0",
     "maplibre-gl": "^6.21.0",
     "next": "16.5.1",
+    "postgres": "^3.4.10",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -28,6 +32,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "fake-indexeddb": "^6.2.9",
+    "supabase": "3.5.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

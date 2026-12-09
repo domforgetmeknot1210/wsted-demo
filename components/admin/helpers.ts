@@ -51,6 +51,7 @@ export const COMMON_ERRORS: Record<string, string> = {
   forbidden: 'This account is not allowed to do that. Sign in as an admin.',
   not_found: 'That item no longer exists. It may have been removed.',
   bad_transition: 'Its status changed in the meantime. Refresh and try again.',
+  bad_photo: 'That photo could not be used.',
 };
 
 // ---------- drop-off history ----------

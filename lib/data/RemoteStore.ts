@@ -1,0 +1,133 @@
+// Shared build, phone side: every DataStore call goes to /api/store, where the same logic runs over Postgres.
+// Photos are cleaned (EXIF stripped, resized) on the phone before upload. Live updates arrive through
+// Supabase Realtime, so a report on one phone shows up on every other screen within a second or two.
+import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
+import type { Channel, ChangeMessage, DataStore } from './DataStore';
+import type { Photo, Profile } from './types';
+import { DataError, type DataErrorCode } from './errors';
+import { encodeArgs, REMOTE_METHODS, type RemoteMethod } from './wire';
+
+const DEVICE_KEY = 'wsted.device';
+const ACTOR_KEY = 'wsted.actor';
+const TOPIC = 'wsted';
+const SIGNED_OUT = '-';
+
+export interface RemoteStoreOptions {
+  supabaseUrl: string;
+  supabaseKey: string;
+  sanitizePhoto: (b: Blob) => Promise<Blob>;
+  endpoint?: string;
+}
+
+function deviceToken(): string {
+  let t = localStorage.getItem(DEVICE_KEY);
+  if (!t) { t = crypto.randomUUID(); localStorage.setItem(DEVICE_KEY, t); }
+  return t;
+}
+
+// The class gets every DataStore method from REMOTE_METHODS at runtime; this tells TypeScript so.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging, @typescript-eslint/no-empty-object-type
+export interface RemoteStore extends DataStore {}
+
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
+export class RemoteStore {
+  private listeners = new Set<(m: ChangeMessage) => void>();
+  private realtime: RealtimeChannel | null = null;
+  private opts: RemoteStoreOptions;
+
+  constructor(opts: RemoteStoreOptions) {
+    this.opts = opts;
+    for (const m of REMOTE_METHODS) {
+      if (m in RemoteStore.prototype) continue;
+      (this as unknown as Record<string, unknown>)[m] = (...args: unknown[]) => this.call(m, args);
+    }
+  }
+
+  private get actor(): string | null { const v = sessionStorage.getItem(ACTOR_KEY); return v === SIGNED_OUT ? null : v; }
+  private set actor(id: string | null) { if (id) sessionStorage.setItem(ACTOR_KEY, id); else sessionStorage.removeItem(ACTOR_KEY); }
+
+  private async call<T>(method: RemoteMethod, args: unknown[]): Promise<T> {
+    const body = JSON.stringify({ method, args: await encodeArgs(args, this.opts.sanitizePhoto) });
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-wsted-device': deviceToken() };
+    if (this.actor) headers['x-wsted-as'] = this.actor;
+    let res: Response;
+    try {
+      res = await fetch(this.opts.endpoint ?? '/api/store', { method: 'POST', headers, body });
+    } catch {
+      throw new DataError('not_implemented', 'No connection. Check your signal and try again.');
+    }
+    const json = await res.json().catch(() => ({ ok: false, code: 'not_implemented', message: 'Server error' }));
+    if (!json.ok) throw new DataError((json.code ?? 'not_implemented') as DataErrorCode, json.message, json.detail);
+    // Our own change: tell this tab right away (other screens hear it through Realtime).
+    if (!/^(list|get|whoami|check|metrics|heatmap|export|neighborhood)/.test(method)) this.soon({ channel: 'tags' });
+    return json.result as T;
+  }
+
+  private deliver(m: ChangeMessage) { this.listeners.forEach((l) => l(m)); }
+
+  // Changes arrive in bursts (our own write, then its echo through Realtime, often several channels at once).
+  // Screens reload on each message, so collect a burst and pass each channel on once.
+  private pending = new Map<string, ChangeMessage>();
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private soon(m: ChangeMessage) {
+    this.pending.set(m.channel, m);
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      const batch = [...this.pending.values()];
+      this.pending.clear(); this.flushTimer = null;
+      batch.forEach((x) => this.deliver(x));
+    }, 250);
+  }
+
+  // ---------- session: per tab, like the browser build ----------
+
+  /** Shared build: a tab that has not picked a demo account is this phone's own resident account. */
+  async whoami(): Promise<Profile | null> {
+    if (this.signedOut) return null;
+    return this.call<Profile>('whoami', []);
+  }
+
+  private get signedOut(): boolean { return sessionStorage.getItem(ACTOR_KEY) === SIGNED_OUT; }
+
+  async signInAs(userId: string): Promise<Profile> {
+    const p = await this.call<Profile>('signInAs', [userId]);
+    this.actor = p.id;
+    this.deliver({ channel: 'session', id: p.id });
+    return p;
+  }
+
+  async signOut(): Promise<void> {
+    sessionStorage.setItem(ACTOR_KEY, SIGNED_OUT);
+    this.deliver({ channel: 'session' });
+  }
+
+  // ---------- photos come back as links; screens get Blobs as before ----------
+
+  async listPhotos(ref: { tagId?: string; dropoffId?: string }): Promise<Photo[]> {
+    const photos = await this.call<Photo[]>('listPhotos', [ref]);
+    return Promise.all(photos.map(async (p) => {
+      if (!p.url) return p;
+      try { return { ...p, blob: await (await fetch(p.url)).blob() }; } catch { return p; }
+    }));
+  }
+
+  // ---------- live updates ----------
+
+  subscribe(channel: Channel, handler: (m: ChangeMessage) => void): () => void {
+    const l = (m: ChangeMessage) => {
+      if (channel === 'all' || m.channel === channel) handler(m);
+    };
+    this.listeners.add(l);
+    this.connect();
+    return () => { this.listeners.delete(l); };
+  }
+
+  private connect() {
+    if (this.realtime) return;
+    const client = createClient(this.opts.supabaseUrl, this.opts.supabaseKey, { auth: { persistSession: false } });
+    this.realtime = client
+      .channel(TOPIC)
+      .on('broadcast', { event: 'change' }, ({ payload }) => this.soon(payload as ChangeMessage))
+      .subscribe();
+  }
+}

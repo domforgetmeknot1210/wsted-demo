@@ -1,7 +1,11 @@
-// DataStore contract. Every store (LocalStore now, SupabaseStore in Phase 4) must pass these.
+// DataStore contract. Every build must pass these: the browser build (IndexedDB) always, and the shared build
+// (the same logic over Postgres) when WSTED_TEST_PG_URL points at a database, e.g. the local Supabase stack.
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import postgres from 'postgres';
 import { LocalStore } from '@/lib/data/LocalStore';
+import { CoreStore } from '@/lib/data/CoreStore';
+import { PgDocDb, type PhotoFiles } from '@/lib/server/PgDocDb';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { SeedData } from '@/lib/data/types';
 import { ZONES } from '@/lib/geo/williamsburg';
@@ -31,18 +35,61 @@ const fixture = (): SeedData => ({
   dropoffLogs: [],
 });
 
-function makeStore(): { store: LocalStore; clock: { now: string } } {
-  const clock = { now: T0 };
-  const store = new LocalStore({ dbName: `test-${Math.random()}`, now: () => clock.now, seed: fixture, sessionKey: 'k' });
-  return { store, clock };
+interface Harness {
+  store: CoreStore;
+  clock: { now: string };
+  /** A second tab or device on the same data, signed in separately. */
+  sibling(): CoreStore;
+  cleanup(): Promise<void>;
 }
+
+function makeLocal(): Harness {
+  const clock = { now: T0 };
+  const dbName = `test-${Math.random()}`;
+  const store = new LocalStore({ dbName, now: () => clock.now, seed: fixture, sessionKey: 'k' });
+  const siblings: LocalStore[] = [];
+  return {
+    store, clock,
+    sibling: () => { const o = new LocalStore({ dbName, now: () => clock.now, seed: fixture, sessionKey: 'k2' }); siblings.push(o); return o; },
+    cleanup: async () => { await Promise.all(siblings.map((o) => o.close())); await store.destroy(); },
+  };
+}
+
+const PG_URL = process.env.WSTED_TEST_PG_URL;
+const memoryFiles = (): PhotoFiles => {
+  const files = new Map<string, Blob>();
+  return {
+    put: async (path, blob) => { files.set(path, blob); },
+    signedUrl: async (path) => `memory://${path}`,
+    remove: async (paths) => { paths.forEach((x) => files.delete(x)); },
+  };
+};
+// Same connection settings as the hosted build (the Supabase pooler does not allow prepared statements).
+const pgSql = PG_URL ? postgres(PG_URL, { max: 4, prepare: false, onnotice: () => {} }) : null;
+const pg = pgSql ? new PgDocDb(pgSql, memoryFiles()) : null;
+
+async function makePg(): Promise<Harness> {
+  const clock = { now: T0 };
+  await pg!.truncateAll();
+  const core = () => {
+    let actor: string | null = null;
+    return new CoreStore({ db: pg!.db, now: () => clock.now, seed: fixture, session: { get: () => actor, set: (id) => { actor = id; } } });
+  };
+  return { store: core(), clock, sibling: core, cleanup: async () => {} };
+}
+
+const BUILDS: { name: string; make: () => Harness | Promise<Harness> }[] = [
+  { name: 'LocalStore', make: makeLocal },
+  ...(pg ? [{ name: 'Postgres', make: makePg }] : []),
+];
+afterAll(async () => { await pgSql?.end(); });
 
 const code = async (p: Promise<unknown>) => { try { await p; return 'ok'; } catch (e) { return (e as DataError).code; } };
 
-describe('DataStore contract (LocalStore)', () => {
-  let store: LocalStore; let clock: { now: string };
-  beforeEach(async () => { ({ store, clock } = makeStore()); await store.resetDemo(); });
-  afterEach(async () => { await store.destroy(); });
+describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
+  let h: Harness; let store: CoreStore; let clock: { now: string };
+  beforeEach(async () => { h = await make(); ({ store, clock } = h); await store.resetDemo(); });
+  afterEach(async () => { await h.cleanup(); });
 
   it('signs in as a demo account', async () => {
     expect(await store.whoami()).toBeNull();
@@ -182,7 +229,7 @@ describe('DataStore contract (LocalStore)', () => {
   });
 
   it('two tabs racing for one tag: only the first wins', async () => {
-    const other = new LocalStore({ dbName: (store as unknown as { db: { name: string } }).db.name, now: () => clock.now, seed: fixture, sessionKey: 'k2' });
+    const other = h.sibling();
     await store.signInAs('con');
     await other.signInAs('vol');
     const results = await Promise.allSettled([store.assignTag('old', 'con'), other.claimTag('old')]);
@@ -190,7 +237,6 @@ describe('DataStore contract (LocalStore)', () => {
     await store.signInAs('admin');
     const ev = (await store.listEvents()).filter((e) => e.subjectId === 'old' && e.to === 'assigned');
     expect(ev).toHaveLength(1);
-    await other.close();
   });
 
   it('the overdue scan leaves a tag alone if it was accepted in the meantime', async () => {
@@ -257,6 +303,12 @@ describe('DataStore contract (LocalStore)', () => {
     expect((await store.listNotifications()).some((n) => n.type === 'dropoff_full' && n.dropoffId === 'd1')).toBe(true);
   });
 
+  it('R6, C7: bag counts are capped, so one phone cannot inflate the counter', async () => {
+    await store.signInAs('res');
+    expect((await store.logDrop('d1', NEAR, 1e9)).bags).toBe(10);
+    expect((await store.logDrop('d1', NEAR, -5)).bags).toBe(1);
+  });
+
   it('R8: volunteering needs the code of conduct', async () => {
     await store.signInAs('res');
     expect(await code(store.setVolunteer(true))).toBe('forbidden');
@@ -287,6 +339,6 @@ describe('DataStore contract (LocalStore)', () => {
   });
 });
 
-// Keeps the interface honest: LocalStore must satisfy DataStore.
-const _typecheck: DataStore = makeStore().store;
+// Keeps the interface honest: both builds must satisfy DataStore.
+const _typecheck: DataStore = makeLocal().store;
 void _typecheck;

@@ -83,6 +83,7 @@ export function errorMessage(e: unknown): string {
       case 'already_claimed': return 'Someone is already on this one. No harm done.';
       case 'bad_transition': return 'This tag changed while you were looking. Go back to the queue and check.';
       case 'forbidden': return "That one isn't yours to change.";
+      case 'bad_photo': return "We couldn't use that photo. Retake it and try again.";
       case 'not_found': return "Can't find that anymore.";
       case 'rate_limited': return 'Too many tries in a row. Wait a moment and try again.';
       default: return 'Something went wrong. Try again.';

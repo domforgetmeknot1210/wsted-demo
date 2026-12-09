@@ -10,7 +10,7 @@ import { DemoLocation } from '@/components/resident/DemoLocation';
 import { BTN_PRIMARY, BTN_SECONDARY, CounterStrip, FOCUS } from '@/components/resident/ui';
 import { formatDistance, sortDropoffs, weekPeriod } from '@/components/resident/helpers';
 import { useLocation } from '@/components/resident/useLocation';
-import { DEMO_SPOT, isAt } from '@/lib/ui/demo';
+import { DEMO_SPOT, atDemoSpot, scatteredDemoSpot } from '@/lib/ui/demo';
 import { DROPOFF_STATUS_WORDS } from '@/lib/ui/status';
 import { ErrorNote } from '@/components/resident/ui';
 import { useResident } from '@/components/resident/useResident';
@@ -67,7 +67,7 @@ export default function ResidentHome() {
       </section>
 
       <div className="mx-5 mt-3">
-        <DemoLocation target={DEMO_SPOT} active={loc.source === 'demo' && isAt(loc.point, DEMO_SPOT)} onUse={(p) => loc.setManual(p, 'demo')} onClear={() => loc.setManual(null)} />
+        <DemoLocation target={DEMO_SPOT} active={loc.source === 'demo' && atDemoSpot(loc.point)} onUse={() => loc.setManual(scatteredDemoSpot(), 'demo')} onClear={() => loc.setManual(null)} />
       </div>
       {failed && <div className="mx-5 mt-3"><ErrorNote>Couldn’t load the map. Pull to refresh, or reset the demo from the admin tab.</ErrorNote></div>}
 

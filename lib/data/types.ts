@@ -34,6 +34,8 @@ export interface Profile {
   /** When the volunteer accepted the code of conduct (R8). */
   volunteerAcceptedAt?: string;
   reportCount: number;
+  /** A real person's own account in the shared build (one per device), not a generated demo account. */
+  live?: boolean;
 }
 
 export interface Zone {
@@ -61,6 +63,8 @@ export interface Tag {
   closedReason?: ClosedReason;
   closedNote?: string;
   duplicateCount: number;
+  /** A real report made through the app, not generated demo data. Kept by Reset demo in the shared build. */
+  live?: boolean;
 }
 
 export interface Dropoff {
@@ -91,6 +95,8 @@ export interface Photo {
   dropoffId?: string;
   kind: PhotoKind;
   blob?: Blob;
+  /** Shared build: a short-lived link to the stored photo, turned into `blob` before it reaches a screen. */
+  url?: string;
   point: Point;
   takenAt: string;
 }

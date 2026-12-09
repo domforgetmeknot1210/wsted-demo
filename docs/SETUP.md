@@ -16,20 +16,23 @@ Open http://localhost:3000/admin and press **Reset demo** to load the Williamsbu
 
 To try the phone views on a real phone on the same Wi-Fi, run `pnpm dev --hostname 0.0.0.0` and open your laptop's local IP. Camera and GPS need HTTPS on most phones, so use the Vercel preview link for real phone tests.
 
-## 2. Supabase build
+## 2. Shared build (Supabase)
 
-1. Create a free project at supabase.com. Free projects pause after a week without activity; open the dashboard before each demo.
-2. In **Database → Extensions**, enable `postgis` and `pg_cron`.
-3. Install the Supabase CLI, then link and push the schema:
+The shared build keeps one database for every phone: tags, the event log, people, zones and drop-offs in Postgres; photos in a private Storage bucket (deleted after 1 day); live updates through Supabase Realtime. Screens call the same DataStore; on the server, `app/api/store` runs the same business logic (`lib/data/CoreStore.ts`) over Postgres (`lib/server/PgDocDb.ts`). The tables have row level security on and no policies, so only the app's server can read or write them.
 
-   ```bash
-   supabase link --project-ref <your-ref>
-   supabase db push           # runs supabase/migrations: tables, RLS, functions, cron jobs
-   ```
+**Hosted (Vercel):** add Supabase from the Vercel Marketplace (project → Storage → Create Database → Supabase, Free plan) and connect it to all environments. Vercel stores the keys. Each build runs `scripts/migrate.mjs`, which applies `supabase/migrations/*.sql` once each. On first use the app loads the Williamsburg demo data by itself. Set `NEXT_PUBLIC_DATA=supabase` (or remove `NEXT_PUBLIC_DATA`; the app picks the shared build when Supabase keys are present).
 
-4. Create a private storage bucket named `photos`.
-5. Copy the project URL, anon key and service role key into `.env.local`, and set `NEXT_PUBLIC_DATA=supabase`.
-6. Seed: `pnpm seed:supabase` (creates demo accounts and two weeks of Williamsburg data).
+**Local:** needs Docker.
+
+```bash
+npx supabase start -x studio,edge-runtime,logflare,vector,mailpit,imgproxy,supavisor,postgres-meta
+pnpm db:migrate            # with POSTGRES_URL_NON_POOLING=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+pnpm test:pg               # the DataStore contract against Postgres
+```
+
+Then put the local URL and keys from `npx supabase status` in `.env.local` with `NEXT_PUBLIC_DATA=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `POSTGRES_URL`.
+
+**Who is who:** each phone gets its own resident account from a random device id kept in the browser. The first 3 reports from a new account wait for admin approval (Moderation). In demo mode the role switcher lets any tab act as a crew or admin demo account.
 
 ## 3. Web push
 
@@ -42,7 +45,7 @@ Put the keys in `.env.local` and in Vercel. On iPhone, web push works only when 
 ## 4. Deploy to Vercel
 
 1. Import the GitHub repo in Vercel.
-2. Add the same environment variables. Use `NEXT_PUBLIC_DATA=local` for preview branches and `supabase` for `main`.
+2. Add Supabase from the Vercel Marketplace (see section 2); it sets the database keys for every environment.
 3. Every branch gets a preview link; `main` is the demo URL.
 
 ## 5. Demo phones
