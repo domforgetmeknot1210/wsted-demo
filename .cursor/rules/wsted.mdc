@@ -1,0 +1,18 @@
+---
+description: WSTED demo app rules. Read before any change in this repo.
+alwaysApply: true
+---
+
+Before any work in this repo, read these and follow them:
+
+1. `CLAUDE.md`: ground rules, architecture rules, rule defaults, design rules. They apply to Cursor too.
+2. `docs/HANDOFF.md`: where the work stands, how to run it, what is next, and the last session's notes.
+3. `AGENTS.md`: Next.js 16 here has breaking changes; read the guide in `node_modules/next/dist/docs/` before writing Next code.
+4. `docs/FEEDBACK.md`: the team's open feedback (copied from the claude.ai feedback doc).
+
+Working rules:
+- One branch per change (`cursor/<short-name>`), never commit to `main`. Dom merges.
+- Business rules go in `lib/rules/` with tests first; screens call `getStore()` only, never storage.
+- Run `pnpm lint && pnpm typecheck && pnpm test` before every commit.
+- Do not change `supabase/migrations/` or `lib/server/` without flagging it in your summary: they touch the shared production database.
+- When you finish, add an entry to "Last sessions" in `docs/HANDOFF.md` (date, tool, branch, what changed, what is left) and mark rows in `docs/FEEDBACK.md`.

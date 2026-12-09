@@ -6,6 +6,11 @@ import postgres from 'postgres';
 
 // Direct (session) connection preferred for schema changes; pooled URL as a fallback.
 const url = process.env.POSTGRES_URL_NON_POOLING ?? process.env.POSTGRES_URL ?? process.env.DATABASE_URL;
+// Previews share the production database, so only production builds (and local runs) change its schema.
+if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== 'production') {
+  console.log(`[migrate] ${process.env.VERCEL_ENV} build: schema changes run only on production deploys; skipping.`);
+  process.exit(0);
+}
 if (!url) {
   console.log('[migrate] No database connected; skipping (browser-only build).');
   process.exit(0);
