@@ -127,6 +127,6 @@ describe('dropoff summary', () => {
 describe('heat colour', () => {
   it('avoids the reserved hues', () => {
     expect(HEAT_COLOR).toBe(TOKENS.ink);
-    expect([TOKENS.blue, TOKENS.overdue]).not.toContain(HEAT_COLOR);
+    expect([TOKENS.brand, TOKENS.overdue]).not.toContain(HEAT_COLOR);
   });
 });

@@ -60,7 +60,7 @@ export function DispatchPanel(p: Props) {
           {waiting.map((t) => (
             <li key={t.id}>
               <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1 text-sm">
-                <input type="checkbox" className="size-5 accent-blue" checked={p.selected.includes(t.id)} onChange={() => p.onToggleTag(t.id)} />
+                <input type="checkbox" className="size-5 accent-ink" checked={p.selected.includes(t.id)} onChange={() => p.onToggleTag(t.id)} />
                 <span className="flex-1">{zoneName.get(t.zoneId) ?? t.zoneId} · #{shortId(t.id)}</span>
                 <span className={`label ${t.status === 'overdue' ? 'text-overdue!' : ''}`}>{tagStatusWord(t.status)} · {fmtMin(ageMinutes(t.createdAt, p.now))}</span>
               </label>
@@ -73,8 +73,8 @@ export function DispatchPanel(p: Props) {
       <fieldset className="flex flex-col gap-2">
         <legend className="label mb-1">Assign to · on shift</legend>
         {onShift.map((c) => (
-          <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-rule bg-card px-3 py-2 has-checked:border-blue has-checked:bg-wash">
-            <input type="radio" name="contractor" className="size-5 accent-blue" checked={p.contractorId === c.id} onChange={() => p.onPickContractor(c.id)} />
+          <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-rule bg-card px-3 py-2 has-checked:border-ink has-checked:bg-wash">
+            <input type="radio" name="contractor" className="size-5 accent-ink" checked={p.contractorId === c.id} onChange={() => p.onPickContractor(c.id)} />
             <span className="flex-1 text-sm font-semibold">{c.displayName}</span>
             <span className="label">{zoneName.get(c.zoneId ?? '') ?? 'No zone'} · {p.jobs.get(c.id) ?? 0} {(p.jobs.get(c.id) ?? 0) === 1 ? 'job' : 'jobs'}</span>
           </label>
@@ -92,7 +92,7 @@ export function DispatchPanel(p: Props) {
       <button
         onClick={p.onDispatch}
         disabled={p.busy || !chosen.length || !target}
-        className="h-12 rounded-lg bg-blue text-[15px] font-semibold text-ground disabled:opacity-40"
+        className="h-12 rounded-lg border-2 border-action-edge bg-action text-[15px] font-semibold text-on-action disabled:opacity-40"
       >
         {p.busy ? 'Dispatching…' : `Dispatch ${chosen.length} ${chosen.length === 1 ? 'tag' : 'tags'}${target ? ` to ${target.displayName}` : ''}`}
       </button>
@@ -109,7 +109,7 @@ export function DispatchPanel(p: Props) {
       )}
 
       <label className="mt-1 flex min-h-11 items-center gap-3 text-sm">
-        <input type="checkbox" className="size-5 accent-blue" checked={p.autoAssign} onChange={(e) => p.onAutoAssign(e.target.checked)} />
+        <input type="checkbox" className="size-5 accent-ink" checked={p.autoAssign} onChange={(e) => p.onAutoAssign(e.target.checked)} />
         <span>Auto-assign by zone<span className="block text-xs text-quiet">New tags go to the least busy on-shift contractor in the zone. Works while this tab is open.</span></span>
       </label>
     </aside>

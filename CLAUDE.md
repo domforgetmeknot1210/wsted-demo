@@ -33,11 +33,11 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 
 ## Design rules
 
-- Studio light theme: off-white ground `#F7F6F2`, ink `#0A0A0A`, blue `#0022FF` only for primary actions and active states, orange `#C2410C` only for overdue.
-- Instrument Sans for interface text, Space Mono for labels, counts and timestamps.
-- Tag mark: abstract WSTED mark that pulses and grows with age (black new, blue aging, orange overdue). Drop-off: square, filled when full.
+- WSTED yellow and black (the WSTED design system): ground `#F2F2F0`, card `#FFFFFF`, ink `#000000`, yellow `#FDBD3F` for the brand band, primary actions (with a black edge) and active states, orange `#C2410C` only for overdue. Yellow is a fill: never white on yellow, never yellow text.
+- Instrument Sans for interface text and labels (labels 12px semibold uppercase), Space Mono for counts and timestamps.
+- Tag mark: abstract WSTED mark that pulses and grows with age (black new, yellow aging with an ink edge, orange overdue). Drop-off: square, filled when full.
 - Touch targets at least 44 px. Text contrast WCAG AA. Status never shown by color alone.
-- WSTED wordmark in the app. No WaterBoys mark in the app.
+- The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits on the yellow band of the home header.
 
 ## Working style
 

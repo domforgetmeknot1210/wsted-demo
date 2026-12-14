@@ -26,14 +26,14 @@ export function tagLook(t: Pick<PublicTag, 'status' | 'createdAt' | 'cleanedAt'>
   return { kind, radius, opacity };
 }
 
-/** MapLibre paint expression: colour by kind. Assigned is blue like aging but drawn with a ring (see TAG_RING_KINDS). */
-export const TAG_COLOR = ['match', ['get', 'kind'], 'overdue', TOKENS.overdue, 'aging', TOKENS.blue, 'assigned', TOKENS.blue, 'cleaned', TOKENS.cleaned, TOKENS.ink] as unknown as string;
+/** MapLibre paint expression: colour by kind. Assigned is yellow like aging but drawn with a ring (see TAG_RING_KINDS). */
+export const TAG_COLOR = ['match', ['get', 'kind'], 'overdue', TOKENS.overdue, 'aging', TOKENS.markAging, 'assigned', TOKENS.markAging, 'cleaned', TOKENS.cleaned, TOKENS.ink] as unknown as string;
 
 /**
- * Outline by kind: crew-assigned tags get a thick ink outline, so on the map they differ from overdue
+ * Outline by kind: crew-assigned tags get a thick ink outline and aging tags a thin one (yellow alone is too faint on the light map), so on the map they differ from overdue
  * (orange ring, light outline) by outline as well as colour.
  */
-export const TAG_STROKE_COLOR = ['match', ['get', 'kind'], 'assigned', TOKENS.ink, TOKENS.ground] as unknown as string;
+export const TAG_STROKE_COLOR = ['match', ['get', 'kind'], 'assigned', TOKENS.ink, 'aging', TOKENS.ink, TOKENS.ground] as unknown as string;
 export const TAG_STROKE_WIDTH = ['match', ['get', 'kind'], 'assigned', 3, 2] as unknown as number;
 
 /** Kinds drawn with a hollow centre, so they differ by shape as well as colour. */

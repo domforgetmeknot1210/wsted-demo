@@ -10,7 +10,7 @@ import {
 } from './helpers';
 
 // Shared button looks. Every one is at least 44 px tall.
-export const BTN_PRIMARY = 'flex h-[52px] w-full items-center justify-center rounded-[10px] bg-blue px-4 text-base font-semibold text-white disabled:opacity-40';
+export const BTN_PRIMARY = 'flex h-[52px] w-full items-center justify-center rounded-[10px] border-2 border-action-edge bg-action px-4 text-base font-semibold text-on-action disabled:opacity-40';
 export const BTN_SECONDARY = 'flex h-12 w-full items-center justify-center rounded-[10px] border border-ink bg-card px-4 text-[15px] font-semibold text-ink disabled:opacity-40';
 export const BTN_INK = 'flex h-[52px] w-full items-center justify-center rounded-[10px] bg-ink px-4 text-base font-semibold text-ground disabled:opacity-40';
 export const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
@@ -66,11 +66,10 @@ export function BottomNavView({ pathname }: { pathname: string }) {
           key={n.href}
           href={n.href}
           aria-current={active(n.href) ? 'page' : undefined}
-          className={`flex min-h-11 flex-col items-center justify-center gap-1 text-xs ${FOCUS} ${active(n.href) ? 'font-semibold text-blue' : 'text-quiet'}`}
+          className={`flex min-h-11 flex-col items-center justify-center gap-1 text-xs ${FOCUS} ${active(n.href) ? 'font-bold text-accent-text' : 'text-quiet'}`}
         >
-          <span>{n.label}</span>
-          {/* The active tab also gets a bar, so it never rests on colour alone. */}
-          <span aria-hidden="true" className={`h-0.5 w-6 rounded-full ${active(n.href) ? 'bg-blue' : 'bg-transparent'}`} />
+          {/* The active tab sits on a yellow pill and turns bold, so it never rests on colour alone. */}
+          <span className={`rounded-full px-3 py-0.5 ${active(n.href) ? 'bg-nav-active' : ''}`}>{n.label}</span>
         </Link>
       ))}
     </nav>
@@ -115,7 +114,7 @@ export function DuplicateCard({ point, dups, now, busy, onSame, onDifferent }: {
       <h2 id="dup-title" className="text-[15px] font-semibold">Already reported nearby</h2>
       <p className="text-sm leading-snug">{duplicateSummary(point, dups, now)}</p>
       <div className="flex gap-2">
-        <button type="button" disabled={busy} onClick={onSame} className={`h-11 flex-1 rounded-[10px] bg-blue text-sm font-semibold text-white disabled:opacity-40 ${FOCUS}`}>Same one</button>
+        <button type="button" disabled={busy} onClick={onSame} className={`h-11 flex-1 rounded-[10px] border-2 border-action-edge bg-action text-sm font-semibold text-on-action disabled:opacity-40 ${FOCUS}`}>Same one</button>
         <button type="button" disabled={busy} onClick={onDifferent} className={`h-11 flex-1 rounded-[10px] border border-ink bg-card text-sm font-semibold text-ink disabled:opacity-40 ${FOCUS}`}>It’s a different one</button>
       </div>
     </section>

@@ -104,7 +104,7 @@ export default function ModerationPage() {
                 <span className="text-quiet">By {reporter?.displayName ?? 'unknown'}{reporter ? ` · ${reporter.reportCount} ${reporter.reportCount === 1 ? 'report' : 'reports'}` : ''}</span>
               </div>
               <div className="mt-auto flex flex-col gap-2">
-                <button onClick={() => decide(t.id, 'approve')} disabled={busyId === t.id} className="h-11 rounded-lg bg-blue px-4 text-sm font-semibold text-ground disabled:opacity-40">Approve</button>
+                <button onClick={() => decide(t.id, 'approve')} disabled={busyId === t.id} className="h-11 rounded-lg border-2 border-action-edge bg-action px-4 text-sm font-semibold text-on-action disabled:opacity-40">Approve</button>
                 <div role="group" aria-label="Reject this report" className="flex flex-wrap items-center gap-2">
                   <span className="label">Reject as</span>
                   {(Object.keys(REJECT_REASON_WORDS) as Reason[]).map((r) => (

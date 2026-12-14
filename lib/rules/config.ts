@@ -5,7 +5,7 @@ export const RULES = {
   onSiteRadiusM: 25,
   overdueMinutes: 360,
   overdueRealertMinutes: 120,
-  /** A tag turns from new (black) to aging (blue) on the map after this long. */
+  /** A tag turns from new (black) to aging (yellow) on the map after this long. */
   agingMinutes: 120,
   defaultVolunteerRadiusM: 300,
   claimHoldMinutes: 30,

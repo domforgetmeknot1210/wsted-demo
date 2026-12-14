@@ -175,7 +175,7 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
               const cur = i === currentStep;
               return (
                 <div key={s.label} className="flex items-center gap-3 border-b border-rule py-3" aria-current={cur ? 'step' : undefined}>
-                  <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs ${s.done ? 'bg-ink text-ground' : cur ? 'bg-blue text-white' : 'border border-rule text-quiet'}`}>{s.done ? '✓' : i + 1}</span>
+                  <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs ${s.done ? 'bg-ink text-ground' : cur ? 'border-2 border-ink bg-action text-on-action' : 'border border-rule text-quiet'}`}>{s.done ? '✓' : i + 1}</span>
                   <span className={`flex-1 text-[15px] ${cur ? 'font-semibold' : ''}`}>{s.label}{s.done ? ' (done)' : ''}</span>
                   <span className="label">{s.detail}</span>
                 </div>
@@ -203,7 +203,7 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
               <div role="group" aria-label="Reason" className="flex flex-wrap gap-2">
                 {REASONS.map((r) => (
                   <button key={r.id} type="button" aria-pressed={reasonId === r.id} onClick={() => setReasonId(r.id)}
-                    className={`${chip} ${reasonId === r.id ? 'border-blue! font-semibold' : ''}`}>
+                    className={`${chip} ${reasonId === r.id ? 'border-ink! bg-wash font-semibold' : ''}`}>
                     {reasonId === r.id ? '✓ ' : ''}{r.label}
                   </button>
                 ))}

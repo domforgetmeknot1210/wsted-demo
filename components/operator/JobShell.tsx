@@ -51,7 +51,7 @@ export function PhotoCapture({ blob, onChange, caption, buttonLabel, disabled }:
         )}
         <figcaption className={`label relative mt-auto w-fit rounded bg-card/90 px-1.5 py-0.5 text-ink!`}>{blob ? `${caption} · ready` : caption}</figcaption>
       </figure>
-      <label className={`${btnSecondary} cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
+      <label className={`${btnSecondary} cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
         {blob ? 'Retake photo' : buttonLabel}
         <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" disabled={disabled}
           onChange={(e) => { onChange(e.target.files?.[0] ?? null); e.target.value = ''; }} />

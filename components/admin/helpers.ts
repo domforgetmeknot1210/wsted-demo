@@ -67,7 +67,7 @@ export function dropoffSummary(logs: Pick<DropoffLog, 'kind' | 'bags'>[]) {
 
 // ---------- heat scale ----------
 
-/** Heat is an ink ramp: blue and orange are reserved for actions and overdue. */
+/** Heat is an ink ramp: yellow and orange are reserved for actions and overdue. */
 export const HEAT_COLOR = TOKENS.ink;
 export const HEAT_MIN_OPACITY = 0.12;
 export const HEAT_MAX_OPACITY = 0.8;

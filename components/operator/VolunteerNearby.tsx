@@ -55,7 +55,7 @@ export function VolunteerNearby({ store, home, me, hasPoint, demoActive }: { sto
           <span className="label">{hasPoint ? `Within ${radius} m` : 'Needs your location'}</span>
         </div>
         <label className="flex min-h-11 items-center gap-2 rounded-full border border-rule bg-card px-3 text-xs">
-          <input type="checkbox" className={`h-5 w-5 accent-blue ${focus}`} checked={alertsOn} onChange={(e) => setAlertsOn(e.target.checked)} />
+          <input type="checkbox" className={`h-5 w-5 accent-ink ${focus}`} checked={alertsOn} onChange={(e) => setAlertsOn(e.target.checked)} />
           <span className="label">Nearby alerts {alertsOn ? 'on' : 'off'}</span>
         </label>
       </div>

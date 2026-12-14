@@ -44,7 +44,7 @@ function ZoneRow({ zone, store }: { zone: Zone; store: DataStore }) {
           aria-invalid={!valid}
           className="h-11 w-28 rounded-lg border border-rule bg-ground px-3 font-mono"
         />
-        <button type="submit" disabled={!valid || busy || value === saved} className="h-11 rounded-lg bg-blue px-4 text-sm font-semibold text-ground disabled:opacity-40">Save</button>
+        <button type="submit" disabled={!valid || busy || value === saved} className="h-11 rounded-lg border-2 border-action-edge bg-action px-4 text-sm font-semibold text-on-action disabled:opacity-40">Save</button>
         <button type="button" onClick={() => save(DEFAULT_HOURS)} disabled={busy || saved === DEFAULT_HOURS} className="h-11 rounded-lg border border-ink px-4 text-sm font-semibold disabled:opacity-40">Use default</button>
       </form>
       {!valid && <p role="alert" className="text-sm">Enter at least {MIN_HOURS} hours.</p>}

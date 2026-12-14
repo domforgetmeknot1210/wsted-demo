@@ -103,7 +103,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div className="flex max-w-xl flex-col gap-3 rounded-xl border border-rule bg-card p-6">
             <p className="text-lg font-semibold">Admin screens need an admin account.</p>
             <p className="text-quiet">{me ? `This tab is signed in as ${me.displayName} (${me.role}).` : 'This tab is not signed in.'} Choose Admin in the role switcher, or use the button.</p>
-            <button onClick={viewAsAdmin} disabled={!store} className="h-11 w-fit rounded-lg bg-blue px-4 text-sm font-semibold text-ground disabled:opacity-40">View as admin</button>
+            <button onClick={viewAsAdmin} disabled={!store} className="h-11 w-fit rounded-lg border-2 border-action-edge bg-action px-4 text-sm font-semibold text-on-action disabled:opacity-40">View as admin</button>
           </div>
         </main>
       )}

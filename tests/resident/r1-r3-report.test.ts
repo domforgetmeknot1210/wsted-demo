@@ -97,10 +97,10 @@ describe('R1 report with a photo', () => {
     expect(html).not.toMatch(/overdue|orange|C2410C/i);
     for (const f of residentFiles()) expect(readFileSync(f, 'utf8'), f).not.toMatch(/text-overdue|bg-overdue|border-overdue/);
   });
-  it('keeps blue for primary actions and the active tab, not for decoration', () => {
+  it('keeps yellow for the brand band, primary actions and the active tab, not for decoration', () => {
     for (const f of residentFiles()) {
       const src = readFileSync(f, 'utf8');
-      expect(src, f).not.toMatch(/border-blue|shadow-\[0_0_0_\d+px_rgba\(0,34,255/);
+      expect(src, f).not.toMatch(/border-brand|border-action(?!-)|text-brand|text-action(?!-)|shadow-\[0_0_0_\d+px_rgba\(253,189,63/);
     }
   });
 });

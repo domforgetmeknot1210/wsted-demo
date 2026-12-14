@@ -43,7 +43,7 @@ export function tagDetailLine(tag: Pick<Tag, 'size' | 'surface'>): string {
 
 export type MarkKind = 'new' | 'aging' | 'overdue';
 
-/** Which tag mark to draw: black new, blue aging, orange overdue (overdue only for contractors). */
+/** Which tag mark to draw: black new, yellow aging, orange overdue (overdue only for contractors). */
 export function markKind(tag: Pick<Tag, 'status'>, ageMinutes: number, role: Profile['role']): MarkKind {
   if (tag.status === 'overdue' && role === 'contractor') return 'overdue';
   return ageMinutes > RULES.agingMinutes || tag.status !== 'open' ? 'aging' : 'new';
