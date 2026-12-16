@@ -65,9 +65,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-rule bg-card px-4 py-3 md:px-8">
+      <header className="on-brand flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-ink bg-brand px-4 py-3 text-on-brand md:px-8">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <span className="font-mono text-base font-bold tracking-[0.08em]">WSTED OPS</span>
+          <span className="flex items-center gap-3">
+            <span role="img" aria-label="WSTED" className="wsted-mark h-9 w-[37px]" />
+            <span className="font-mono text-base font-bold tracking-[0.08em]">WSTED OPS</span>
+          </span>
           <nav aria-label="Admin" className="flex flex-wrap gap-1 text-sm">
             {NAV.map((n) => {
               const active = n.href === '/admin' ? pathname === '/admin' : pathname.startsWith(n.href);
@@ -76,7 +79,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   key={n.href}
                   href={n.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-11 items-center rounded-lg px-3 ${active ? 'bg-ink font-semibold text-ground' : 'text-ink hover:bg-rule'}`}
+                  className={`flex min-h-11 items-center rounded-lg px-3 ${active ? 'bg-ink font-semibold text-ground' : 'text-ink hover:bg-ink/10'}`}
                 >
                   {n.label}
                 </Link>
@@ -85,7 +88,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <button onClick={reset} disabled={!store || busy} className="h-11 rounded-lg border border-ink px-4 text-sm font-semibold disabled:opacity-40">
+          <button onClick={reset} disabled={!store || busy} className="h-11 rounded-lg border border-ink bg-card px-4 text-sm font-semibold text-ink disabled:opacity-40">
             {busy ? 'Resetting…' : 'Reset demo'}
           </button>
           <RoleSwitcher />
