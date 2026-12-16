@@ -46,9 +46,9 @@ export default function ResidentHome() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="flex items-start justify-between gap-4 px-5 pb-3 pt-5">
-        <div className="flex flex-col gap-0.5">
-          <span className="font-mono text-xl font-bold tracking-[0.08em]">WSTED</span>
+      <header className="on-brand mb-3 flex items-center justify-between gap-4 bg-brand px-5 pb-3 pt-5 text-on-brand">
+        <div className="flex items-center gap-3">
+          <span role="img" aria-label="WSTED" className="wsted-mark h-[42px] w-[44px]" />
           <span className="label">Williamsburg · Brooklyn</span>
         </div>
         <RoleSwitcher />

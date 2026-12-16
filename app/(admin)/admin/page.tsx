@@ -157,12 +157,12 @@ export default function AdminLivePage() {
           <AdminMap tags={mapTags} dropoffs={dropoffs} zones={zones} now={now || '1970-01-01T00:00:00.000Z'} selected={selected} onSelect={select} className="absolute inset-0" />
           <div className="label absolute bottom-3 left-3 right-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-rule bg-card px-3 py-2">
             <span className="text-ink!">● New, under {RULES.agingMinutes / 60} h</span>
-            <span className="text-blue!">● Aging</span>
-            <span className="text-blue!">◎ Crew assigned (ring)</span>
+            <span className="text-ink!">● Aging (yellow)</span>
+            <span className="text-ink!">◎ Crew assigned (yellow ring)</span>
             <span className="text-overdue!">◉ Overdue, past {RULES.overdueMinutes / 60} h</span>
             <span className="text-quiet!">• Cleaned, last 24 h</span>
             <span className="text-ink!">□ Drop-off · ■ full · ☒ out of service</span>
-            <span className="text-ink!">Thick blue ring = selected</span>
+            <span className="text-ink!">Thick black ring = selected</span>
           </div>
         </section>
         <DispatchPanel

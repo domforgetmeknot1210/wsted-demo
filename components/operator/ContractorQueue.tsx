@@ -40,7 +40,7 @@ export function ContractorQueue({ store, home, me, demoActive }: { store: DataSt
         <button
           id="shift" type="button" role="switch" aria-checked={onShift} disabled={busy}
           onClick={() => toggleShift(!onShift)}
-          className={`relative h-11 w-[68px] shrink-0 rounded-full border border-ink transition-colors disabled:opacity-40 ${onShift ? 'bg-blue' : 'bg-card'} ${focus}`}
+          className={`relative h-11 w-[68px] shrink-0 rounded-full border border-ink transition-colors disabled:opacity-40 ${onShift ? 'bg-action' : 'bg-card'} ${focus}`}
         >
           <span className="sr-only">{onShift ? 'End shift' : 'Start shift'}</span>
           <span aria-hidden className={`absolute top-1 h-8 w-8 rounded-full border border-ink bg-card transition-all ${onShift ? 'left-[30px]' : 'left-1'}`} />

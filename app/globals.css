@@ -1,13 +1,21 @@
 @import "tailwindcss";
 
+/* WSTED palette: yellow and black (see the WSTED design system). Yellow is a fill, never text. */
 :root {
-  --ground: #F7F6F2;
-  --card: #FBFBF9;
-  --ink: #0A0A0A;
+  --ground: #F2F2F0;
+  --card: #FFFFFF;
+  --ink: #000000;
   --quiet: #5C5C5C;
-  --rule: #E2E1DC;
-  --blue: #0022FF;
-  --wash: #EEF1FF;
+  --rule: #DCDCD8;
+  --brand: #FDBD3F;
+  --on-brand: #000000;
+  --action: #FDBD3F;
+  --on-action: #000000;
+  --action-edge: #000000;
+  --accent-text: #000000;
+  --nav-active: #FDBD3F;
+  --mark-aging: #FDBD3F;
+  --wash: #FFF4DA;
   --overdue: #C2410C;
   --cleaned: #A8A7A2;
 }
@@ -18,12 +26,27 @@
   --color-ink: var(--ink);
   --color-quiet: var(--quiet);
   --color-rule: var(--rule);
-  --color-blue: var(--blue);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-action: var(--action);
+  --color-on-action: var(--on-action);
+  --color-action-edge: var(--action-edge);
+  --color-accent-text: var(--accent-text);
+  --color-nav-active: var(--nav-active);
+  --color-mark-aging: var(--mark-aging);
   --color-wash: var(--wash);
   --color-overdue: var(--overdue);
   --color-cleaned: var(--cleaned);
   --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
   --font-mono: var(--font-space-mono), ui-monospace, monospace;
+}
+
+/* Readability: body text 15px (was 14), helper text 13px (was 12). */
+@theme {
+  --text-sm: 15px;
+  --text-sm--line-height: 22px;
+  --text-xs: 13px;
+  --text-xs--line-height: 18px;
 }
 
 body {
@@ -32,10 +55,26 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Small labels: Instrument Sans 12px semibold (was Space Mono 11px). Space Mono stays for counts and times. */
 .label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--quiet);
+}
+
+/* On the yellow brand band, labels switch to black: grey on yellow is too faint. */
+.on-brand .label {
+  color: var(--on-brand);
+}
+
+/* The WSTED mark (full shield, "by WB" included), drawn as a mask so it takes the text colour of its band. */
+.wsted-mark {
+  display: inline-block;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: url('/brand/wsted-mark-black.png') center / contain no-repeat;
+  mask: url('/brand/wsted-mark-black.png') center / contain no-repeat;
 }

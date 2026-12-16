@@ -96,7 +96,7 @@ export default function LiveLogPage() {
         <div className="rounded-xl border border-rule bg-card p-4"><p className="label">Real reports cleaned · 24 h</p><p className="font-mono text-3xl tabular-nums">{realCleaned}</p></div>
         <div className="col-span-2 flex items-center rounded-xl border border-rule bg-card p-4 md:col-span-1">
           <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-            <input type="checkbox" className="h-5 w-5 accent-[#0022FF]" checked={realOnly} onChange={(e) => setRealOnly(e.target.checked)} />
+            <input type="checkbox" className="h-5 w-5 accent-ink" checked={realOnly} onChange={(e) => setRealOnly(e.target.checked)} />
             Real reports only
           </label>
         </div>

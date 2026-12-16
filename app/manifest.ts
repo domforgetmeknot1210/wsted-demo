@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Report, clean and track dog waste in Williamsburg, Brooklyn.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#F7F6F2',
-    theme_color: '#F7F6F2',
+    background_color: '#F2F2F0',
+    theme_color: '#FDBD3F',
     icons: [{ src: '/favicon.ico', sizes: 'any', type: 'image/x-icon' }],
   };
 }

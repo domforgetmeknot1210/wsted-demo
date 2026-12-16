@@ -67,8 +67,8 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
       m.addLayer({ id: 'tags', type: 'circle', source: 'tags', paint: { 'circle-radius': ['get', 'radius'], 'circle-color': color, 'circle-opacity': ['get', 'opacity'], 'circle-stroke-color': TAG_STROKE_COLOR, 'circle-stroke-width': TAG_STROKE_WIDTH, 'circle-stroke-opacity': ['get', 'opacity'] } });
       // Shape, not just colour: overdue and crew-assigned tags get a hollow centre.
       m.addLayer({ id: 'tags-ring-core', type: 'circle', source: 'tags', filter: ['in', ['get', 'kind'], ['literal', TAG_RING_KINDS]], paint: { 'circle-radius': ['*', ['get', 'radius'], 0.45], 'circle-color': TOKENS.ground } });
-      // Selected tags get a thick blue ring: a shape change, not only a colour change.
-      m.addLayer({ id: 'tags-selected', type: 'circle', source: 'tags', filter: ['==', ['get', 'selected'], true], paint: { 'circle-radius': ['+', ['get', 'radius'], 6], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': TOKENS.blue, 'circle-stroke-width': 3 } });
+      // Selected tags get a thick ink ring: a shape change, not only a colour change.
+      m.addLayer({ id: 'tags-selected', type: 'circle', source: 'tags', filter: ['==', ['get', 'selected'], true], paint: { 'circle-radius': ['+', ['get', 'radius'], 6], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': TOKENS.ink, 'circle-stroke-width': 3 } });
       m.addImage('drop-available', dropoffIcon('available'), { pixelRatio: 2 });
       m.addImage('drop-full', dropoffIcon('full'), { pixelRatio: 2 });
       m.addImage('drop-out', dropoffIcon('out_of_service'), { pixelRatio: 2 });
@@ -158,7 +158,7 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
       {box && (
         <span
           aria-hidden
-          className="pointer-events-none absolute rounded-lg border-2 border-dashed border-blue bg-wash/60"
+          className="pointer-events-none absolute rounded-lg border-2 border-dashed border-ink bg-wash/60"
           style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
         />
       )}

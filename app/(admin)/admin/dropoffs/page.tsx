@@ -176,7 +176,7 @@ export default function DropoffsPage() {
           </div>
           <p className="text-sm text-quiet" aria-live="polite">{coordsOk ? (zone ? `Zone: ${zone.name}` : 'Outside every zone') : 'Zone is set from the point.'}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={busy || !store} className="h-11 rounded-lg bg-blue px-4 text-sm font-semibold text-ground disabled:opacity-40">{form.id ? 'Save move' : 'Add drop-off'}</button>
+            <button type="submit" disabled={busy || !store} className="h-11 rounded-lg border-2 border-action-edge bg-action px-4 text-sm font-semibold text-on-action disabled:opacity-40">{form.id ? 'Save move' : 'Add drop-off'}</button>
             {form.id && <button type="button" onClick={() => { setForm(BLANK); setError(null); }} className="h-11 rounded-lg border border-rule px-4 text-sm">Cancel</button>}
           </div>
         </form>
