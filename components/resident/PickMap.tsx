@@ -7,18 +7,23 @@ import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
 import { MAP_STYLE, MAP_WORKER_URL } from '@/lib/ui/map';
 
 
-/** A small map for dropping a pin when GPS is off (R1). Tap to place; tap again to move it. */
-export function PickMap({ value, onPick, className }: { value: Point | null; onPick: (p: Point) => void; className?: string }) {
+/**
+ * A small map for dropping a pin when GPS is off or slow (R1). Tap to place; tap again to move it.
+ * `start` is only where the map opens, such as the last place the phone was seen. It drops no pin.
+ */
+export function PickMap({ value, start, onPick, className }: { value: Point | null; start?: Point | null; onPick: (p: Point) => void; className?: string }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const marker = useRef<Marker | null>(null);
+  const opensAt = useRef(value ?? start);
   const cb = useRef(onPick);
   useEffect(() => { cb.current = onPick; }, [onPick]);
 
   useEffect(() => {
     if (!el.current) return;
     setWorkerUrl(MAP_WORKER_URL);
-    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, center: WILLIAMSBURG_VIEW.center, zoom: 15, attributionControl: { compact: true } });
+    const at = opensAt.current;
+    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, center: at ? [at.lng, at.lat] : WILLIAMSBURG_VIEW.center, zoom: 15, attributionControl: { compact: true } });
     map.current = m;
     m.on('click', (e) => cb.current({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
     return () => { marker.current?.remove(); marker.current = null; m.remove(); map.current = null; };
