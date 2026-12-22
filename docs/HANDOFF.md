@@ -6,7 +6,7 @@ Shared note for Claude and Cursor. Read it first; update "Last sessions" when yo
 
 - **Live:** https://wsted-demo.vercel.app (main). Shared Supabase database: reports from any phone, live updates, photos kept 1 day.
 - **Phases done:** 0 setup, 1 data layer and rules, 2 resident, crew and admin screens, 4 shared database and Live log.
-- **Next:** Phase 3, the Simulate button and an automated run of `docs/DEMO-SCRIPT.md`. Then Phase 5, rehearsal. Open items are in `docs/FEEDBACK.md`.
+- **Next:** Merge Stage 1 security (`claude/stage-1-security`), then the Simulate button. Then Phase 5, rehearsal. Open items are in `docs/FEEDBACK.md`.
 - **Team feedback doc (claude.ai):** https://claude.ai/artifact/VqNLR8eNHhRxGAP29q1gs9. Cursor works from the copy in `docs/FEEDBACK.md`.
 
 ## Run it
@@ -16,9 +16,10 @@ pnpm install
 cp .env.example .env.local    # NEXT_PUBLIC_DATA=local: everything stays in this browser, no database needed
 pnpm dev                      # http://localhost:3000, role menu top right
 pnpm lint && pnpm typecheck && pnpm test
+pnpm e2e                      # plays docs/DEMO-SCRIPT.md in a browser, on this computer only
 ```
 
-Use the browser-only build (`NEXT_PUBLIC_DATA=local`) for day-to-day work. The shared database is the live demo's. Test against it by pushing a branch: Vercel builds a preview that uses it. Preview builds never change the database schema; only production deploys run `supabase/migrations/`. Local Postgres tests (`pnpm test:pg`) need Docker and `npx supabase start`; see `docs/SETUP.md`.
+Use the browser-only build (`NEXT_PUBLIC_DATA=local`) for day-to-day work. The shared database is the live demo's, and previews use it too, so never run tests against a preview or the live app. Preview builds never change the database schema; only production deploys run `supabase/migrations/`. Local Postgres tests (`pnpm test:pg`) need Docker and `npx supabase start`; see `docs/SETUP.md`.
 
 ## Map of the code
 
@@ -43,5 +44,6 @@ Use the browser-only build (`NEXT_PUBLIC_DATA=local`) for day-to-day work. The s
 
 | Date | Tool | Branch | What changed | Left / unsure |
 | --- | --- | --- | --- | --- |
+| 2026-12-21 | Claude | claude/stage-1-security | Stage 1 security: `wsted_migrations` locked (F2); team passcode for crew, volunteer and admin, checked on the server (F1); jobs on a schedule through `/api/jobs` (F8); 12 px label and install icons (F16, F15); Playwright demo run and security headers (F17, F7). Also fixed: Report waste reopening on the old confirmation; confirming a duplicate no longer returns the reporter's id | Dom sets `WSTED_TEAM_PASSCODE` and `CRON_SECRET` in Vercel **before** merging. Not tested: real phones, a real scheduled run, live Supabase photo storage. Volunteering needs the passcode until sign-ins (F3). Demo data: hot spots vary by the minute. A photo whose report fails to save after upload has no record, so the clean-up never finds the file |
 | 2026-12-09 | Claude | main | Phase 4 merged; hand-off files added (this note, `.cursor/rules/wsted.mdc`, `docs/FEEDBACK.md`); preview builds no longer run migrations | Phase 3 next |
 | 2026-12-08 | Claude | phase-4-supabase | Shared database, Live log, iPhone photo fix, clearer report confirmation | First-report approval: keep or switch off for demos (Dom) |
