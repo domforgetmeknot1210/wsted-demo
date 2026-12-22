@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Report, clean and track dog waste in Williamsburg, Brooklyn.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#F2F2F0',
+    background_color: '#000000', // matches the opening screen, so launch doesn't flash light first
     theme_color: '#FDBD3F',
     // The WSTED mark on brand yellow, with room around it so round icons (Android "maskable") never cut it.
     // iPhones use app/apple-icon.png instead.
