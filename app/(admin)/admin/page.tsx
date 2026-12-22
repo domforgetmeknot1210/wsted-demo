@@ -92,7 +92,7 @@ export default function AdminSpots() {
 
       {tab === 'street' && street.length > 0 && (
         <div ref={mapBox} className="relative h-56 overflow-hidden rounded-xl border border-rule">
-          <AdminMap tags={onMap} dropoffs={[]} zones={NO_ZONES} now={now} selected={chosen ? [chosen] : []} onSelect={(ids) => setChosen(ids[0] === chosen ? null : ids[0])} className="absolute inset-0" />
+          <AdminMap tags={onMap} dropoffs={[]} zones={NO_ZONES} now={now} selected={chosen ? [chosen] : []} focus={street.find((t) => t.id === chosen)?.point} onSelect={(ids) => setChosen(ids[0] === chosen ? null : ids[0])} className="absolute inset-0" />
         </div>
       )}
 

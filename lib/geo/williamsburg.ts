@@ -20,6 +20,3 @@ export const ZONES: Zone[] = [
 
 /** Map view that frames all four zones. */
 export const WILLIAMSBURG_VIEW = { center: [-73.9535, 40.7135] as [number, number], zoom: 14 };
-
-/** The whole demo area; reports outside it are refused with `outside_area`. */
-export const DEMO_AREA = ring(-73.9675, 40.7030, -73.9350, 40.7235);

@@ -8,7 +8,7 @@ import { DataError } from '@/lib/data/errors';
 import type { DataErrorCode } from '@/lib/data/errors';
 import type { PublicTag } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
-import { zoneFor, insideDemoArea } from '@/lib/rules/geo';
+import { zoneFor, insideServiceArea } from '@/lib/rules/geo';
 import { DEMO_SPOT, isDemoMode } from '@/lib/ui/demo';
 import { ZONES } from '@/lib/geo/williamsburg';
 import { ChipGroup, DuplicateCard, ErrorNote } from '@/components/resident/ui';
@@ -59,7 +59,7 @@ describe('R1 report with a photo', () => {
     expect(errorMessage(new DataError('too_far', 'x', { distanceM: 62 }))).toContain('62 m');
   });
   it('demo location is the shared DEMO_SPOT: inside Williamsburg and inside a zone', () => {
-    expect(insideDemoArea(DEMO_SPOT)).toBe(true);
+    expect(insideServiceArea(DEMO_SPOT)).toBe(true);
     expect(zoneFor(DEMO_SPOT, ZONES)).toBeDefined();
   });
   it('the admin side offers DEMO_SPOT, and the resident screens keep no private demo key or flag', () => {

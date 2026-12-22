@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'WSTED',
     short_name: 'WSTED',
-    description: 'Report, clean and track dog waste in Williamsburg, Brooklyn.',
+    description: 'Report, clean and track dog waste in Williamsburg and Greenpoint, Brooklyn.',
     start_url: '/',
     display: 'standalone',
     background_color: '#000000', // matches the opening screen, so launch doesn't flash light first

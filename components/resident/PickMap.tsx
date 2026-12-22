@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Map as MapLibreMap, Marker, setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Point } from '@/lib/data/types';
-import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
+import { NEIGHBORHOOD_VIEW } from '@/lib/geo/neighborhood';
 import { MAP_STYLE, MAP_WORKER_URL } from '@/lib/ui/map';
 
 
@@ -23,7 +23,7 @@ export function PickMap({ value, start, onPick, className }: { value: Point | nu
     if (!el.current) return;
     setWorkerUrl(MAP_WORKER_URL);
     const at = opensAt.current;
-    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, center: at ? [at.lng, at.lat] : WILLIAMSBURG_VIEW.center, zoom: 15, attributionControl: { compact: true } });
+    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, center: at ? [at.lng, at.lat] : NEIGHBORHOOD_VIEW.center, zoom: at ? 15 : NEIGHBORHOOD_VIEW.zoom, attributionControl: { compact: true } });
     map.current = m;
     m.on('click', (e) => cb.current({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
     return () => { marker.current?.remove(); marker.current = null; m.remove(); map.current = null; };

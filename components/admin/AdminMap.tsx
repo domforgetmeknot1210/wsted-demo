@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Map as MapLibreMap, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import type { Dropoff, Tag, Zone } from '@/lib/data/types';
-import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
+import type { Dropoff, Point, Tag, Zone } from '@/lib/data/types';
+import { NEIGHBORHOOD_VIEW } from '@/lib/geo/neighborhood';
 import { MAP_STYLE, MAP_WORKER_URL, TAG_COLOR, TAG_RING_KINDS, dropoffIcon, prefersReducedMotion, tagFeatureCollection, TAG_STROKE_COLOR, TAG_STROKE_WIDTH } from '@/lib/ui/map';
 import { TOKENS } from '@/lib/ui/tokens';
 import { boundsFromCorners, isBox, isDispatchable, normalizeRect, tagsInBounds, type PxPoint, type Rect } from './helpers';
@@ -18,6 +18,8 @@ type Props = {
   selected: string[];
   /** Click on one tag toggles it; a box adds every dispatchable tag inside. */
   onSelect: (ids: string[], mode: SelectMode) => void;
+  /** The map moves here when it changes. */
+  focus?: Point;
   className?: string;
 };
 
@@ -40,7 +42,7 @@ const zoneFeatures = (zones: Zone[]) => ({
   features: zones.map((z) => ({ type: 'Feature' as const, properties: { name: z.name }, geometry: { type: 'Polygon' as const, coordinates: [z.polygon] } })),
 });
 
-export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, className }: Props) {
+export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, focus, className }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const ready = useRef(false);
@@ -51,7 +53,7 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
   useEffect(() => {
     if (!el.current) return;
     setWorkerUrl(MAP_WORKER_URL);
-    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, center: WILLIAMSBURG_VIEW.center, zoom: WILLIAMSBURG_VIEW.zoom, attributionControl: { compact: true } });
+    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, ...NEIGHBORHOOD_VIEW, attributionControl: { compact: true } });
     map.current = m;
     m.boxZoom.disable(); // shift-drag selects tags here instead of zooming
     let frame = 0;
@@ -151,10 +153,17 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
     (m.getSource('zones') as GeoJSONSource | undefined)?.setData(zoneFeatures(zones));
   }, [tags, dropoffs, zones, now, selected]);
 
+  const lat = focus?.lat, lng = focus?.lng;
+  useEffect(() => {
+    if (lat === undefined || lng === undefined) return;
+    const m = map.current;
+    m?.easeTo({ center: [lng, lat], zoom: Math.max(m.getZoom(), 15), duration: prefersReducedMotion() ? 0 : 400 });
+  }, [lat, lng]);
+
   // MapLibre sets position: relative on its container, so positioning goes on this wrapper.
   return (
     <div className={className}>
-      <div ref={el} className="h-full w-full" role="region" aria-label="Map of Williamsburg with tags and drop-offs. Click a tag to select it, or shift-drag to select several." />
+      <div ref={el} className="h-full w-full" role="region" aria-label="Map of Williamsburg and Greenpoint with tags and drop-offs. Click a tag to select it, or shift-drag to select several." />
       {box && (
         <span
           aria-hidden

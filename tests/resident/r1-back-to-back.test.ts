@@ -225,10 +225,10 @@ describe('slow or refused location', () => {
   });
 
   it('outside the area: says so and keeps the photo, and moving the pin sends it', async () => {
-    gps.here = { lat: 40.7374, lng: -73.9586 }; // north Greenpoint
+    gps.here = { lat: 40.7423, lng: -73.9607 }; // Hunters Point, Queens
     await open();
     await photo(); await until(found); await press('Send');
-    await until(() => /outside Williamsburg/.test(text()));
+    await until(() => /outside Williamsburg and Greenpoint/.test(text()));
     expect(document.querySelector('img')).not.toBeNull();
     map()!.click(); await until(() => /Pin placed/.test(text())); await press('Send'); await until(logged);
     expect(await saved()).toEqual([PIN]);

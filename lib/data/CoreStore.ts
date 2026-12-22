@@ -10,7 +10,8 @@ import type {
 } from './DataStore';
 import { DataError } from './errors';
 import { RULES } from '@/lib/rules/config';
-import { distanceM, h3For, insideDemoArea, withinOnSiteRadius, zoneFor } from '@/lib/rules/geo';
+import { withGreenpoint } from '@/lib/geo/neighborhood';
+import { distanceM, h3For, reportZone, withinOnSiteRadius } from '@/lib/rules/geo';
 import { findDuplicates } from '@/lib/rules/dedupe';
 import { claimExpired, isOverdue, minutesToClean, needsRealert, visibleOnPublicMap } from '@/lib/rules/sla';
 import { ACTIVE_TAG_STATUSES, newId, reportTag, transitionDropoff, transitionTag } from '@/lib/rules/stateMachine';
@@ -226,9 +227,8 @@ export class CoreStore implements DataStore {
     const now = this.now();
     const lastHour = await this.db.tags.where('reporterId').equals(me.id).filter((t) => t.createdAt >= addMinutes(now, -60)).count();
     if (lastHour >= RULES.reportRateLimitPerHour) throw new DataError('rate_limited', 'Too many reports in the last hour');
-    if (!insideDemoArea(input.point)) throw new DataError('outside_area', 'Outside the demo area');
-    const zone = zoneFor(input.point, await this.db.zones.toArray());
-    if (!zone) throw new DataError('outside_area', 'Outside every zone');
+    const zone = reportZone(input.point, await this.listZones());
+    if (!zone) throw new DataError('outside_area', 'Outside Williamsburg and Greenpoint');
 
     const id = newId('tag');
     const photo = await this.cleanPhoto('before', input.photo, input.point, { tagId: id });
@@ -510,7 +510,7 @@ export class CoreStore implements DataStore {
   }
 
   async listDropoffs() { return this.db.dropoffs.toArray(); }
-  async listZones() { return this.db.zones.toArray(); }
+  async listZones() { return withGreenpoint(await this.db.zones.toArray()); }
 
   async listDropoffLogs(filter?: { dropoffId?: string; period?: Period }) {
     await this.need(['admin']);
@@ -593,7 +593,7 @@ export class CoreStore implements DataStore {
   async metrics(period: Period, filters?: MetricsFilters): Promise<Metrics> {
     await this.need(['admin']);
     const [tags, events, zones, profiles] = await Promise.all([
-      this.db.tags.toArray(), this.db.events.toArray(), this.db.zones.toArray(), this.db.profiles.toArray(),
+      this.db.tags.toArray(), this.db.events.toArray(), this.listZones(), this.db.profiles.toArray(),
     ]);
     return computeMetrics({ tags, events, zones, profiles, period, now: this.now(), zoneId: filters?.zoneId });
   }
@@ -621,7 +621,7 @@ export class CoreStore implements DataStore {
 
   async runOverdueScan() {
     const now = this.now();
-    const zones = new Map((await this.db.zones.toArray()).map((z) => [z.id, z]));
+    const zones = new Map((await this.listZones()).map((z) => [z.id, z]));
     const tags = await this.db.tags.where('status').anyOf('open', 'overdue').toArray();
     const alerts = await this.db.notifications.where('type').equals('tag_overdue').toArray();
     let n = 0;

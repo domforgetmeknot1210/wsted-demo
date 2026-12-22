@@ -51,7 +51,7 @@ export function errorMessage(e: unknown): string {
     case 'rate_limited':
       return limitMessage(null);
     case 'outside_area':
-      return 'That spot is outside Williamsburg, where WSTED works for now. If the pin is in the wrong place, tap the map to move it.';
+      return 'That spot is outside Williamsburg and Greenpoint, where WSTED works for now. If the pin is in the wrong place, tap the map to move it.';
     case 'too_far': {
       const d = typeof e.detail?.distanceM === 'number' ? e.detail.distanceM : undefined;
       return `${d === undefined ? 'You are too far away' : `You are ${d} m away`}. Drops count within ${RULES.onSiteRadiusM} m. Move closer and try again.`;

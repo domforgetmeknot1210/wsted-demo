@@ -159,6 +159,15 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     }
   });
 
+  it('takes a report in Greenpoint without storing a new zone', async () => {
+    await store.signInAs('res');
+    const t = await store.createTag({ point: { lat: 40.7298, lng: -73.9565 } });
+    expect(t.zoneId).toBe('greenpoint');
+    expect((await store.listZones()).map((z) => z.name)).toContain('Greenpoint');
+    await store.signInAs('admin');
+    expect((await store.metrics({ from: '2000-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }, { zoneId: 'greenpoint' })).reports).toBe(1);
+  });
+
   it('refuses reports outside the demo area and over the rate limit', async () => {
     await store.signInAs('res');
     expect(await code(store.createTag({ point: { lat: 40.75, lng: -73.99 } }))).toBe('outside_area');
