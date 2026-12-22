@@ -11,6 +11,8 @@ import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 import { DEMO_MODE } from '@/lib/ui/demo';
 import { PgDocDb, type PhotoFiles } from './PgDocDb';
 
+export const PASSCODE_REQUIRED = 'Crew and admin views need the team passcode';
+
 export const PHOTO_BUCKET = 'wsted-photos';
 export const REALTIME_TOPIC = 'wsted';
 /** Real street photos are kept this long, then deleted (the tag, time and place stay). */
@@ -112,9 +114,10 @@ export interface Caller {
 
 /**
  * Builds the store for one request. The caller is their own resident account, unless the tab has picked a
- * crew or admin demo account in the role switcher (demo mode only).
+ * crew or admin demo account in the role switcher (demo mode only) and `team` says this phone has entered the
+ * team passcode. Without it the caller is a resident, even if their own account was a volunteer before.
  */
-export async function callerStore(deviceToken: string, actingAs: string | null): Promise<Caller> {
+export async function callerStore(deviceToken: string, actingAs: string | null, team: boolean): Promise<Caller> {
   const db = hostedDb();
   const changes: ChangeMessage[] = [];
   let actor: string | null = null;
@@ -126,22 +129,24 @@ export async function callerStore(deviceToken: string, actingAs: string | null):
     // Phones strip EXIF and resize before upload; the server checks, so a modified phone cannot send location.
     sanitizePhoto: checkPhoto,
     storePhoto: (p) => db.storePhoto(p),
+    residentOnly: !team,
   });
 
   if ((await db.db.profiles.count()) === 0) await store.resetDemo(); // first ever request: load the demo data
 
-  const own = await ensureOwnProfile(db, ownProfileId(deviceToken));
+  const saved = await ensureOwnProfile(db, ownProfileId(deviceToken));
+  const own: Profile = team ? saved : { ...saved, role: 'resident' };
   const other = actingAs && actingAs !== own.id ? await db.db.profiles.get(actingAs) : undefined;
-  actor = pickActor(own, other, DEMO_MODE).id;
+  actor = pickActor(own, other, DEMO_MODE, team).id;
   return { store, own, changes };
 }
 
 /**
  * Who a request acts as: the phone's own account, or a generated crew or admin demo account the tab picked in
- * demo mode. Never another person's real account (live), whatever role it has.
+ * demo mode, and only on a phone that has entered the team passcode. Never another person's real account (live), whatever role it has.
  */
-export function pickActor(own: Profile, requested: Profile | undefined, demoMode: boolean): Profile {
-  if (!requested || !demoMode || requested.live || requested.role === 'resident') return own;
+export function pickActor(own: Profile, requested: Profile | undefined, demoMode: boolean, team: boolean): Profile {
+  if (!requested || !demoMode || !team || requested.live || requested.role === 'resident') return own;
   return requested;
 }
 
@@ -175,8 +180,9 @@ export async function checkPhoto(b: Blob): Promise<Blob> {
 }
 
 /** signInAs in the shared build: crew and admin demo accounts in demo mode; anything resident means "me". */
-export async function resolveSignIn(caller: Caller, target: string): Promise<Profile> {
+export async function resolveSignIn(caller: Caller, target: string, team: boolean): Promise<Profile> {
   if (target === DEMO_ACCOUNTS.resident || target === caller.own.id) return caller.own;
+  if (!team) throw new DataError('passcode_required', PASSCODE_REQUIRED);
   const p = await hostedDb().db.profiles.get(target);
   if (!p) throw new DataError('not_found', 'No such account');
   if (p.role === 'resident') return caller.own;

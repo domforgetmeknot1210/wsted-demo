@@ -2,6 +2,7 @@
 // R8: account, volunteer toggle with a code of conduct to accept.
 import { useState } from 'react';
 import Link from 'next/link';
+import { PasscodeDialog } from '@/components/PasscodeDialog';
 import { RoleSwitcher } from '@/components/RoleSwitcher';
 import { ConductCard, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
 import { errorMessage } from '@/components/resident/helpers';
@@ -14,6 +15,7 @@ export default function ProfilePage() {
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const isVolunteer = me?.role === 'volunteer';
 
@@ -22,7 +24,8 @@ export default function ProfilePage() {
     setBusy(true); setError(null);
     try { await store.setVolunteer(on, ok); setReading(false); setAccepted(false); await refresh(); }
     catch (e) {
-      setError(e instanceof DataError && e.code === 'forbidden' ? 'To volunteer, accept the code of conduct first.' : errorMessage(e));
+      if (e instanceof DataError && e.code === 'passcode_required') setAsking(true);
+      else setError(e instanceof DataError && e.code === 'forbidden' ? 'To volunteer, accept the code of conduct first.' : errorMessage(e));
     } finally { setBusy(false); }
   }
 
@@ -81,6 +84,8 @@ export default function ProfilePage() {
 
             {reading && !isVolunteer && <ConductCard accepted={accepted} onToggleAccept={setAccepted} onConfirm={() => set(true, true)} busy={busy} />}
             {error && <ErrorNote>{error}</ErrorNote>}
+            {/* Only turning volunteering on asks for the passcode, after the code of conduct is accepted. */}
+            {asking && store && <PasscodeDialog store={store} onClose={() => setAsking(false)} onUnlocked={() => { setAsking(false); set(true, true); }} />}
           </>
         )}
       </div>

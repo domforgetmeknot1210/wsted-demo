@@ -27,13 +27,13 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | --- | --- | --- | --- | --- |
 | `createTag(photo, point, size?, surface?)` | Resident | Strips EXIF, stores photo, saves tag with H3 index and zone, writes Reported event; moves to Open unless the reporter is new | `rate_limited`, `outside_area` | R1, R2 |
 | `checkDuplicate(point)` | Resident | Active tags within 15 m from the last 24 h, as public records (no reporter, nothing awaiting moderation) | | R3 |
-| `confirmDuplicate(tagId)` | Resident | Adds 1 to `duplicateCount` | | R3 |
+| `confirmDuplicate(tagId)` | Resident | Adds 1 to `duplicateCount`; returns the public record, never the reporter | | R3 |
 | `listPublicMap(bounds)` | All | Tags and drop-offs in view; no photos, no reporter | | R4, R6 |
 | `listMyReports()` | Resident | Own tags with status and time to clean | | R5 |
 | `logDrop(dropoffId, point)` | Resident | 25 m check, writes a drop log | `too_far` | R6 |
 | `reportFull(dropoffId)` | Resident, contractor | Drop-off to Full, alerts zone | | R6, C3 |
 | `neighborhoodStats(period)` | Resident | Cleaned, cleaned by neighbors, bags dropped off | | R7 |
-| `setVolunteer(on, acceptedCodeOfConduct?)` | Resident | Toggles volunteer role; turning on needs the code of conduct accepted | `forbidden` | R8 |
+| `setVolunteer(on, acceptedCodeOfConduct?)` | Resident | Toggles volunteer role; turning on needs the code of conduct accepted and, in the shared build, the team passcode | `forbidden`, `passcode_required` | R8 |
 | `setShift(on)` | Contractor | Toggles `onShift` | | C1 |
 | `listQueue()` | Contractor, volunteer | Assigned first, then open in zone (contractor) or radius (volunteer), by age then distance | | C2, V1 |
 | `assignTag(tagId, userId)` | Admin, contractor (self) | Open or Overdue to Assigned | `bad_transition` | A2, C4 |
@@ -56,7 +56,12 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `subscribe(channel, handler)` | All | Live updates; returns an unsubscribe function | | All |
 | `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build | | C3, V2 |
 | `whoami()`, `signInAs(id)`, `signOut()` | All | Demo session; magic links in Supabase | | Demo |
+| `teamAccess()`, `unlockTeam(passcode)`, `lockTeam()` | All | Whether this phone may act as crew or admin; enter or forget the team passcode. Always `open` in the browser build | `passcode_wrong`, `rate_limited`, `passcode_required` | Demo |
 | `simulate(on)`, `resetDemo()` | Admin, demo mode | Demo controls; reset is allowed on an empty database or for an admin | | Demo |
+
+## Team passcode (shared build)
+
+`app/api/store` checks every call. Methods in `PUBLIC_METHODS` (`lib/data/wire.ts`) are open to any phone; all others answer `passcode_required` until the phone has entered the team passcode, before the database is touched. A new method is closed until it is added to that list. The passcode is `WSTED_TEAM_PASSCODE` on the server; if it is not set, nobody gets in. A correct passcode sets a signed cookie for that phone, valid for 12 hours or until the passcode changes. Ten wrong tries from one network address in 15 minutes pause further tries. Role checks in `CoreStore` still apply on top.
 
 ## Events
 

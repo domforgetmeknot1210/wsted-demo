@@ -59,7 +59,7 @@ export class RemoteStore {
     const json = await res.json().catch(() => ({ ok: false, code: 'not_implemented', message: 'Server error' }));
     if (!json.ok) throw new DataError((json.code ?? 'not_implemented') as DataErrorCode, json.message, json.detail);
     // Our own change: tell this tab right away (other screens hear it through Realtime).
-    if (!/^(list|get|whoami|check|metrics|heatmap|export|neighborhood)/.test(method)) this.soon({ channel: 'tags' });
+    if (!/^(list|get|whoami|check|metrics|heatmap|export|neighborhood|team|unlock)/.test(method)) this.soon({ channel: 'tags' });
     return json.result as T;
   }
 
@@ -98,6 +98,13 @@ export class RemoteStore {
 
   async signOut(): Promise<void> {
     sessionStorage.setItem(ACTOR_KEY, SIGNED_OUT);
+    this.deliver({ channel: 'session' });
+  }
+
+  /** Back to this phone's own resident account, in this tab and on the server. */
+  async lockTeam(): Promise<void> {
+    await this.call<void>('lockTeam', []);
+    this.actor = null;
     this.deliver({ channel: 'session' });
   }
 

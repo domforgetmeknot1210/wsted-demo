@@ -5,7 +5,7 @@ export type RemoteMethod = Exclude<keyof DataStore, 'subscribe'>;
 
 /** Every DataStore method the server will run. Live updates (subscribe) go through Supabase Realtime instead. */
 export const REMOTE_METHODS: RemoteMethod[] = [
-  'whoami', 'signInAs', 'signOut', 'listProfiles',
+  'whoami', 'signInAs', 'signOut', 'teamAccess', 'unlockTeam', 'lockTeam', 'listProfiles',
   'createTag', 'checkDuplicate', 'confirmDuplicate', 'listPublicMap', 'listMyReports', 'logDrop', 'reportFull',
   'neighborhoodStats', 'setVolunteer',
   'setShift', 'listQueue', 'assignTag', 'claimTag', 'releaseTag', 'arrive', 'confirmClean', 'closeNotCleanable',
@@ -15,6 +15,19 @@ export const REMOTE_METHODS: RemoteMethod[] = [
   'setDropoffStatus', 'metrics', 'heatmap', 'exportCsv',
   'runOverdueScan', 'runClaimExpiry', 'resetDemo', 'simulate',
 ];
+
+/**
+ * What a phone may call without the team passcode. A list of what is allowed, not of what is blocked: a method added
+ * later is closed until someone puts it here. signInAs and setVolunteer have their own passcode checks on the server.
+ */
+export const PUBLIC_METHODS: RemoteMethod[] = [
+  'whoami', 'signInAs', 'signOut', 'teamAccess', 'unlockTeam', 'lockTeam',
+  'createTag', 'checkDuplicate', 'confirmDuplicate', 'listPublicMap', 'listMyReports', 'logDrop', 'reportFull',
+  'neighborhoodStats', 'setVolunteer', 'listNotifications', 'markNotificationsRead', 'getTag',
+  'listDropoffs', 'listZones',
+];
+
+export const needsPasscode = (method: RemoteMethod) => !PUBLIC_METHODS.includes(method);
 
 export interface WireBlob { __blob: string; type: string }
 

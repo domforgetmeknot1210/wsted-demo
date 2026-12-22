@@ -75,4 +75,14 @@ describe.skipIf(!pg)('shared build', () => {
     await s.resetDemo();
     expect(files.size).toBe(0);
   });
+
+  it('counts passcode tries one by one even when they arrive together, and starts over after the window', async () => {
+    const seen = await Promise.all(Array.from({ length: 12 }, () => pg!.countTry('passcode_tries:x', 60_000)));
+    expect([...seen].sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+    expect(await pg!.countTry('passcode_tries:y', 60_000)).toBe(1);
+    await pg!.setMeta('passcode_tries:x', `12:${Date.now() - 61_000}`);
+    expect(await pg!.countTry('passcode_tries:x', 60_000)).toBe(1);
+    await pg!.forgetTries('passcode_tries:x');
+    expect(await pg!.getMeta('passcode_tries:x')).toBeNull();
+  });
 });

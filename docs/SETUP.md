@@ -32,7 +32,9 @@ pnpm test:pg               # the DataStore contract against Postgres
 
 Then put the local URL and keys from `npx supabase status` in `.env.local` with `NEXT_PUBLIC_DATA=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `POSTGRES_URL`.
 
-**Who is who:** each phone gets its own resident account from a random device id kept in the browser. The first 3 reports from a new account wait for admin approval (Moderation). In demo mode the role switcher lets any tab act as a crew or admin demo account.
+**Who is who:** each phone gets its own resident account from a random device id kept in the browser. The first 3 reports from a new account wait for admin approval (Moderation). In demo mode the role switcher lets a tab act as a crew or admin demo account, once that phone has entered the team passcode.
+
+**Team passcode:** set `WSTED_TEAM_PASSCODE` in Vercel (Production, marked Sensitive; at least 12 characters, not a word). Until it is set, crew, volunteer and admin views refuse everyone. A phone stays unlocked for 12 hours; **Lock this phone** in the role menu ends that sooner. Changing the passcode and redeploying locks every phone. Leave it unset for Preview while previews share the live database.
 
 ## 3. Web push
 
@@ -55,6 +57,7 @@ Before a live demo across phones:
 - Open the Supabase dashboard so the project is awake.
 - On each phone, open the demo URL, sign in with its demo account, and **Add to Home Screen**.
 - Allow camera, location and notifications.
+- On crew phones and the admin laptop, pick the role and enter the team passcode.
 - On the admin laptop, press **Reset demo**, then turn on **Simulate reports** if the room needs activity.
 
 | Phone | Account | Role |

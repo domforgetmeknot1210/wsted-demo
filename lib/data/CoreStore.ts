@@ -6,7 +6,7 @@ import type {
   Point, Profile, PublicTag, SeedData, StatusEvent, Tag, TagSize, TagSurface, Zone,
 } from './types';
 import type {
-  Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, MetricsFilters, MyReport, NeighborhoodStats, QueueItem,
+  Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, MetricsFilters, MyReport, NeighborhoodStats, QueueItem, TeamAccess,
 } from './DataStore';
 import { DataError } from './errors';
 import { RULES } from '@/lib/rules/config';
@@ -42,6 +42,8 @@ export interface CoreDeps {
    * write transaction, so uploads never hold the write lock.
    */
   storePhoto?: (photo: Photo) => Promise<Photo>;
+  /** Shared build without the team passcode: whoever is signed in counts as a resident, whatever their record says. */
+  residentOnly?: boolean;
 }
 
 export class CoreStore implements DataStore {
@@ -53,6 +55,7 @@ export class CoreStore implements DataStore {
   private broadcast: (m: ChangeMessage) => void;
   private keepLiveOnReset: boolean;
   private storePhoto?: (photo: Photo) => Promise<Photo>;
+  private residentOnly: boolean;
   private listeners = new Set<(m: ChangeMessage) => void>();
 
   constructor(deps: CoreDeps) {
@@ -66,6 +69,7 @@ export class CoreStore implements DataStore {
     this.broadcast = deps.broadcast ?? (() => {});
     this.keepLiveOnReset = deps.keepLiveOnReset ?? false;
     this.storePhoto = deps.storePhoto;
+    this.residentOnly = deps.residentOnly ?? false;
   }
 
   private get actorId(): string | null { return this.session.get(); }
@@ -89,8 +93,10 @@ export class CoreStore implements DataStore {
     if (!this.actorId) throw new DataError('forbidden', 'Not signed in');
     const p = await this.db.profiles.get(this.actorId);
     if (!p) throw new DataError('forbidden', 'Unknown account');
-    return p;
+    return this.limited(p);
   }
+
+  private limited(p: Profile): Profile { return this.residentOnly ? { ...p, role: 'resident' } : p; }
 
   private async need(roles: Profile['role'][]): Promise<Profile> {
     const p = await this.actor();
@@ -187,7 +193,8 @@ export class CoreStore implements DataStore {
   // ---------- session ----------
 
   async whoami() {
-    return this.actorId ? (await this.db.profiles.get(this.actorId)) ?? null : null;
+    const p = this.actorId ? await this.db.profiles.get(this.actorId) : undefined;
+    return p ? this.limited(p) : null;
   }
 
   async signInAs(userId: string) {
@@ -202,6 +209,11 @@ export class CoreStore implements DataStore {
     this.session.set(null);
     this.emitLocal({ channel: 'session' });
   }
+
+  // The passcode guards the shared build, on its server (app/api/store). In the browser build all data is this browser's own.
+  async teamAccess(): Promise<TeamAccess> { return 'open'; }
+  async unlockTeam(passcode: string): Promise<void> { void passcode; }
+  async lockTeam(): Promise<void> {}
 
   async listProfiles(role?: Profile['role']) {
     return role ? this.db.profiles.where('role').equals(role).toArray() : this.db.profiles.toArray();
@@ -254,7 +266,7 @@ export class CoreStore implements DataStore {
       saved = (await this.db.tags.get(tagId))!;
     });
     this.emit({ channel: 'tags', id: tagId });
-    return saved;
+    return { ...toPublic(saved), duplicateCount: saved.duplicateCount };
   }
 
   async listPublicMap(bounds?: Bounds) {

@@ -6,7 +6,7 @@ import type { ChangeMessage } from './DataStore';
 import type { DocDb } from './docdb';
 import { CoreStore } from './CoreStore';
 
-class WstedDB extends Dexie {
+export class WstedDB extends Dexie {
   profiles!: Table<Profile, string>;
   zones!: Table<Zone, string>;
   tags!: Table<Tag, string>;

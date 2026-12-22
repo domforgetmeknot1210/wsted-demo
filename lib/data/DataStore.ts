@@ -30,24 +30,33 @@ export type Channel = 'tags' | 'dropoffs' | 'notifications' | 'profiles' | 'zone
 export interface MetricsFilters { zoneId?: string }
 export interface ChangeMessage { channel: Exclude<Channel, 'all'>; id?: string }
 
+/** 'open': no passcode in this build (browser only). Shared build: 'locked' until this phone enters the team passcode. */
+export type TeamAccess = 'open' | 'locked' | 'unlocked';
+
 export interface DataStore {
   // Session (demo: pick an account; Supabase: magic link)
   whoami(): Promise<Profile | null>;
   signInAs(userId: string): Promise<Profile>;
   signOut(): Promise<void>;
+  /** May this phone act as crew or admin? The server decides; screens only use this to choose what to show. */
+  teamAccess(): Promise<TeamAccess>;
+  unlockTeam(passcode: string): Promise<void>;
+  /** Forgets the passcode on this phone, e.g. before handing it back. */
+  lockTeam(): Promise<void>;
   listProfiles(role?: Profile['role']): Promise<Profile[]>;
 
   // Resident (R1–R8)
   createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface }): Promise<Tag>;
   /** Active tags nearby, as public records: no reporter, nothing awaiting moderation. */
   checkDuplicate(point: Point): Promise<PublicTag[]>;
-  confirmDuplicate(tagId: string): Promise<Tag>;
+  /** Returns the public record: whoever confirms never learns who reported it. */
+  confirmDuplicate(tagId: string): Promise<PublicTag & { duplicateCount: number }>;
   listPublicMap(bounds?: Bounds): Promise<{ tags: PublicTag[]; dropoffs: Dropoff[] }>;
   listMyReports(): Promise<MyReport[]>;
   logDrop(dropoffId: string, point: Point, bags?: number): Promise<DropoffLog>;
   reportFull(dropoffId: string): Promise<Dropoff>;
   neighborhoodStats(period: Period): Promise<NeighborhoodStats>;
-  /** Turning volunteering on needs the code of conduct accepted (R8). */
+  /** Turning volunteering on needs the code of conduct accepted (R8) and, in the shared build, the team passcode. */
   setVolunteer(on: boolean, acceptedCodeOfConduct?: boolean): Promise<Profile>;
 
   // Contractor and volunteer (C1–C7, V1–V3)

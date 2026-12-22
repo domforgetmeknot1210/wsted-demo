@@ -1,10 +1,14 @@
 'use client';
 // Shared admin header: wordmark, nav, Reset demo, role switcher. Gates the page on an admin session.
+// Reset demo shows only once the server says this phone has entered the team passcode (always in the browser build).
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { PasscodeDialog } from '@/components/PasscodeDialog';
 import { RoleSwitcher } from '@/components/RoleSwitcher';
 import { useStore } from '@/components/useStore';
+import type { TeamAccess } from '@/lib/data/DataStore';
+import { DataError } from '@/lib/data/errors';
 import type { Profile } from '@/lib/data/types';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 
@@ -22,13 +26,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [me, setMe] = useState<Profile | null>(null);
   const [checked, setChecked] = useState(false);
+  const [access, setAccess] = useState<TeamAccess>('locked');
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!store) return;
-    const who = await store.whoami().catch(() => null);
+    const [who, team] = await Promise.all([store.whoami().catch(() => null), store.teamAccess().catch(() => 'locked' as const)]);
     setMe(who);
+    setAccess(team);
     setChecked(true);
   }, [store]);
 
@@ -58,7 +65,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   async function viewAsAdmin() {
     if (!store) return;
-    try { await store.signInAs(DEMO_ACCOUNTS.admin); setNote(null); await refresh(); } catch { setNote('No demo accounts yet. Press Reset demo first.'); }
+    try { await store.signInAs(DEMO_ACCOUNTS.admin); setNote(null); await refresh(); } catch (e) {
+      if (e instanceof DataError && e.code === 'passcode_required') setAsking(true);
+      else setNote('No demo accounts yet. Press Reset demo first.');
+    }
   }
 
   const isAdmin = me?.role === 'admin';
@@ -88,13 +98,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <button onClick={reset} disabled={!store || busy} className="h-11 rounded-lg border border-ink bg-card px-4 text-sm font-semibold text-ink disabled:opacity-40">
-            {busy ? 'Resetting…' : 'Reset demo'}
-          </button>
+          {access !== 'locked' && (
+            <button onClick={reset} disabled={!store || busy} className="h-11 rounded-lg border border-ink bg-card px-4 text-sm font-semibold text-ink disabled:opacity-40">
+              {busy ? 'Resetting…' : 'Reset demo'}
+            </button>
+          )}
           <RoleSwitcher />
         </div>
       </header>
 
+      {asking && store && <PasscodeDialog store={store} onClose={() => setAsking(false)} onUnlocked={() => { setAsking(false); viewAsAdmin(); }} />}
       {note && <p role="alert" className="border-b border-rule bg-card px-4 py-2 text-sm md:px-8">{note}</p>}
 
       {!checked ? (

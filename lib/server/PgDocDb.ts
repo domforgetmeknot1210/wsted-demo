@@ -117,6 +117,20 @@ export class PgDocDb {
       on conflict (key) do update set value = excluded.value`;
   }
 
+  /** Counts one try against `key` and returns the total in the current window. Atomic, so parallel tries all count. */
+  async countTry(key: string, windowMs: number): Promise<number> {
+    const now = Date.now();
+    const [r] = await this.sql<{ n: number }[]>`
+      insert into wsted_meta (key, value) values (${key}, ${`1:${now}`})
+      on conflict (key) do update set value = case
+        when split_part(wsted_meta.value, ':', 2)::bigint < ${now - windowMs} then ${`1:${now}`}
+        else (split_part(wsted_meta.value, ':', 1)::int + 1) || ':' || split_part(wsted_meta.value, ':', 2) end
+      returning split_part(value, ':', 1)::int as n`;
+    return r.n;
+  }
+
+  async forgetTries(key: string) { await this.sql`delete from wsted_meta where key = ${key}`; }
+
   /** Test helper: empty every table. */
   async truncateAll() {
     await this.sql.unsafe(`truncate ${Object.values(TABLES).join(', ')}, wsted_meta`);

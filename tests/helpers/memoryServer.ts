@@ -1,0 +1,54 @@
+// The shared build's server with its database swapped for an in-memory one, so route tests never reach a network.
+// Use: vi.mock('@/lib/server/PgDocDb', () => import('../helpers/memoryServer')) before importing the route.
+import 'fake-indexeddb/auto';
+import type { DocDb } from '@/lib/data/docdb';
+import type { Photo } from '@/lib/data/types';
+import { WstedDB } from '@/lib/data/LocalStore';
+
+export const memory = {
+  dexie: new WstedDB(`server-${Math.random()}`),
+  meta: new Map<string, string>(),
+  files: new Map<string, Blob>(),
+};
+
+/** Stands in for the Postgres class; same public methods as the ones lib/server uses. */
+export class PgDocDb {
+  readonly db = memory.dexie as unknown as DocDb;
+  async storePhoto(p: Photo): Promise<Photo> {
+    if (!p.blob) return p;
+    const { blob, ...rest } = p;
+    const path = `${p.tagId ?? p.dropoffId}/${p.id}.jpg`;
+    memory.files.set(path, blob);
+    return { ...rest, path } as Photo;
+  }
+  async deletePhotosBefore(cutoff: string) {
+    const old = (await memory.dexie.photos.toArray()).filter((p) => p.takenAt < cutoff) as (Photo & { path?: string })[];
+    old.forEach((p) => { if (p.path) memory.files.delete(p.path); });
+    await memory.dexie.photos.bulkDelete(old.map((p) => p.id));
+    return old.length;
+  }
+  async claimJobSlot(key: string, everyMs: number) {
+    if (Number(memory.meta.get(key) ?? 0) >= Date.now() - everyMs) return false;
+    memory.meta.set(key, String(Date.now()));
+    return true;
+  }
+  async countTry(key: string, windowMs: number) {
+    const [n, since] = (memory.meta.get(key) ?? '0:0').split(':').map(Number);
+    const next = since < Date.now() - windowMs ? [1, Date.now()] : [n + 1, since];
+    memory.meta.set(key, next.join(':'));
+    return next[0];
+  }
+  async forgetTries(key: string) { memory.meta.delete(key); }
+}
+
+export async function emptyMemory() {
+  await Promise.all(memory.dexie.tables.map((t) => t.clear()));
+  memory.meta.clear();
+  memory.files.clear();
+}
+
+/** Everything stored, for "nothing changed" checks. */
+export async function snapshot() {
+  const tables = await Promise.all(memory.dexie.tables.map(async (t) => [t.name, await t.toArray()] as const));
+  return JSON.stringify(tables);
+}
