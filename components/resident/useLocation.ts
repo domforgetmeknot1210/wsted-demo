@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Point } from '@/lib/data/types';
-import { readDemoLocation, writeDemoLocation } from '@/lib/ui/demo';
+import { readDemoLocation, scatteredDemoSpot, writeDemoLocation } from '@/lib/ui/demo';
 
 export type LocStatus = 'locating' | 'ok' | 'denied' | 'unavailable';
 export type LocSource = 'gps' | 'demo' | 'pin';
@@ -54,13 +54,18 @@ export function useLocation({ perReport = false }: { perReport?: boolean } = {})
   /** Look again from nothing, with no position the phone saved earlier. The map stays if it is already showing. */
   const retry = useCallback(() => { setGps(null); search(0); }, [search]);
   /** A new report or a new photo: the last position no longer counts. */
-  const startFresh = useCallback(() => { setNeedsMap(false); retry(); }, [retry]);
+  const startFresh = useCallback(() => {
+    setNeedsMap(false);
+    // The demo location moves a little each time, so one demo report after another is not taken for the same spot.
+    if (readDemoLocation()) { const next = scatteredDemoSpot(); writeDemoLocation(next); setManualState({ point: next, source: 'demo' }); }
+    retry();
+  }, [retry]);
   const showMap = useCallback(() => setNeedsMap(true), []);
 
   useEffect(() => {
     const t = setTimeout(() => {
       const saved = readDemoLocation();
-      if (saved) setManualState({ point: saved, source: 'demo' });
+      setManualState(saved ? { point: saved, source: 'demo' } : null);
       if (perReport) startFresh(); else locate();
     }, 0);
     return () => { clearTimeout(t); stop(); };

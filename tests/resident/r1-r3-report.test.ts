@@ -62,9 +62,8 @@ describe('R1 report with a photo', () => {
     expect(insideDemoArea(DEMO_SPOT)).toBe(true);
     expect(zoneFor(DEMO_SPOT, ZONES)).toBeDefined();
   });
-  it('the report screen offers DEMO_SPOT, not the map centre, and keeps no private demo key or flag', () => {
-    const report = readFileSync('app/(resident)/r/report/page.tsx', 'utf8');
-    expect(report).toContain('target={DEMO_SPOT}');
+  it('the admin side offers DEMO_SPOT, and the resident screens keep no private demo key or flag', () => {
+    expect(readFileSync('components/admin/AdminShell.tsx', 'utf8')).toContain('target={DEMO_SPOT}');
     for (const f of residentFiles()) {
       const src = readFileSync(f, 'utf8');
       expect(src, f).not.toMatch(/DEMO_POINT|nearPoint|isDemoEnabled|DEMO_ENABLED|wsted\.demoLoc/);
@@ -81,12 +80,11 @@ describe('R1 report with a photo', () => {
     expect(report).toMatch(/if \(urlRef\.current\) URL\.revokeObjectURL\(urlRef\.current\);\s*urlRef\.current = file/);
     expect(report).toMatch(/useEffect\(\(\) => \(\) => \{ if \(urlRef\.current\) URL\.revokeObjectURL/);
   });
-  it('is three taps from home to a sent report: Report waste, Take photo, Send report', () => {
+  it('goes from the map to the camera in one tap, and has one more button: Send', () => {
     const home = readFileSync('app/(resident)/r/page.tsx', 'utf8');
     const report = readFileSync('app/(resident)/r/report/page.tsx', 'utf8');
-    expect(home).toMatch(/href="\/r\/report"[^>]*>Report waste</);
-    expect(report).toContain("'Take photo'");
-    expect(report).toContain("'Send report'");
+    expect(home).toMatch(/<PhotoButton [^\n]*leavePhoto\(f\); router\.push\('\/r\/report'\)[^\n]*Log waste<\/PhotoButton>/);
+    expect(report).toContain("'Sending…' : 'Send'");
     expect(report).not.toMatch(/step|wizard|Next</i); // one screen, no extra step
   });
   it('shows errors in ink with an icon and the word Problem, never orange', () => {

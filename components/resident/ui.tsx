@@ -30,7 +30,7 @@ export function ErrorNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** `aside` is the top-right slot; sub-pages put the demo RoleSwitcher there, as /r home does. */
+/** `aside` is the top-right slot. */
 export function PageHeader({ title, sub, back = '/r', aside }: { title: string; sub?: string; back?: string | null; aside?: ReactNode }) {
   return (
     <header className="flex items-center gap-3 px-5 py-4">
@@ -45,34 +45,6 @@ export function PageHeader({ title, sub, back = '/r', aside }: { title: string; 
       </div>
       {aside && <div className="ml-auto">{aside}</div>}
     </header>
-  );
-}
-
-// ---------- bottom nav ----------
-
-const NAV = [
-  { href: '/r', label: 'Map' },
-  { href: '/r/report', label: 'Report' },
-  { href: '/r/reports', label: 'My reports' },
-  { href: '/r/profile', label: 'Profile' },
-];
-
-export function BottomNavView({ pathname }: { pathname: string }) {
-  const active = (href: string) => (href === '/r' ? pathname === '/r' || pathname.startsWith('/r/dropoffs') : pathname === href);
-  return (
-    <nav aria-label="Resident" className="sticky bottom-0 mt-auto grid h-16 grid-cols-4 border-t border-rule bg-ground">
-      {NAV.map((n) => (
-        <Link
-          key={n.href}
-          href={n.href}
-          aria-current={active(n.href) ? 'page' : undefined}
-          className={`flex min-h-11 flex-col items-center justify-center gap-1 text-xs ${FOCUS} ${active(n.href) ? 'font-bold text-accent-text' : 'text-quiet'}`}
-        >
-          {/* The active tab sits on a yellow pill and turns bold, so it never rests on colour alone. */}
-          <span className={`rounded-full px-3 py-0.5 ${active(n.href) ? 'bg-nav-active' : ''}`}>{n.label}</span>
-        </Link>
-      ))}
-    </nav>
   );
 }
 
@@ -166,16 +138,17 @@ export function ReportRow({ report, now }: { report: MyReport; now: string }) {
   const note = tag.status === 'cleaned' && minutesToClean !== null
     ? `Cleaned in ${formatDuration(minutesToClean)}`
     : tag.status === 'not_cleanable' ? closedReasonText(tag.closedReason)
-    : tag.status === 'reported' ? 'A moderator is taking a look before it goes on the map.'
-    : tag.status === 'rejected' ? 'This one didn’t make it onto the map.'
+    : tag.status === 'reported' ? 'An admin is taking a look before it goes on the map.'
+    : tag.status === 'rejected' ? 'An admin looked at it and took it off the map.'
+    : tag.stillThereAt ? `Still there when an admin checked, ${formatAgo(tag.stillThereAt, now)}.`
     : undefined;
   return (
     <li className="flex flex-col gap-1.5 rounded-xl border border-rule bg-card p-4">
       <div className="flex items-start justify-between gap-3">
-        <span className="text-[15px] font-semibold">{what || 'Waste report'}</span>
+        <span className="text-[15px] font-semibold">{what || 'Waste'}</span>
         <StatusBadge label={tagStatusWord(tag.status, 'resident')} strong={tag.status === 'cleaned'} />
       </div>
-      <span className="label">Reported {formatAgo(tag.createdAt, now)}</span>
+      <span className="label">Logged {formatAgo(tag.createdAt, now)}</span>
       {note && <p className="text-sm text-ink">{note}</p>}
       {tag.duplicateCount > 0 && <p className="text-xs text-quiet">{tag.duplicateCount} {tag.duplicateCount === 1 ? 'neighbor' : 'neighbors'} also confirmed this spot.</p>}
     </li>

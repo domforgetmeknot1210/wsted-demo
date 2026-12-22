@@ -63,6 +63,10 @@ export interface Tag {
   closedReason?: ClosedReason;
   closedNote?: string;
   duplicateCount: number;
+  /** When an admin looked at the report and approved it. */
+  checkedAt?: string;
+  /** The last time an admin looked and the waste was still there. */
+  stillThereAt?: string;
   /** The crew said their phone's location was wrong and went ahead without the distance check. Admins see it in the Live log. */
   locationDisputed?: boolean;
   /** A real report made through the app, not generated demo data. Kept by Reset demo in the shared build. */
@@ -153,6 +157,7 @@ export interface PublicTag {
   status: TagStatus;
   createdAt: string;
   cleanedAt?: string;
+  stillThereAt?: string;
 }
 
 export interface SeedData {

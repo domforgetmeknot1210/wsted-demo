@@ -87,7 +87,12 @@ export interface DataStore {
   listDropoffLogs(filter?: { dropoffId?: string; period?: Period }): Promise<DropoffLog[]>;
   listZones(): Promise<Zone[]>;
   listEvents(period?: Period): Promise<StatusEvent[]>;
+  /** Approve: an admin has looked and it is real. Reject: it comes off the map. Works on a report that already shows. */
   moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate'): Promise<Tag>;
+  /** An admin saw that the waste is gone. The person who reported it hears about it. */
+  markCleaned(tagId: string): Promise<Tag>;
+  /** An admin looked and the waste is still there. The status stays; the map shows when. */
+  markStillThere(tagId: string): Promise<Tag>;
   upsertZone(zone: Zone): Promise<Zone>;
   /** Adds or moves a drop-off. Status is not set here; use setDropoffStatus. */
   upsertDropoff(dropoff: Omit<Dropoff, 'status' | 'lastServicedAt'> & { status?: DropoffStatus }): Promise<Dropoff>;

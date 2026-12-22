@@ -1,24 +1,24 @@
 'use client';
-// R1 (photo, GPS or pin, weak-connection retry), R2 (size and surface), R3 (duplicate check).
-// Three taps from home: Report waste, Take photo, Send report. "Report another" starts again on the same page, so a
-// resident can log one corner after another; each report finds its own location.
+// R1 (photo, GPS or pin, weak-connection retry), R3 (duplicate check). One photo, one place, Send.
+// The camera opens from the map, so the photo is usually here already. "Log another" opens it again from the same page:
+// a resident can log one corner after another, and each photo finds its own place.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { PublicTag, Tag, TagSize, TagSurface } from '@/lib/data/types';
+import type { PublicTag } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
-import { RoleSwitcher } from '@/components/RoleSwitcher';
 import { PickMap } from '@/components/resident/PickMap';
-import { DemoLocation } from '@/components/resident/DemoLocation';
-import { BTN_INK, BTN_SECONDARY, BTN_PRIMARY, ChipGroup, DuplicateCard, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
-import { SIZE_CHIPS, SURFACE_CHIPS, errorMessage, isDataError, unresolvedDuplicates, withRetry } from '@/components/resident/helpers';
+import { CameraIcon, PhotoButton } from '@/components/resident/PhotoButton';
+import { BTN_SECONDARY, BTN_PRIMARY, DuplicateCard, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
+import { errorMessage, isDataError, limitMessage, unresolvedDuplicates, withRetry } from '@/components/resident/helpers';
 import { useLocation } from '@/components/resident/useLocation';
 import { useResident } from '@/components/resident/useResident';
 import type { Point } from '@/lib/data/types';
-import { DEMO_SPOT, atDemoSpot, scatteredDemoSpot } from '@/lib/ui/demo';
+import { nextReportAt } from '@/lib/rules/checks';
+import { takeWaitingPhoto } from '@/lib/ui/pendingPhoto';
 
 const NEED_LOCATION = 'We need a location. Allow location access, or tap the map to drop a pin.';
 
-type Done = { kind: 'sent'; tag: Tag } | { kind: 'same' };
+type Done = 'sent' | 'same';
 
 export default function ReportPage() {
   const router = useRouter();
@@ -37,8 +37,6 @@ export default function ReportPage() {
     setShot(file && urlRef.current ? { file, url: urlRef.current } : null);
   }, []);
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
-  const [size, setSize] = useState<TagSize>();
-  const [surface, setSurface] = useState<TagSurface>();
   const [dups, setDups] = useState<PublicTag[]>([]);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const [now, setNow] = useState('');
@@ -62,13 +60,19 @@ export default function ReportPage() {
   }, [store, done, lat, lng]);
 
   const clearForm = useCallback(() => {
-    setPhoto(null); setPin(null); setSize(undefined); setSurface(undefined);
+    setPhoto(null); setPin(null);
     setDups([]); setDismissed(new Set()); setError(null); setNotice(null); setDone(null);
   }, [setPhoto]);
-  const reportAnother = useCallback(() => { clearForm(); startFresh(); }, [clearForm, startFresh]);
+  /** A new photo is a new spot: everything about the last one goes, and the phone looks for its place again. */
+  const logPhoto = useCallback((f: File) => { clearForm(); setPhoto(f); startFresh(); }, [clearForm, setPhoto, startFresh]);
+  // The photo taken with "Log waste" on the map.
+  useEffect(() => {
+    const t = setTimeout(() => { const f = takeWaitingPhoto(); if (f) setPhoto(f); }, 0);
+    return () => clearTimeout(t);
+  }, [setPhoto]);
 
   // Next keeps this page alive in the background when you leave it, so clear the form on the way out; otherwise the
-  // next "Report waste" opens on the last confirmation, or with the last pin. A report still being sent is left alone.
+  // next "Log waste" opens on the last confirmation, or with the last pin. A report still being sent is left alone.
   const sending = useRef(false);
   useEffect(() => () => { if (!sending.current) clearForm(); }, [clearForm]);
 
@@ -77,7 +81,7 @@ export default function ReportPage() {
   const send = useCallback(async () => {
     if (!store || busy) return;
     setError(null); setNotice(null);
-    if (!photo) { setError('Take a photo first. Crews use it to find the spot; it never goes on the public map.'); return; }
+    if (!photo) { setError('Take a photo first. It never goes on the map.'); return; }
     if (!point) { showMap(); setError(NEED_LOCATION); return; }
     setBusy(true); sending.current = true;
     try {
@@ -88,15 +92,20 @@ export default function ReportPage() {
         setError('There’s already a report nearby. Choose “Same one” or “It’s a different one” above, then send.');
         return;
       }
-      const tag = await withRetry(() => store.createTag({ photo, point, size, surface }), {
+      await withRetry(() => store.createTag({ photo, point }), {
         onRetry: () => setNotice('Weak connection. Trying once more…'),
       });
       setPhoto(null); // the raw photo is not shown again
-      setDone({ kind: 'sent', tag });
+      setDone('sent');
     } catch (e) {
+      if (isDataError(e) && e.code === 'rate_limited') {
+        const mine = await store.listMyReports().catch(() => []);
+        setError(`${limitMessage(nextReportAt(mine.map((r) => r.tag.createdAt), new Date().toISOString(), RULES.reportRateLimitPerHour))} Your photo is still here.`);
+        return;
+      }
       setError(errorMessage(e) + (isDataError(e) ? '' : ' Your photo is still here.'));
     } finally { sending.current = false; setBusy(false); setNotice(null); }
-  }, [store, busy, photo, point, size, surface, dismissed, setPhoto, showMap]);
+  }, [store, busy, photo, point, dismissed, setPhoto, showMap]);
 
   async function sameOne() {
     if (!store || !pending.length) return;
@@ -104,79 +113,71 @@ export default function ReportPage() {
     try {
       await withRetry(() => store.confirmDuplicate(pending[0].id));
       setPhoto(null);
-      setDone({ kind: 'same' });
+      setDone('same');
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
 
   if (done) {
     return (
-      <main className="flex flex-1 flex-col">
-        <PageHeader title="Report waste" back={null} aside={<RoleSwitcher />} />
-        <div role="status" className="mx-5 flex flex-col gap-3 rounded-xl border border-ink bg-card p-5">
-          <p className="label flex items-center gap-2 text-ink!"><span aria-hidden="true">✓</span>{done.kind === 'same' ? 'Logged' : 'Photo and location received'}</p>
-          <h2 className="text-xl font-semibold">{done.kind === 'same' ? 'Counted with the first report' : done.tag.status === 'reported' ? 'Report sent to the WSTED team' : 'Report sent. The WSTED crew has been alerted'}</h2>
-          <p className="text-sm leading-snug text-quiet">
-            {done.kind === 'same'
-              ? 'No second tag. Your confirmation helps the crew see it matters.'
-              : done.tag.status === 'reported'
-                ? `The WSTED team checks a new reporter’s first ${RULES.newReporterModeration} reports, then alerts the cleanup crew. Follow it in My reports.`
-                : 'The crew on shift nearby has it in their queue. It shows on the map as a WSTED mark, never as your photo, and you’ll hear when it’s cleaned.'}
-          </p>
-          <button type="button" onClick={reportAnother} className={`${BTN_PRIMARY} ${FOCUS}`}>Report another</button>
-          {done.kind === 'sent' && <button type="button" onClick={() => router.push('/r/reports')} className={`h-11 rounded-lg border border-ink px-3 text-sm font-semibold ${FOCUS}`}>See it in My reports</button>}
+      <main className="flex min-h-dvh flex-1 flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div role="status" className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+          <span aria-hidden="true" className="mb-4 flex size-24 items-center justify-center rounded-full border-[3px] border-ink bg-brand">
+            <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+          </span>
+          <h1 className="text-3xl font-bold">{done === 'same' ? 'Counted' : 'Spot logged'}</h1>
+          <p className="max-w-72">{done === 'same' ? 'It’s already on the map. Your photo wasn’t sent.' : 'It’s on the map now. An admin checks each one.'}</p>
+        </div>
+        <div className="flex flex-col gap-3">
+          <PhotoButton className={BTN_PRIMARY} onPhoto={logPhoto}><CameraIcon />Log another</PhotoButton>
           <button type="button" onClick={() => router.push('/r')} className={`${BTN_SECONDARY} ${FOCUS}`}>Back to the map</button>
         </div>
       </main>
     );
   }
 
+  if (!photo || !preview) {
+    return (
+      <main className="flex flex-1 flex-col pb-6">
+        <PageHeader title="Log waste" />
+        <div className="mx-5 flex flex-col gap-3">
+          <PhotoButton className={BTN_PRIMARY} onPhoto={logPhoto}><CameraIcon />Take photo</PhotoButton>
+          <p className="text-sm text-quiet">The WSTED team sees your photo, and we delete it after a day. It never goes on the map.</p>
+        </div>
+      </main>
+    );
+  }
+
   const shownError = error === NEED_LOCATION && point ? null : error; // a location has arrived since Send was pressed
+  const where = point ? (pin ? 'Pin placed' : loc.source === 'demo' ? 'Demo location' : 'Place found')
+    : loc.status !== 'locating' ? 'Location is off'
+    : loc.needsMap ? 'Finding you is taking a while' : 'Finding you…';
   const mapHelp = pin ? 'Tap the map to move the pin.'
-    : point ? 'If the pin is in the wrong place, tap the map to move it.'
-    : loc.status === 'locating' ? 'Finding you is taking a while. Tap the map where the waste is, or try again.'
-    : 'Location is off. Tap the map where the waste is.';
-  const where = !point ? (loc.status === 'locating' ? 'Finding you…' : 'No location yet')
-    : `${loc.source === 'demo' ? 'Demo location' : pin ? 'Pin dropped' : 'Location found'}${point.accuracyM ? ` · ±${point.accuracyM} m` : ''}`;
+    : point ? `${point.accuracyM ? `Within ${point.accuracyM} m. ` : ''}Wrong spot? Tap the map to move the pin.`
+    : 'Tap the map where the waste is.';
 
   return (
-    <main className="flex flex-1 flex-col pb-6">
-      <PageHeader title="Report waste" sub="Photo, place, send" aside={<RoleSwitcher />} />
+    <main className="flex flex-1 flex-col pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <PageHeader title="Log waste" />
 
-      <div className="mx-5 flex flex-col gap-4">
-        <section aria-label="Photo" className="flex flex-col gap-2">
-          {preview && photo ? (
-            <div className="relative h-48 overflow-hidden rounded-xl bg-rule">
-              {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview, never stored or shown elsewhere */}
-              <img src={preview} alt="Preview of your photo" className="size-full object-cover" />
+      <div className="mx-5 flex flex-1 flex-col gap-3">
+        <section aria-label="Photo" className="relative h-[26dvh] min-h-44 overflow-hidden rounded-xl bg-rule">
+          {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview, never stored or shown elsewhere */}
+          <img src={preview} alt="Preview of your photo" className="size-full object-cover" />
+          <PhotoButton className="absolute! bottom-2.5 right-2.5 flex h-11 items-center rounded-full border border-ink bg-card px-4 text-sm font-semibold" onPhoto={(f) => { setPhoto(f); setError(null); startFresh(); }}>Retake</PhotoButton>
+        </section>
+
+        <section aria-label="Place" className="flex flex-col gap-1">
+          <PickMap value={point ?? null} start={loc.lastSeen} onPick={(p) => { setPin(p); }} className="mb-1 h-44 overflow-hidden rounded-xl border border-rule" />
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p role="status" className="font-semibold">{where}</p>
+              <p className="text-sm text-quiet">{mapHelp}</p>
             </div>
-          ) : null}
-          <label className={`relative cursor-pointer ${preview ? BTN_SECONDARY : BTN_PRIMARY} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink`}>
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="sr-only"
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) { setPhoto(f); setError(null); startFresh(); } e.target.value = ''; }}
-            />
-            {preview ? 'Retake photo' : 'Take photo'}
-          </label>
-          <p className="text-xs text-quiet">The WSTED team and crew see your photo, and we delete it after a day.</p>
+            {(pin || loc.needsMap) && loc.source !== 'demo' && (
+              <button type="button" onClick={() => { setPin(null); loc.retry(); }} className={`h-11 shrink-0 rounded-lg border border-ink bg-card px-3 text-sm font-semibold ${FOCUS}`}>Find me again</button>
+            )}
+          </div>
         </section>
-
-        <section aria-label="Location" className="flex flex-col gap-2">
-          <span className="label" role="status">{where}</span>
-          {loc.needsMap || (pin && loc.source !== 'demo') ? (
-            <>
-              <p className="text-sm">{mapHelp}</p>
-              <PickMap value={point ?? null} start={loc.lastSeen} onPick={(p) => { setPin(p); }} className="h-56 overflow-hidden rounded-xl border border-rule" />
-              <button type="button" onClick={() => { setPin(null); loc.retry(); }} className={`h-11 self-start rounded-lg border border-rule px-3 text-sm ${FOCUS}`}>Try my location again</button>
-            </>
-          ) : null}
-          <DemoLocation target={DEMO_SPOT} active={loc.source === 'demo' && atDemoSpot(loc.point)} onUse={() => { setPin(null); loc.setManual(scatteredDemoSpot(), 'demo'); }} onClear={() => loc.setManual(null)} />
-        </section>
-
-        <ChipGroup legend="Size" options={SIZE_CHIPS} value={size} onChange={setSize} />
-        <ChipGroup legend="Where is it" options={SURFACE_CHIPS} value={surface} onChange={setSurface} />
 
         {point && pending.length > 0 && (
           <DuplicateCard
@@ -185,7 +186,7 @@ export default function ReportPage() {
             now={now || new Date(0).toISOString()}
             busy={busy}
             onSame={sameOne}
-            onDifferent={() => setDismissed(new Set([...dismissed, ...pending.map((d) => d.id)]))}
+            onDifferent={() => { setDismissed(new Set([...dismissed, ...pending.map((d) => d.id)])); setError(null); }}
           />
         )}
 
@@ -194,9 +195,9 @@ export default function ReportPage() {
           {shownError && <ErrorNote>{shownError}</ErrorNote>}
         </div>
 
-        <div>
-          <button type="button" onClick={send} disabled={busy} className={`${photo ? BTN_PRIMARY : BTN_INK} ${FOCUS}`}>{busy ? 'Sending…' : 'Send report'}</button>
-          <p className="mt-2.5 text-center text-xs text-quiet">Shows on the map as a WSTED mark, never as your photo.</p>
+        <div className="mt-auto pt-1">
+          <button type="button" onClick={send} disabled={busy} className={`${BTN_PRIMARY} ${FOCUS}`}>{busy ? 'Sending…' : 'Send'}</button>
+          <p className="mt-2 text-center text-xs text-quiet">The WSTED team sees your photo, and we delete it after a day.</p>
         </div>
       </div>
     </main>

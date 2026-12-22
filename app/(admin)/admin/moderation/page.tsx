@@ -3,38 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/components/useStore';
 import { ageMinutes, COMMON_ERRORS, errorText, fmtMin } from '@/components/admin/helpers';
-import type { DataStore } from '@/lib/data/DataStore';
+import { BeforePhoto } from '@/components/admin/BeforePhoto';
 import type { Profile, Tag, Zone } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
 import { REJECT_REASON_WORDS, tagDetails, tagStatusWord } from '@/lib/ui/status';
 
 type Reason = keyof typeof REJECT_REASON_WORDS;
-
-function BeforePhoto({ store, tagId }: { store: DataStore; tagId: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'none'>('loading');
-
-  useEffect(() => {
-    let alive = true;
-    let made: string | null = null;
-    store.listPhotos({ tagId }).then((photos) => {
-      const blob = photos.find((p) => p.kind === 'before')?.blob;
-      if (!alive) return;
-      if (blob) { made = URL.createObjectURL(blob); setUrl(made); setState('ready'); } else setState('none');
-    }).catch(() => { if (alive) setState('none'); });
-    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
-  }, [store, tagId]);
-
-  if (state === 'ready' && url) {
-    // eslint-disable-next-line @next/next/no-img-element -- a blob: object URL, not an optimisable asset
-    return <img src={url} alt="Before photo from the reporter" className="aspect-[4/3] w-full rounded-lg border border-rule object-cover" />;
-  }
-  return (
-    <div className="label flex aspect-[4/3] w-full items-center justify-center rounded-lg border border-dashed border-rule">
-      {state === 'loading' ? 'Loading photo…' : 'No photo'}
-    </div>
-  );
-}
 
 export default function ModerationPage() {
   const store = useStore();

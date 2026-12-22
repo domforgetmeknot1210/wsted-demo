@@ -55,7 +55,7 @@ const CLOSED: Partial<Record<RemoteMethod, (ids: { tag: string; dropoff: string 
   listTags: () => [],
   listDropoffLogs: () => [],
   listEvents: () => [],
-  moderate: ({ tag }) => [tag, 'reject'],
+  moderate: ({ tag }) => [tag, 'reject'], markCleaned: (x) => [x.tag], markStillThere: (x) => [x.tag],
   upsertZone: () => [{ id: 'north-side', name: 'Hacked', polygon: [], overdueMinutes: 1 }],
   upsertDropoff: ({ dropoff }) => [{ id: dropoff, name: 'Hacked', point: DEMO_SPOT, zoneId: 'north-side' }],
   setDropoffStatus: ({ dropoff }) => [dropoff, 'out_of_service'],
@@ -113,7 +113,7 @@ describe('without the passcode', () => {
 
   it('still lets a resident report, follow the report and use drop-offs', async () => {
     const r = await call('createTag', [{ point: DEMO_SPOT, size: 'small' }]);
-    expect(r).toMatchObject({ ok: true, result: { status: 'reported' } });
+    expect(r).toMatchObject({ ok: true, result: { status: 'open' } });
     expect((await call('listMyReports')).result).toHaveLength(1);
     expect((await call('listPublicMap')).ok).toBe(true);
     const d = (await memory.dexie.dropoffs.where('status').equals('available').first())!;
@@ -203,7 +203,7 @@ describe('the code itself', () => {
   });
   it('shows Reset demo only when the server has not said "locked"', () => {
     const shell = readFileSync(path.join(root, 'components/admin/AdminShell.tsx'), 'utf8');
-    expect(shell).toMatch(/access !== 'locked' && \(\s*<button onClick=\{\(\) => setConfirming\(true\)\}/);
+    expect(shell).toMatch(/access !== 'locked' && <button [^>]*onClick=\{\(\) => \{ setMore\(false\); setConfirming\(true\); \}\}/);
     expect(shell).toMatch(/useState<TeamAccess>\('locked'\)/);
   });
 });

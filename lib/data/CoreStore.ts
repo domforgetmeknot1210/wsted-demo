@@ -19,7 +19,7 @@ import { computeHeatmap, computeMetrics, type Metrics } from '@/lib/rules/metric
 
 const addMinutes = (iso: string, m: number) => new Date(Date.parse(iso) + m * 60_000).toISOString();
 const inPeriod = (at: string, p: Period) => at >= p.from && at < p.to;
-const toPublic = ({ id, point, status, createdAt, cleanedAt }: Tag): PublicTag => ({ id, point, status, createdAt, cleanedAt });
+const toPublic = ({ id, point, status, createdAt, cleanedAt, stillThereAt }: Tag): PublicTag => ({ id, point, status, createdAt, cleanedAt, stillThereAt });
 const capBags = (n: number, max: number) => Math.min(max, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
 const inBounds = (p: Point, b?: Bounds) => !b || (p.lat <= b.north && p.lat >= b.south && p.lng <= b.east && p.lng >= b.west);
 
@@ -153,14 +153,14 @@ export class CoreStore implements DataStore {
    */
   private async moveTag(
     tagId: string, to: Tag['status'], actorId: string,
-    opts: { patch?: (t: Tag) => Partial<Tag>; meta?: Record<string, unknown>; check?: (t: Tag) => void } = {},
+    opts: { patch?: (t: Tag) => Partial<Tag>; meta?: Record<string, unknown>; check?: (t: Tag) => void; byAdmin?: boolean } = {},
   ): Promise<Tag> {
     let saved!: Tag;
     await this.db.transaction('rw', [this.db.tags, this.db.events], async () => {
       const fresh = await this.db.tags.get(tagId);
       if (!fresh) throw new DataError('not_found', 'No such tag');
       opts.check?.(fresh);
-      const { tag: next, event } = transitionTag(fresh, to, actorId, this.now(), opts.meta);
+      const { tag: next, event } = transitionTag(fresh, to, actorId, this.now(), opts.meta, opts.byAdmin);
       saved = { ...next, ...(opts.patch?.(fresh) ?? {}) };
       await this.db.tags.put(saved);
       await this.db.events.add(event);
@@ -245,7 +245,7 @@ export class CoreStore implements DataStore {
 
     if (me.reportCount < RULES.newReporterModeration) {
       this.emit({ channel: 'tags', id: draft.id });
-      return draft; // stays Reported until an admin approves it
+      return draft; // stays Reported until an admin approves it (off while newReporterModeration is 0)
     }
     const open = await this.moveTag(draft.id, 'open', me.id);
     await this.notify(await this.onShiftIn(zone.id), 'new_tag', { tagId: open.id });
@@ -528,9 +528,41 @@ export class CoreStore implements DataStore {
 
   async moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate') {
     const me = await this.need(['admin']);
-    const next = await this.moveTag(tagId, decision === 'approve' ? 'open' : 'rejected', me.id, { meta: reason ? { reason } : undefined });
-    if (decision === 'approve') await this.notify(await this.onShiftIn(next.zoneId), 'new_tag', { tagId });
+    if (decision === 'reject') return this.moveTag(tagId, 'rejected', me.id, { meta: reason ? { reason } : undefined, byAdmin: true });
+    // A report that already shows on the map only gets its check mark. One still in review opens now.
+    if ((await this.getTagRecord(tagId)).status !== 'reported') return this.noteOnTag(tagId, () => ({ checkedAt: this.now() }));
+    const next = await this.moveTag(tagId, 'open', me.id, { patch: () => ({ checkedAt: this.now() }) });
+    await this.notify(await this.onShiftIn(next.zoneId), 'new_tag', { tagId });
     return next;
+  }
+
+  async markCleaned(tagId: string) {
+    const me = await this.need(['admin']);
+    const next = await this.moveTag(tagId, 'cleaned', me.id, {
+      byAdmin: true,
+      patch: (t) => ({ claimedUntil: undefined, checkedAt: t.checkedAt ?? this.now() }),
+      meta: { byAdmin: true },
+    });
+    await this.notify([next.reporterId], 'tag_cleaned', { tagId });
+    return next;
+  }
+
+  async markStillThere(tagId: string) {
+    await this.need(['admin']);
+    return this.noteOnTag(tagId, (t) => ({ stillThereAt: this.now(), checkedAt: t.checkedAt ?? this.now() }));
+  }
+
+  /** Adds to an active tag without moving its status. Reads it again inside the transaction, like moveTag. */
+  private async noteOnTag(tagId: string, patch: (t: Tag) => Partial<Tag>): Promise<Tag> {
+    let saved!: Tag;
+    await this.db.transaction('rw', this.db.tags, async () => {
+      const fresh = await this.getTagRecord(tagId);
+      if (!ACTIVE_TAG_STATUSES.includes(fresh.status)) throw new DataError('bad_transition', `Tag is already ${fresh.status}`);
+      saved = { ...fresh, ...patch(fresh) };
+      await this.db.tags.put(saved);
+    });
+    this.emit({ channel: 'tags', id: tagId });
+    return saved;
   }
 
   async upsertZone(zone: Zone) {

@@ -1,31 +1,41 @@
 'use client';
-// Shared admin header: wordmark, nav, Reset demo, role switcher. Gates the page on an admin session.
+// Shared admin header: the mark, More (everything beyond the two lists) and the way back to the map. Gates the page on an
+// admin session.
 // Reset demo shows only once the server says this phone has entered the team passcode (always in the browser build).
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PasscodeDialog } from '@/components/PasscodeDialog';
-import { RoleSwitcher } from '@/components/RoleSwitcher';
+import { DemoLocation } from '@/components/resident/DemoLocation';
 import { LoadFailed } from './LoadFailed';
 import { useStore } from '@/components/useStore';
 import type { TeamAccess } from '@/lib/data/DataStore';
 import { DataError } from '@/lib/data/errors';
 import type { Profile } from '@/lib/data/types';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
+import { DEMO_SPOT, readDemoLocation, writeDemoLocation } from '@/lib/ui/demo';
+import { SHOW_CREW } from '@/lib/ui/features';
 
 const NAV = [
-  { href: '/admin', label: 'Live' },
+  { href: '/admin', label: 'Spots' },
   { href: '/admin/log', label: 'Live log' },
   { href: '/admin/heatmaps', label: 'Heat maps' },
-  { href: '/admin/dropoffs', label: 'Drop-offs' },
-  { href: '/admin/moderation', label: 'Moderation' },
   { href: '/admin/settings', label: 'Settings' },
+  ...(SHOW_CREW ? [
+    { href: '/admin/crew', label: 'Crew dispatch' },
+    { href: '/admin/moderation', label: 'First reports' },
+    { href: '/admin/dropoffs', label: 'Drop-offs' },
+  ] : []),
 ];
+const MORE_ITEM = 'flex min-h-11 w-full items-center rounded-lg px-3 text-left font-semibold';
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const store = useStore();
   const pathname = usePathname();
+  const router = useRouter();
+  const [more, setMore] = useState(false);
+  const [demoSpot, setDemoSpot] = useState(false);
   const [me, setMe] = useState<Profile | null>(null);
   const [checked, setChecked] = useState(false);
   const [access, setAccess] = useState<TeamAccess>('locked');
@@ -75,44 +85,51 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     if (!store) return;
     try { await store.signInAs(DEMO_ACCOUNTS.admin); setNote(null); await refresh(); } catch (e) {
       if (e instanceof DataError && e.code === 'passcode_required') setAsking(true);
-      else setNote('No demo accounts yet. Press Reset demo first.');
+      else setNote('Couldn’t open admin. If this is a new copy of the demo, press Reset demo under More first.');
     }
+  }
+
+  /** The map is the resident side, so this phone acts as its own resident there. The passcode is kept unless they lock. */
+  async function toMap(lock = false) {
+    setMore(false);
+    if (!store) return;
+    try {
+      if (lock) await store.lockTeam();
+      await store.signInAs(DEMO_ACCOUNTS.resident);
+    } catch { if (lock) { setNote('Couldn’t lock this phone. Check your signal, then try again.'); return; } }
+    router.push('/r');
   }
 
   const isAdmin = me?.role === 'admin';
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="on-brand flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-ink bg-brand px-4 py-3 text-on-brand md:px-8">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <span className="flex items-center gap-3">
-            <span role="img" aria-label="WSTED" className="wsted-mark h-9 w-[37px]" />
-            <span className="font-mono text-base font-bold tracking-[0.08em]">WSTED OPS</span>
-          </span>
-          <nav aria-label="Admin" className="flex flex-wrap gap-1 text-sm">
-            {NAV.map((n) => {
-              const active = n.href === '/admin' ? pathname === '/admin' : pathname.startsWith(n.href);
-              return (
-                <Link
-                  key={n.href}
-                  href={n.href}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-11 items-center rounded-lg px-3 ${active ? 'bg-ink font-semibold text-ground' : 'text-ink hover:bg-ink/10'}`}
-                >
-                  {n.label}
-                </Link>
-              );
-            })}
-          </nav>
+    <div className="flex min-h-dvh flex-col">
+      <header className="on-brand relative bg-brand px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] text-on-brand">
+        <div className="mx-auto flex max-w-md items-center gap-3">
+          <Link href="/admin" aria-label="Admin, spots" className="flex min-h-11 items-center gap-3">
+            <span aria-hidden="true" className="wsted-mark h-[46px] w-[48px]" />
+            <span className="text-xl font-bold">Admin</span>
+          </Link>
+          <button type="button" aria-expanded={more} aria-controls="admin-more" onClick={() => { setMore(!more); setDemoSpot(!!readDemoLocation()); }} className="ml-auto h-11 px-3 font-semibold underline underline-offset-4">More</button>
+          <button type="button" onClick={() => toMap()} disabled={!store} className="h-11 rounded-[10px] border border-ink bg-card px-5 font-semibold text-ink disabled:opacity-40">Map</button>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
-          {access !== 'locked' && (
-            <button onClick={() => setConfirming(true)} disabled={!store || busy} className="h-11 rounded-lg border border-ink bg-card px-4 text-sm font-semibold text-ink disabled:opacity-40">
-              {busy ? 'Resetting…' : 'Reset demo'}
-            </button>
-          )}
-          <RoleSwitcher />
-        </div>
+        {more && (
+          <div id="admin-more" className="absolute inset-x-0 top-full z-30 border-y border-ink bg-card px-4 py-3 text-ink">
+            <div className="mx-auto flex max-w-md flex-col">
+              <nav aria-label="Admin" className="flex flex-col">
+                {NAV.map((n) => {
+                  const active = n.href === '/admin' ? pathname === '/admin' : pathname.startsWith(n.href);
+                  return <Link key={n.href} href={n.href} onClick={() => setMore(false)} aria-current={active ? 'page' : undefined} className={`${MORE_ITEM} ${active ? 'bg-brand' : ''}`}>{n.label}</Link>;
+                })}
+              </nav>
+              {access !== 'locked' && <button type="button" onClick={() => { setMore(false); setConfirming(true); }} disabled={!store || busy} className={`${MORE_ITEM} disabled:opacity-40`}>{busy ? 'Resetting…' : 'Reset demo'}</button>}
+              {access === 'unlocked' && <button type="button" onClick={() => toMap(true)} className={MORE_ITEM}>Lock this phone</button>}
+              <div className="mt-2">
+                <DemoLocation target={DEMO_SPOT} active={demoSpot} onUse={(p) => { writeDemoLocation(p); setDemoSpot(true); }} onClear={() => { writeDemoLocation(null); setDemoSpot(false); }} />
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
       {asking && store && <PasscodeDialog store={store} onClose={() => setAsking(false)} onUnlocked={() => { setAsking(false); viewAsAdmin(); }} />}
@@ -134,9 +151,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       ) : (
         <main className="mx-auto w-full max-w-[1440px] px-4 py-8 md:px-8">
           <div className="flex max-w-xl flex-col gap-3 rounded-xl border border-rule bg-card p-6">
-            <p className="text-lg font-semibold">Admin screens need an admin account.</p>
-            <p className="text-quiet">{me ? `This tab is signed in as ${me.displayName} (${me.role}).` : 'This tab is not signed in.'} Choose Admin in the role switcher, or use the button.</p>
-            <button onClick={viewAsAdmin} disabled={!store} className="h-11 w-fit rounded-lg border-2 border-action-edge bg-action px-4 text-sm font-semibold text-on-action disabled:opacity-40">View as admin</button>
+            <p className="text-lg font-semibold">This side is for WSTED admins.</p>
+            <p className="text-quiet">Enter the passcode to open it, or go back to the map.</p>
+            <button onClick={viewAsAdmin} disabled={!store} className="h-11 w-fit rounded-lg border-2 border-action-edge bg-action px-4 text-sm font-semibold text-on-action disabled:opacity-40">Open admin</button>
           </div>
         </main>
       )}

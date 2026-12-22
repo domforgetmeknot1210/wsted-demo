@@ -26,6 +26,18 @@ describe('tag transitions', () => {
     expect(canTransitionTag(from, to)).toBe(false);
   });
 
+  it('lets an admin close any active tag, and nothing that is already closed', () => {
+    for (const from of ['open', 'overdue', 'assigned', 'on_site'] as const) {
+      expect(canTransitionTag(from, 'cleaned', true)).toBe(true);
+      expect(canTransitionTag(from, 'rejected', true)).toBe(true);
+      expect(canTransitionTag(from, 'rejected')).toBe(false);
+    }
+    for (const from of ['cleaned', 'rejected', 'not_cleanable'] as const) {
+      expect(canTransitionTag(from, 'cleaned', true)).toBe(false);
+      expect(canTransitionTag(from, 'rejected', true)).toBe(false);
+    }
+  });
+
   it('returns the new tag and one event', () => {
     const { tag: next, event } = transitionTag(tag('on_site'), 'cleaned', 'c1', '2026-12-07T11:00:00.000Z', { e: 1 });
     expect(next.status).toBe('cleaned');

@@ -9,6 +9,7 @@ import type { Point, SeedData } from '@/lib/data/types';
 import { LocalStore } from '@/lib/data/LocalStore';
 import { ZONES } from '@/lib/geo/williamsburg';
 import { RULES } from '@/lib/rules/config';
+import { leavePhoto, takeWaitingPhoto } from '@/lib/ui/pendingPhoto';
 
 const A = { lat: 40.7192, lng: -73.9522 };
 const B = { lat: 40.7171, lng: -73.9561 }; // several blocks from A
@@ -18,7 +19,6 @@ const at = vi.hoisted(() => ({ store: null as unknown }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/components/useStore', () => ({ useStore: () => at.store }));
-vi.mock('@/components/RoleSwitcher', () => ({ RoleSwitcher: () => null }));
 vi.mock('@/components/resident/PickMap', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -27,8 +27,8 @@ vi.mock('@/components/resident/PickMap', async () => {
   };
 });
 
-const seed = (reportCount: number) => (): SeedData => ({
-  zones: ZONES, profiles: [{ id: 'res', role: 'resident', displayName: 'Rae', reportCount }],
+const seed = (): SeedData => ({
+  zones: ZONES, profiles: [{ id: 'res', role: 'resident', displayName: 'Rae', reportCount: 0 }],
   dropoffs: [], tags: [], events: [], dropoffLogs: [],
 });
 
@@ -57,17 +57,20 @@ const button = (name: string | RegExp) => [...document.querySelectorAll('button'
 const map = () => document.querySelector<HTMLButtonElement>('[data-map]');
 const until = (check: () => unknown, timeout = 3000) => vi.waitFor(() => { if (!check()) throw new Error(`Not yet. On screen: ${text()}`); }, { timeout, interval: 10 });
 async function press(name: string | RegExp) { await until(() => button(name)); button(name)!.click(); }
-async function photo() {
-  await until(() => document.querySelector('input[type=file]'));
-  const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
-  Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], 'corner.jpg', { type: 'image/jpeg' })] });
+const corner = () => new File(['x'], 'corner.jpg', { type: 'image/jpeg' });
+/** Takes a photo with whichever camera button is on screen, by its words. */
+async function photo(name: 'Take photo' | 'Log another' | 'Retake' = 'Take photo') {
+  const camera = () => [...document.querySelectorAll('label')].find((l) => l.textContent === name)?.querySelector<HTMLInputElement>('input[type=file]');
+  await until(camera);
+  const input = camera()!;
+  Object.defineProperty(input, 'files', { configurable: true, value: [corner()] });
   input.dispatchEvent(new Event('change', { bubbles: true }));
   await until(() => document.querySelector('img'));
 }
 const saved = async () => (await store.listMyReports()).map((r) => r.tag).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((t) => ({ lat: t.point.lat, lng: t.point.lng }));
 
-async function open(reportCount = RULES.newReporterModeration) {
-  store = new LocalStore({ dbName: `b2b-${Math.random()}`, seed: seed(reportCount), sessionKey: 'b2b', sanitizePhoto: async () => new Blob(['clean']) });
+async function open() {
+  store = new LocalStore({ dbName: `b2b-${Math.random()}`, seed, sessionKey: 'b2b', sanitizePhoto: async () => new Blob(['clean']) });
   await store.resetDemo();
   await store.signInAs('res');
   at.store = store;
@@ -93,137 +96,153 @@ afterEach(async () => {
   await store.destroy();
 });
 
-describe('R1 reports back to back', () => {
-  it('Report another starts clean on the same page, and each report keeps its own place', async () => {
+const found = () => /Place found/.test(text());
+const logged = () => /Spot logged/.test(text());
+
+describe('one photo, then the next', () => {
+  it('Log another opens the camera from the same page, and each spot keeps its own place', async () => {
     await open();
-    await photo(); await press(/Large/); await until(() => /Location found/.test(text()));
-    await press('Send report'); await until(() => /Report sent/.test(text()));
+    await photo(); await until(found); await press('Send'); await until(logged);
     gps.here = B;
-    await press('Report another');
-    await until(() => button('Send report'));
-    expect(document.querySelector('img')).toBeNull();
-    expect(button(/Large/)!.getAttribute('aria-pressed')).toBe('false');
-    await photo(); await until(() => /Location found/.test(text()));
-    await press('Send report'); await until(() => /Report sent/.test(text()));
+    await photo('Log another'); await until(found); await press('Send'); await until(logged);
     expect(await saved()).toEqual([A, B]);
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it('ten in a row all go through, and the eleventh says when the next one can go', async () => {
+    expect(RULES.reportRateLimitPerHour).toBe(10);
+    await open();
+    for (let i = 0; i < 10; i++) {
+      gps.here = { lat: A.lat - i * 0.0004, lng: A.lng };
+      await photo(i ? 'Log another' : 'Take photo'); await until(found); await press('Send'); await until(logged);
+    }
+    expect(new Set((await saved()).map((p) => p.lat)).size).toBe(10);
+    gps.here = B;
+    await photo('Log another'); await until(found); await press('Send');
+    await until(() => /10 spots in the last hour\. You can log the next one at \d+:\d\d [AP]M\. Your photo is still here/.test(text()));
+    expect(document.querySelector('img')).not.toBeNull();
+    expect(await saved()).toHaveLength(10);
+  }, 20_000);
+
+  it('a photo taken on the map is waiting here, and is used once', async () => {
+    leavePhoto(corner());
+    await open();
+    await until(() => document.querySelector('img') && found());
+    expect(takeWaitingPhoto()).toBeNull();
+    await press('Send'); await until(logged);
+    expect(await saved()).toEqual([A]);
+  });
+
+  it('asks for nothing but the photo and the place', async () => {
+    await open();
+    await photo(); await until(found);
+    expect(text()).not.toMatch(/Size|Large|Sidewalk|Curb/);
+    expect([...document.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['map', 'Send']);
+  });
+
   it('the confirmation waits for you instead of moving to the map by itself', async () => {
     await open();
-    await photo(); await until(() => /Location found/.test(text()));
-    await press('Send report'); await until(() => /Report sent/.test(text()));
+    await photo(); await until(found); await press('Send'); await until(logged);
     await new Promise((r) => setTimeout(r, 7_300)); // it used to leave after 7 seconds
     expect(router.push).not.toHaveBeenCalled();
-    expect(button('Report another')).toBeDefined();
+    await press('Back to the map');
+    expect(router.push).toHaveBeenCalledWith('/r');
   }, 12_000);
 
-  it('never carries the first place into the second report, even when the phone goes quiet', async () => {
+  it('never carries the first place into the second spot, even when the phone goes quiet', async () => {
     await open();
-    await photo(); await until(() => /Location found/.test(text()));
-    await press('Send report'); await until(() => /Report sent/.test(text()));
+    await photo(); await until(found); await press('Send'); await until(logged);
     gps.mode = 'silent';
-    await press('Report another'); await photo();
+    await photo('Log another');
     await until(() => /Finding you/.test(text()));
-    await press('Send report');
-    await until(() => /We need a location/.test(text()) && map());
-    expect(await saved()).toEqual([A]);
     expect(map()!.dataset.pin).toBe('no');
     expect(map()!.dataset.start).toBe(`${A.lat},${A.lng}`); // the map opens near the last corner, with no pin
-    map()!.click(); await until(() => /Pin dropped/.test(text()));
+    await press('Send'); await until(() => /We need a location/.test(text()));
+    expect(await saved()).toEqual([A]);
+    map()!.click(); await until(() => /Pin placed/.test(text()));
     expect(text()).not.toMatch(/We need a location/);
-    await press('Send report'); await until(() => /Report sent/.test(text()));
+    await press('Send'); await until(logged);
     expect(await saved()).toEqual([A, PIN]);
   });
 
   it('a new photo asks the phone for a new position, not one it saved earlier', async () => {
     await open();
-    await until(() => /Location found/.test(text()));
     gps.here = B;
-    await photo(); await until(() => /Location found/.test(text()));
+    await photo(); await until(found);
     expect(gps.options.at(-1)!.maximumAge).toBe(0);
-    await press('Send report'); await until(() => /Report sent/.test(text()));
+    await press('Send'); await until(logged);
     expect(await saved()).toEqual([B]);
   });
 
-  it('leaving the page and coming back also starts clean', async () => {
-    await open();
-    await photo(); await until(() => /Location found/.test(text()));
-    await press('Send report'); await until(() => /Report sent/.test(text()));
-    show('hidden'); await new Promise((r) => setTimeout(r, 50));
-    gps.mode = 'silent';
-    show('visible');
-    await until(() => button('Send report') && /Finding you/.test(text()));
-    expect(text()).not.toMatch(/Report sent|Location found/);
-  });
-
-  it('an unsent photo and pin do not wait on the page for the next corner', async () => {
+  it('leaving the page and coming back starts clean', async () => {
     gps.mode = 'denied';
     await open();
-    await photo(); await until(() => map()); map()!.click(); await until(() => /Pin dropped/.test(text()));
+    await photo(); await until(map); map()!.click(); await until(() => /Pin placed/.test(text()));
     show('hidden'); await new Promise((r) => setTimeout(r, 50)); show('visible');
-    await until(() => button('Take photo') || /Take photo/.test(text()));
+    await until(() => /Take photo/.test(text()));
     expect(document.querySelector('img')).toBeNull();
-    expect(text()).not.toMatch(/Pin dropped/);
+    gps.mode = 'silent';
+    await photo(); await until(() => /Finding you/.test(text()));
+    expect(text()).not.toMatch(/Pin placed/);
   });
 
-  it('a second report from the very same spot still asks if it is the same one', async () => {
+  it('a second spot from the very same place still asks if it is the same one', async () => {
     await open();
-    await photo(); await until(() => /Location found/.test(text()));
-    await press('Send report'); await until(() => /Report sent/.test(text()));
-    await press('Report another'); await photo();
-    await until(() => /Already reported nearby/.test(text()));
-    await press('Same one'); await until(() => /Counted with the first report/.test(text()));
-    expect(button('Report another')).toBeDefined();
+    await photo(); await until(found); await press('Send'); await until(logged);
+    await photo('Log another'); await until(() => /Already reported nearby/.test(text()));
+    await press('Same one'); await until(() => /Counted/.test(text()));
     expect(await saved()).toHaveLength(1);
-  });
-
-  it('stops at the hourly limit, which is still 10, and says so', async () => {
-    expect(RULES.reportRateLimitPerHour).toBe(10);
-    await open();
-    for (let i = 0; i < 9; i++) await store.createTag({ point: { lat: A.lat - (i + 1) * 0.0004, lng: A.lng } });
-    await photo(); await until(() => /Location found/.test(text()));
-    await press('Send report'); await until(() => /Report sent/.test(text()));
-    gps.here = B;
-    await press('Report another'); await photo(); await until(() => /Location found/.test(text()));
-    await press('Send report'); await until(() => /10 reports in the last hour/.test(text()));
+    await photo('Log another'); await until(() => /Already reported nearby/.test(text()));
+    await press('It’s a different one'); await press('Send'); await until(logged);
+    expect(await saved()).toHaveLength(2);
   });
 });
 
-describe('R1 slow or refused location', () => {
-  it('shows the map and a retry after about 5 seconds, and uses an answer that comes later', async () => {
+describe('slow or refused location', () => {
+  it('has a map to tap from the start, says so after about 5 seconds, and uses an answer that comes later', async () => {
     gps.mode = 'silent';
     await open();
     await photo();
-    expect(map()).toBeNull();
+    expect(map()).not.toBeNull();
     const from = Date.now();
-    await until(() => map(), 7_000);
+    await until(() => button('Find me again'), 7_000);
     expect(Date.now() - from).toBeGreaterThan(4_000);
     expect(text()).toMatch(/taking a while/);
     Object.assign(gps, { mode: 'found', here: B });
-    await press('Try my location again'); await until(() => /Location found/.test(text()));
-    expect(map()!.dataset.pin).toBe('yes'); // the map stays put, so nothing moves under a thumb
-    await press('Send report'); await until(() => /Report sent/.test(text()));
+    await press('Find me again'); await until(found);
+    expect(map()!.dataset.pin).toBe('yes');
+    await press('Send'); await until(logged);
     expect(await saved()).toEqual([B]);
   }, 12_000);
 
-  it('location refused: the map is there, a dropped pin sends', async () => {
+  it('location refused: a pin on the map sends', async () => {
     gps.mode = 'denied';
     await open();
-    await photo(); await until(() => map() && /Location is off/.test(text()));
-    map()!.click(); await until(() => /Pin dropped/.test(text()));
-    await press('Send report'); await until(() => /Report sent/.test(text()));
+    await photo(); await until(() => /Location is off/.test(text()));
+    map()!.click(); await until(() => /Pin placed/.test(text()));
+    await press('Send'); await until(logged);
+    expect(await saved()).toEqual([PIN]);
+  });
+
+  it('outside the area: says so and keeps the photo, and moving the pin sends it', async () => {
+    gps.here = { lat: 40.7374, lng: -73.9586 }; // north Greenpoint
+    await open();
+    await photo(); await until(found); await press('Send');
+    await until(() => /outside Williamsburg/.test(text()));
+    expect(document.querySelector('img')).not.toBeNull();
+    map()!.click(); await until(() => /Pin placed/.test(text())); await press('Send'); await until(logged);
     expect(await saved()).toEqual([PIN]);
   });
 
   it('looks again when the page comes back from the camera without an answer', async () => {
     gps.mode = 'silent';
     await open();
-    await until(() => gps.options.length === 1);
+    await photo(); await until(() => /Finding you/.test(text()));
+    const asked = gps.options.length;
     gps.mode = 'found';
     document.dispatchEvent(new Event('visibilitychange'));
-    await until(() => /Location found/.test(text()));
-    expect(gps.options).toHaveLength(2);
+    await until(found);
+    expect(gps.options).toHaveLength(asked + 1);
     expect(gps.live.size).toBe(1); // the dropped search is stopped, not left running
   });
 });

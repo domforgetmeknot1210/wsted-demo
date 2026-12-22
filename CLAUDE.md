@@ -29,7 +29,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | On-time target (zone flagged below it) | 90% cleaned within the overdue threshold |
 | Volunteer claim hold | 30 min |
 | Cleaned tag fade on public map | 24 h |
-| New-reporter moderation | first 3 reports |
+| New-reporter moderation | off (0): a report shows on the map right away; an admin checks each one and can reject it |
 | Report rate limit | 10 per hour |
 
 ## Design rules
