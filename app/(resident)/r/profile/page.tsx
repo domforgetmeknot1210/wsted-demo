@@ -70,7 +70,7 @@ export default function ProfilePage() {
                   className={`flex h-11 w-[72px] shrink-0 items-center rounded-full border border-ink px-1 disabled:opacity-40 ${FOCUS} ${isVolunteer ? 'justify-end bg-ink' : 'justify-start bg-card'}`}
                 >
                   <span className="sr-only">{isVolunteer ? 'On' : 'Off'}</span>
-                  <span aria-hidden="true" className={`flex size-8 items-center justify-center rounded-full font-mono text-[10px] ${isVolunteer ? 'bg-ground text-ink' : 'bg-ink text-ground'}`}>{isVolunteer ? 'ON' : 'OFF'}</span>
+                  <span aria-hidden="true" className={`flex size-8 items-center justify-center rounded-full font-mono text-[12px] ${isVolunteer ? 'bg-ground text-ink' : 'bg-ink text-ground'}`}>{isVolunteer ? 'ON' : 'OFF'}</span>
                 </button>
               </div>
               <p className="text-sm leading-snug text-quiet">

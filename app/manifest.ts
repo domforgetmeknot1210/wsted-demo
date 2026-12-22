@@ -9,6 +9,10 @@ export default function manifest(): MetadataRoute.Manifest {
     display: 'standalone',
     background_color: '#F2F2F0',
     theme_color: '#FDBD3F',
-    icons: [{ src: '/favicon.ico', sizes: 'any', type: 'image/x-icon' }],
+    // The WSTED mark on brand yellow, with room around it so round icons (Android "maskable") never cut it.
+    // iPhones use app/apple-icon.png instead.
+    icons: (['any', 'maskable'] as const).flatMap((purpose) => [192, 512].map((s) => (
+      { src: `/brand/icon-${s}.png`, sizes: `${s}x${s}`, type: 'image/png', purpose }
+    ))),
   };
 }
