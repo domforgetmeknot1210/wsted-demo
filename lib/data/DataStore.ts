@@ -96,7 +96,7 @@ export interface DataStore {
   heatmap(layer: HeatmapLayer, period: Period): Promise<HeatCell[]>;
   exportCsv(period: Period): Promise<string>;
 
-  // Jobs (run by pg_cron in Supabase; by the admin tab in the browser build)
+  // Jobs (on a schedule in the shared build, app/api/jobs; by the admin tab in the browser build)
   runOverdueScan(): Promise<number>;
   runClaimExpiry(): Promise<number>;
 

@@ -85,4 +85,15 @@ describe.skipIf(!pg)('shared build', () => {
     await pg!.forgetTries('passcode_tries:x');
     expect(await pg!.getMeta('passcode_tries:x')).toBeNull();
   });
+
+  it('keeps only the newest overdue alert per person and tag, and leaves other alerts alone', async () => {
+    const n = (id: string, userId: string, type: string, tagId: string, at: string) => ({ id, userId, type, tagId, at });
+    await pg!.db.notifications.bulkAdd([
+      n('a1', 'admin', 'tag_overdue', 't1', '2026-12-08T10:00:00.000Z'), n('a2', 'admin', 'tag_overdue', 't1', '2026-12-08T12:00:00.000Z'),
+      n('b1', 'contractor-1', 'tag_overdue', 't1', '2026-12-08T10:00:00.000Z'), n('c1', 'admin', 'tag_overdue', 't2', '2026-12-08T09:00:00.000Z'),
+      n('d1', 'admin', 'not_cleanable', 't1', '2026-12-08T09:00:00.000Z'), n('d2', 'admin', 'not_cleanable', 't1', '2026-12-08T09:30:00.000Z'),
+    ] as never);
+    await pg!.dropRepeatedOverdueAlerts();
+    expect((await pg!.db.notifications.toArray()).map((x) => x.id)).toEqual(['a2', 'b1', 'c1', 'd1', 'd2']);
+  });
 });

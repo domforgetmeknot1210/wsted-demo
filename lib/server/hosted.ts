@@ -112,6 +112,17 @@ export interface Caller {
   changes: ChangeMessage[];
 }
 
+/** A store for the server itself, with no one signed in. */
+function systemStore() {
+  const changes: ChangeMessage[] = [];
+  const store = new CoreStore({
+    db: hostedDb().db,
+    session: { get: () => null, set: () => {} },
+    broadcast: (m) => { changes.push(m); },
+  });
+  return { store, changes };
+}
+
 /**
  * Builds the store for one request. The caller is their own resident account, unless the tab has picked a
  * crew or admin demo account in the role switcher (demo mode only) and `team` says this phone has entered the
@@ -191,13 +202,33 @@ export async function resolveSignIn(caller: Caller, target: string, team: boolea
   return p;
 }
 
-/** Overdue alerts, expired claims and the 1-day photo clean-up, at most every couple of minutes. */
-export async function runJobsIfDue(store: CoreStore) {
+/**
+ * The background jobs: 1-day photo clean-up, overdue alerts, expired claims. Two things start them: the schedule in
+ * vercel.json (app/api/jobs, every 15 minutes, whether or not anyone is using the app) and, in between, app traffic.
+ * One job failing never stops the others; `failed` names the ones that did.
+ */
+export async function runJobs(store: CoreStore) {
   const db = hostedDb();
-  if (!(await db.claimJobSlot('jobs_at', JOBS_EVERY_MS))) return; // another request is on it
-  // Photos first: the 1-day promise should not wait on the other jobs.
-  try { await db.deletePhotosBefore(new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString()); }
-  catch (e) { console.error('[wsted] photo clean-up failed', e); }
-  await store.runOverdueScan();
-  await store.runClaimExpiry();
+  const done = { photosDeleted: 0, overdueAlerts: 0, claimsReleased: 0, failed: [] as string[] };
+  const job = async (name: string, fn: () => Promise<void>) => {
+    try { await fn(); } catch (e) { done.failed.push(name); console.error(`[wsted] job failed: ${name}`, e); }
+  };
+  // Photos first and every time: deleting twice is harmless, and the 1-day promise should not wait on the other jobs.
+  await job('photos', async () => { done.photosDeleted = await db.deletePhotosBefore(new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString()); });
+  // The rest at most every couple of minutes, one caller at a time, so nobody is alerted twice.
+  let mine = false;
+  await job('slot', async () => { mine = await db.claimJobSlot('jobs_at', JOBS_EVERY_MS); });
+  if (!mine) return done;
+  await job('overdue', async () => { done.overdueAlerts = await store.runOverdueScan(); });
+  await job('claims', async () => { done.claimsReleased = await store.runClaimExpiry(); });
+  await job('repeats', () => db.dropRepeatedOverdueAlerts());
+  return done;
+}
+
+/** The scheduled run: nobody is signed in, and changes still go out to every open screen. */
+export async function runScheduledJobs() {
+  const { store, changes } = systemStore();
+  const done = await runJobs(store);
+  await broadcast(changes);
+  return done;
 }

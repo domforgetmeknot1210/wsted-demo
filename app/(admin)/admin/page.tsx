@@ -78,7 +78,7 @@ export default function AdminLivePage() {
     if (!store) return;
     const first = setTimeout(load, 0);
     const off = store.subscribe('all', () => { load(); runAuto(); });
-    // In the browser build the admin tab runs the scheduled jobs (pg_cron does this in Supabase).
+    // In the browser build the admin tab runs the scheduled jobs (in the shared build a schedule does this too, see app/api/jobs).
     const jobs = setInterval(() => { store.runOverdueScan().then(() => store.runClaimExpiry()).catch(() => {}); }, 60_000);
     return () => { clearTimeout(first); off(); clearInterval(jobs); };
   }, [store, load, runAuto]);

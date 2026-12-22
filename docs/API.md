@@ -54,7 +54,7 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `heatmap(layer, period)` | Admin | Rows of `{ h3, value }` for volume, cleanups or median time | | A3 |
 | `exportCsv(range)` | Admin | Tags and drop-off logs | | A8 |
 | `subscribe(channel, handler)` | All | Live updates; returns an unsubscribe function | | All |
-| `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build | | C3, V2 |
+| `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build; in the shared build `vercel.json` calls `GET /api/jobs` every 15 minutes with `CRON_SECRET`, which also deletes photos older than a day | | C3, V2 |
 | `whoami()`, `signInAs(id)`, `signOut()` | All | Demo session; magic links in Supabase | | Demo |
 | `teamAccess()`, `unlockTeam(passcode)`, `lockTeam()` | All | Whether this phone may act as crew or admin; enter or forget the team passcode. Always `open` in the browser build | `passcode_wrong`, `rate_limited`, `passcode_required` | Demo |
 | `simulate(on)`, `resetDemo()` | Admin, demo mode | Demo controls; reset is allowed on an empty database or for an admin | | Demo |

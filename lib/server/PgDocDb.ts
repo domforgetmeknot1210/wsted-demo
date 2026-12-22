@@ -96,6 +96,19 @@ export class PgDocDb {
     return old.length;
   }
 
+  /**
+   * An overdue tag alerts the same people again every 2 hours. Keeps the newest of those alerts per person and tag;
+   * on a schedule the older repeats would otherwise pile up without end.
+   */
+  async dropRepeatedOverdueAlerts() {
+    await this.sql`
+      delete from wsted_notifications where id in (
+        select id from (
+          select id, row_number() over (partition by data->>'userId', data->>'tagId' order by data->>'at' desc, id desc) as n
+          from wsted_notifications where data->>'type' = 'tag_overdue') repeats
+        where n > 1)`;
+  }
+
   /** True for exactly one caller per `everyMs`: an atomic check-and-set on a timestamp. */
   async claimJobSlot(key: string, everyMs: number): Promise<boolean> {
     const now = Date.now();

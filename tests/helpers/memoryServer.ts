@@ -27,6 +27,7 @@ export class PgDocDb {
     await memory.dexie.photos.bulkDelete(old.map((p) => p.id));
     return old.length;
   }
+  async dropRepeatedOverdueAlerts() {}
   async claimJobSlot(key: string, everyMs: number) {
     if (Number(memory.meta.get(key) ?? 0) >= Date.now() - everyMs) return false;
     memory.meta.set(key, String(Date.now()));

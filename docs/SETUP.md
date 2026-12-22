@@ -36,6 +36,10 @@ Then put the local URL and keys from `npx supabase status` in `.env.local` with 
 
 **Team passcode:** set `WSTED_TEAM_PASSCODE` in Vercel (Production, marked Sensitive; at least 12 characters, not a word). Until it is set, crew, volunteer and admin views refuse everyone. A phone stays unlocked for 12 hours; **Lock this phone** in the role menu ends that sooner. Changing the passcode and redeploying locks every phone. Leave it unset for Preview while previews share the live database.
 
+**Scheduled jobs:** `vercel.json` has Vercel call `/api/jobs` every 15 minutes to delete photos older than a day, send overdue alerts and release expired claims. Set `CRON_SECRET` in Vercel (Production; at least 16 random characters) before deploying; without it the route refuses everyone. Runs start only on production, never on previews. Check them in Vercel under the project's schedules. A photo can stay up to about half an hour past its day.
+
+Why Vercel Schedules (checked 2026-12-21): Vercel Cron runs only once a day on the free plan. Its replacement, Schedules, allows a run every 15 minutes and 5,000 a month; this uses about 3,000. It is in beta. Supabase `pg_cron` could run every minute, but deleting photo files needs the app's server, so it would mean a second copy of the secret in the database just to call this same route. If Schedules lets us down, `pg_cron` can take over calling `/api/jobs` with no change to the app.
+
 ## 3. Web push
 
 ```bash
