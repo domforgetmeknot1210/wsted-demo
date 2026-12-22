@@ -16,6 +16,10 @@ Open http://localhost:3000/admin and press **Reset demo** to load the Williamsbu
 
 To try the phone views on a real phone on the same Wi-Fi, run `pnpm dev --hostname 0.0.0.0` and open your laptop's local IP. Camera and GPS need HTTPS on most phones, so use the Vercel preview link for real phone tests.
 
+**Automated demo run:** `pnpm e2e` plays `docs/DEMO-SCRIPT.md` in a real browser (first time: `pnpm exec playwright install chromium`). It always uses the browser-only build on your computer. `pnpm e2e:shared` checks the team passcode screens against a Postgres database on your computer (`WSTED_TEST_PG_URL`); it resets that database and refuses any other address. Never point tests at a preview or the live app: previews use the live database.
+
+**Security headers** are set in `lib/server/securityHeaders.ts`. A new outside service (another map, analytics) has to be added there or the browser blocks it.
+
 ## 2. Shared build (Supabase)
 
 The shared build keeps one database for every phone: tags, the event log, people, zones and drop-offs in Postgres; photos in a private Storage bucket (deleted after 1 day); live updates through Supabase Realtime. Screens call the same DataStore; on the server, `app/api/store` runs the same business logic (`lib/data/CoreStore.ts`) over Postgres (`lib/server/PgDocDb.ts`). The tables have row level security on and no policies, so only the app's server can read or write them.

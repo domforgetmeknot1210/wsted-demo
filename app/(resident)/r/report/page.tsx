@@ -57,11 +57,12 @@ export default function ReportPage() {
     return () => { alive = false; };
   }, [store, lat, lng]);
 
-  // After sending: confirm, then back to the map.
+  // After sending: confirm, then back to the map. Next keeps this page alive in the background when you leave it, so
+  // clear the form on the way out; otherwise the next "Report waste" opens on the last confirmation.
   useEffect(() => {
     if (!done) return;
     const t = setTimeout(() => router.push('/r'), 7000);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); setDone(null); setSize(undefined); setSurface(undefined); setPin(null); setDismissed(new Set()); };
   }, [done, router]);
 
   const pending = unresolvedDuplicates(dups, dismissed);

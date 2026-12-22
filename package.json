@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "next typegen && tsc --noEmit",
-    "e2e": "echo 'Playwright demo script arrives in Phase 3' && exit 0",
+    "e2e": "playwright test",
+    "e2e:shared": "playwright test -c playwright.shared.config.ts",
     "test:pg": "WSTED_TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres vitest run tests/data",
     "db:migrate": "node scripts/migrate.mjs"
   },
@@ -25,6 +26,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
