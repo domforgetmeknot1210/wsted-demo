@@ -10,6 +10,8 @@ const START = '2026-12-22T15:04:00Z';
 const DROPOFF = 'Bedford Ave & N 6th St'; // in the demo contractor's zone, available after a reset
 
 const number = async (page: Page, label: string) => Number(((await page.locator('div', { has: page.getByText(label, { exact: true }) }).last().textContent()) ?? '').replace(/\D/g, ''));
+// Next keeps the page you just left in the document, hidden, with its own copy of this button.
+const useDemoLocation = (page: Page) => page.getByRole('button', { name: 'Use demo location' }).filter({ visible: true }).click();
 const openCount = async (page: Page) => Number((await page.getByText(/^\d+ open$/).textContent())!.split(' ')[0]);
 
 test('the five-minute demo', async ({ context }) => {
@@ -23,6 +25,7 @@ test('the five-minute demo', async ({ context }) => {
   await test.step('Before: reset the demo', async () => {
     await admin.goto('/admin');
     await admin.getByRole('button', { name: 'Reset demo' }).click();
+    await admin.getByRole('dialog', { name: 'Reset the demo?' }).getByRole('button', { name: 'Reset demo' }).click();
     await expect(admin.getByRole('heading', { name: 'Williamsburg, live' })).toBeVisible();
     await expect(admin.getByText('4 zones')).toBeVisible();
   });
@@ -74,7 +77,7 @@ test('the five-minute demo', async ({ context }) => {
 
   await test.step('5. Contractor: Arrived, after photo, Confirm cleaned', async () => {
     await contractor.locator(`a[href="/op/job/${job}"]`).first().click();
-    await contractor.getByRole('button', { name: 'Use demo location' }).click();
+    await useDemoLocation(contractor);
     await contractor.getByRole('button', { name: 'Arrived' }).click();
     await expect(contractor.getByText(/^Arrived · \d+ m from tag/)).toBeVisible();
     await takePhoto(contractor);
@@ -97,11 +100,11 @@ test('the five-minute demo', async ({ context }) => {
     const before = await number(resident, 'by neighbors');
     await volunteer.goto('/op');
     await viewAs(volunteer, 'Volunteer');
-    await volunteer.getByRole('button', { name: 'Use demo location' }).click();
+    await useDemoLocation(volunteer);
     await volunteer.getByRole('button', { name: 'Claim for 30 min' }).click();
     await volunteer.waitForURL('**/op/job/*');
     await expect(volunteer.getByText(/Claim held for/)).toBeVisible();
-    await volunteer.getByRole('button', { name: 'Use demo location' }).click();
+    await useDemoLocation(volunteer);
     await volunteer.getByRole('button', { name: 'Arrived' }).click();
     await expect(volunteer.getByText(/^Arrived · \d+ m from tag/)).toBeVisible();
     await takePhoto(volunteer);
@@ -132,7 +135,7 @@ test('the five-minute demo', async ({ context }) => {
     await contractor.goto('/op');
     await contractor.getByRole('alert', { name: 'Alert' }).getByRole('link', { name: 'Open' }).click();
     await expect(contractor.getByRole('heading', { name: DROPOFF })).toBeVisible();
-    await contractor.getByRole('button', { name: 'Use demo location' }).click();
+    await useDemoLocation(contractor);
     await takePhoto(contractor);
     await contractor.getByLabel('Bags collected').fill('4');
     await contractor.getByRole('button', { name: 'Confirm emptied' }).click();

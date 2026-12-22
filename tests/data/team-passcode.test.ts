@@ -203,7 +203,7 @@ describe('the code itself', () => {
   });
   it('shows Reset demo only when the server has not said "locked"', () => {
     const shell = readFileSync(path.join(root, 'components/admin/AdminShell.tsx'), 'utf8');
-    expect(shell).toMatch(/access !== 'locked' && \(\s*<button onClick=\{reset\}/);
+    expect(shell).toMatch(/access !== 'locked' && \(\s*<button onClick=\{\(\) => setConfirming\(true\)\}/);
     expect(shell).toMatch(/useState<TeamAccess>\('locked'\)/);
   });
 });

@@ -39,7 +39,7 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `assignTag(tagId, userId)` | Admin, contractor (self) | Open or Overdue to Assigned | `bad_transition` | A2, C4 |
 | `claimTag(tagId)` | Volunteer | Assigned for 30 min, then released | `already_claimed` | V2 |
 | `releaseTag(tagId)` | Assignee, admin | Hands a tag back: Assigned to Open | `forbidden` | C4, V2 |
-| `arrive(tagId, point)` | Contractor, volunteer | Assigned to On site if within 25 m | `too_far` | C5 |
+| `arrive(tagId, point, { locationWrong? })` | Contractor, volunteer | Assigned to On site if within 25 m, allowing for the fix's accuracy up to 25 m. `locationWrong` skips the distance, flags the tag and makes the after photo required | `too_far` | C5 |
 | `confirmClean(tagId, photo, point)` | Contractor, volunteer | 25 m check on the photo point, stores after photo, On site to Cleaned | `too_far`, `bad_transition` | C5, V2 |
 | `closeNotCleanable(tagId, reason, note?)` | Contractor | To Not cleanable | | C6 |
 | `serviceDropoff(id, photo, bags, point)` | Contractor | 25 m check, Full to Available, writes service log | `too_far` | C7 |

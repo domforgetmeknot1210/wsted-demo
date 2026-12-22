@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminMap, type SelectMode } from '@/components/admin/AdminMap';
 import { DispatchPanel, type TagFailure } from '@/components/admin/DispatchPanel';
+import { LoadFailed } from '@/components/admin/LoadFailed';
+import { MapKey } from '@/components/admin/MapKey';
 import { COMMON_ERRORS, errorText, fmtMin, isDispatchable, jobLoad, pct, periodFor, pickContractor } from '@/components/admin/helpers';
 import { useStore } from '@/components/useStore';
 import type { Dropoff, Profile, Tag, Zone } from '@/lib/data/types';
@@ -25,7 +27,8 @@ export default function AdminLivePage() {
   const [contractors, setContractors] = useState<Profile[]>([]);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [now, setNow] = useState('');
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(false); // true once data has arrived, not merely been asked for
+  const [failed, setFailed] = useState(false);
 
   const [selected, setSelected] = useState<string[]>([]);
   const [contractorId, setContractorId] = useState('');
@@ -47,8 +50,8 @@ export default function AdminLivePage() {
       // Drop selections that are no longer waiting for a crew.
       const live = new Set(all.filter(isDispatchable).map((x) => x.id));
       setSelected((prev) => (prev.every((id) => live.has(id)) ? prev : prev.filter((id) => live.has(id))));
-    } catch { /* signed out mid-load: the shell shows the sign-in notice */ }
-    setLoaded(true);
+      setLoaded(true); setFailed(false);
+    } catch { setFailed(true); } // signed out mid-load: the shell shows its own notice instead of this page
   }, [store]);
 
   // Auto-assign: the admin tab hands new Open tags to an on-shift contractor in the zone.
@@ -133,10 +136,11 @@ export default function AdminLivePage() {
     <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 py-6 md:px-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-3xl font-bold">Williamsburg, live</h1>
-        <span className="label">{zones.length} zones · {onShiftCount} {onShiftCount === 1 ? 'contractor' : 'contractors'} on shift · demo data</span>
+        {loaded && <span className="label">{zones.length} zones · {onShiftCount} {onShiftCount === 1 ? 'contractor' : 'contractors'} on shift · demo data</span>}
       </div>
 
-      {empty ? (
+      {failed && loaded && <p role="alert" className="rounded-xl border border-ink bg-card px-4 py-3 text-sm">Problem: couldn’t refresh. You are seeing the last data that loaded.</p>}
+      {failed && !loaded ? <LoadFailed onRetry={load} /> : empty ? (
         <div className="rounded-xl border border-rule bg-card p-8">
           <p className="text-lg font-semibold">No demo data yet.</p>
           <p className="mt-1 text-quiet">Press Reset demo to load two weeks of Williamsburg sample data.</p>
@@ -152,18 +156,12 @@ export default function AdminLivePage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-stretch gap-5">
-        <section className="relative h-[60vh] min-h-[420px] min-w-0 flex-[999_1_560px] overflow-hidden rounded-xl border border-rule" aria-label="Live map">
-          <AdminMap tags={mapTags} dropoffs={dropoffs} zones={zones} now={now || '1970-01-01T00:00:00.000Z'} selected={selected} onSelect={select} className="absolute inset-0" />
-          <div className="label absolute bottom-3 left-3 right-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-rule bg-card px-3 py-2">
-            <span className="text-ink!">● New, under {RULES.agingMinutes / 60} h</span>
-            <span className="text-ink!">● Aging (yellow)</span>
-            <span className="text-ink!">◎ Crew assigned (yellow ring)</span>
-            <span className="text-overdue!">◉ Overdue, past {RULES.overdueMinutes / 60} h</span>
-            <span className="text-quiet!">• Cleaned, last 24 h</span>
-            <span className="text-ink!">□ Drop-off · ■ full · ☒ out of service</span>
-            <span className="text-ink!">Thick black ring = selected</span>
+      {(loaded || !failed) && <div className="flex flex-wrap items-stretch gap-5">
+        <section className="flex min-w-0 flex-[999_1_560px] flex-col gap-3" aria-label="Live map">
+          <div className="relative h-[60vh] min-h-[420px] overflow-hidden rounded-xl border border-rule">
+            <AdminMap tags={mapTags} dropoffs={dropoffs} zones={zones} now={now || '1970-01-01T00:00:00.000Z'} selected={selected} onSelect={select} className="absolute inset-0" />
           </div>
+          <MapKey />
         </section>
         <DispatchPanel
           tags={tags} zones={zones} now={now} contractors={contractors} jobs={jobLoad(tags)} selected={selected}
@@ -173,7 +171,7 @@ export default function AdminLivePage() {
           onClear={() => { setSelected([]); setFailures([]); setDoneNote(null); }}
           onPickContractor={setContractorId} onDispatch={dispatch} onAutoAssign={toggleAuto}
         />
-      </div>
+      </div>}
     </main>
   );
 }

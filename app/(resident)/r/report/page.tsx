@@ -147,7 +147,7 @@ export default function ReportPage() {
             />
             {preview ? 'Retake photo' : 'Take photo'}
           </label>
-          <p className="text-xs text-quiet">Only crews see your photo. The map shows a WSTED mark.</p>
+          <p className="text-xs text-quiet">The WSTED team and crew see your photo, and we delete it after a day.</p>
         </section>
 
         <section aria-label="Location" className="flex flex-col gap-2">

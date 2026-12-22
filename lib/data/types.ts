@@ -63,6 +63,8 @@ export interface Tag {
   closedReason?: ClosedReason;
   closedNote?: string;
   duplicateCount: number;
+  /** The crew said their phone's location was wrong and went ahead without the distance check. Admins see it in the Live log. */
+  locationDisputed?: boolean;
   /** A real report made through the app, not generated demo data. Kept by Reset demo in the shared build. */
   live?: boolean;
 }

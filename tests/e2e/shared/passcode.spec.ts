@@ -20,6 +20,7 @@ test('admin: hidden Reset demo, wrong passcode refused, right one opens, Lock cl
   await dialog.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.getByRole('heading', { name: 'Williamsburg, live' })).toBeVisible();
   await page.getByRole('button', { name: 'Reset demo' }).click();
+  await page.getByRole('dialog', { name: 'Reset the demo?' }).getByRole('button', { name: 'Reset demo' }).click();
   await expect(page.getByRole('button', { name: 'Reset demo' })).toBeEnabled();
 
   // Nothing on the phone holds the passcode, and page scripts cannot see the cookie.

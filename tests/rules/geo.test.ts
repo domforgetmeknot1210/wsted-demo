@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceM, pointInPolygon, zoneFor, h3For, insideDemoArea } from '@/lib/rules/geo';
+import { accuracyLeewayM, distanceM, pointInPolygon, zoneFor, h3For, insideDemoArea, withinOnSiteRadius } from '@/lib/rules/geo';
 import { ZONES } from '@/lib/geo/williamsburg';
 
 describe('distanceM', () => {
@@ -35,5 +35,23 @@ describe('h3For', () => {
     const b = h3For({ lat: 40.71811, lng: -73.95711 });
     expect(a).toBe(b);
     expect(a).toMatch(/^8a/);
+  });
+});
+
+describe('on-site rule: 25 m, plus the accuracy the phone reports, capped at 25 m', () => {
+  const target = { lat: 40.71, lng: -73.95 };
+  const at = (metres: number, accuracyM?: number) => ({ lat: target.lat + metres / 111_195, lng: target.lng, accuracyM });
+  it('keeps the plain 25 m when the phone reports no accuracy', () => {
+    expect(withinOnSiteRadius(at(24), target)).toBe(true);
+    expect(withinOnSiteRadius(at(27), target)).toBe(false);
+  });
+  it('allows for an inexact fix', () => {
+    expect(withinOnSiteRadius(at(40, 20), target)).toBe(true);
+    expect(withinOnSiteRadius(at(48, 20), target)).toBe(false);
+  });
+  it('never gives more than 25 m of leeway, whatever a phone claims', () => {
+    expect(withinOnSiteRadius(at(49, 5000), target)).toBe(true);
+    expect(withinOnSiteRadius(at(52, 5000), target)).toBe(false);
+    for (const bad of [-10, NaN, '9999' as unknown as number]) expect(accuracyLeewayM(at(0, bad))).toBe(0);
   });
 });

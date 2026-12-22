@@ -22,7 +22,8 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | Rule | Default |
 | --- | --- |
 | Duplicate radius and window | 15 m, 24 h |
-| On-site check (cleanup, drop-off) | 25 m |
+| On-site check (cleanup, drop-off) | 25 m, plus the accuracy the phone reports, up to 25 m more |
+| Phone location wrong (cleanup) | Crew may carry on with an after photo; the Live log flags it |
 | Overdue threshold | 360 min, per zone |
 | Overdue re-alert | every 120 min until assigned |
 | On-time target (zone flagged below it) | 90% cleaned within the overdue threshold |

@@ -66,6 +66,7 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [arrivedM, setArrivedM] = useState<number | null>(null);
+  const [tooFar, setTooFar] = useState(false); // the check refused once, so offer the way past it
   const [doneNote, setDoneNote] = useState<string | null>(null);
   const [reasonId, setReasonId] = useState<ClosedReason | null>(null);
   const [note, setNote] = useState('');
@@ -90,9 +91,12 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
   /** The 25 m rule from lib/rules; on a fail the measured distance goes on screen. Returns the fix when it passes. */
   async function fixWithinRange() {
     let here;
-    try { here = await gps.getFix(); } catch (e) { setError(errorMessage(e)); return null; }
+    try { here = await gps.getFix(); } catch (e) {
+      if (!tag.locationDisputed || !gps.point) { setError(errorMessage(e)); return null; }
+      here = gps.point; // already flagged: the last known point will do
+    }
     const check = checkOnSite(here, tag.point);
-    if (!check.ok) { setError(tooFarMessage(check.distanceM)); return null; }
+    if (!check.ok && !tag.locationDisputed) { setError(tooFarMessage(check.distanceM)); setTooFar(true); return null; }
     return { here, distanceM: check.distanceM };
   }
 
@@ -104,11 +108,16 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
     const fix = await fixWithinRange(); if (!fix) return;
     await store.arrive(tag.id, fix.here); setArrivedM(fix.distanceM); await reload();
   });
+  const arriveAnyway = () => run(async () => {
+    const here = await gps.getFix();
+    await store.arrive(tag.id, here, { locationWrong: true });
+    setTooFar(false); setArrivedM(checkOnSite(here, tag.point).distanceM); await reload();
+  });
   const confirm = () => run(async () => {
     if (!after) return;
     const fix = await fixWithinRange(); if (!fix) return;
     await store.confirmClean(tag.id, after, fix.here);
-    setDoneNote(`Cleaned at ${time(new Date().toISOString())}, ${fix.distanceM} m from the tag. Logged under your name.`);
+    setDoneNote(`Cleaned at ${time(new Date().toISOString())}, ${tag.locationDisputed ? 'with the location flagged for an admin' : `${fix.distanceM} m from the tag`}. Logged under your name.`);
     await reload();
   });
   const release = () => run(async () => { await store.releaseTag(tag.id); setDoneNote('Released. It is back on the map.'); await reload(); });
@@ -120,7 +129,7 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
 
   const steps = [
     { label: isContractor ? 'Accepted' : 'Claimed', done: mine && tag.status !== 'open' && tag.status !== 'overdue', detail: time(tag.assignedAt) },
-    { label: arrivedM !== null ? `Arrived · ${arrivedM} m from tag` : 'Arrived', done: mine && tag.status === 'on_site', detail: tag.status === 'on_site' ? 'CHECK OK' : `WITHIN ${RULES.onSiteRadiusM} M` },
+    { label: arrivedM !== null ? `Arrived · ${arrivedM} m from tag` : 'Arrived', done: mine && tag.status === 'on_site', detail: tag.status === 'on_site' ? (tag.locationDisputed ? 'FLAGGED' : 'CHECK OK') : `WITHIN ${RULES.onSiteRadiusM} M` },
     { label: after ? 'After photo ready' : 'After photo', done: false, detail: after ? 'READY' : 'TAKE ONE' },
   ];
   const currentStep = steps.findIndex((s) => !s.done);
@@ -183,7 +192,7 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
             })}
           </section>
 
-          {live && <p className="label" role="status">You are {formatDistance(live.distanceM)} from the tag · needs {RULES.onSiteRadiusM} m or less</p>}
+          {live && <p className="label" role="status">You are {formatDistance(live.distanceM)} from the tag · {live.ok ? 'close enough' : `needs ${RULES.onSiteRadiusM} m or less`}</p>}
           {!gps.point && gps.error && <p className="text-xs text-quiet">{gps.error}</p>}
 
           <a href={mapsUrl(tag.point, apple)} target="_blank" rel="noopener noreferrer" className={`${btnSecondary} w-full`}>
@@ -191,7 +200,15 @@ function Job({ store, data, reload }: { store: DataStore; data: Loaded; reload: 
           </a>
 
           {tag.status === 'assigned' ? (
-            <button type="button" className={btnPrimary} disabled={busy} onClick={arrive}>Arrived</button>
+            <>
+              <button type="button" className={btnPrimary} disabled={busy} onClick={arrive}>Arrived</button>
+              {tooFar && (
+                <section aria-label="Location is wrong" className="flex flex-col gap-2">
+                  <button type="button" className={`${btnSecondary} w-full`} disabled={busy} onClick={arriveAnyway}>I’m here, my location is wrong</button>
+                  <p className="text-xs text-quiet">You can carry on with an after photo. An admin will see that the distance check was skipped.</p>
+                </section>
+              )}
+            </>
           ) : (
             <button type="button" className={btnPrimary} disabled={busy || !after} onClick={confirm}>Confirm cleaned</button>
           )}

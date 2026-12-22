@@ -25,6 +25,8 @@ export interface ActivityLine {
   overdue: boolean;
   /** The report itself: the row that can carry the resident's photo. */
   isReport: boolean;
+  /** The crew went ahead without the distance check: worth a look. */
+  checkLocation: boolean;
 }
 
 const minutes = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 60_000);
@@ -33,7 +35,7 @@ const duration = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h 
 export function activityLine(e: StatusEvent, ctx: ActivityContext): ActivityLine {
   const person = ctx.people.get(e.actorId);
   const who = e.actorId === 'system' ? 'System' : person?.displayName ?? 'Someone';
-  const base = { id: e.id, at: e.at, who, overdue: false, isReport: false };
+  const base = { id: e.id, at: e.at, who, overdue: false, isReport: false, checkLocation: e.meta?.locationDisputed === true };
 
   if (e.subject === 'dropoff') {
     const d = ctx.dropoffs.get(e.subjectId);
@@ -61,7 +63,7 @@ export function activityLine(e: StatusEvent, ctx: ActivityContext): ActivityLine
     case 'assigned':
       return { ...base, what: person?.role === 'volunteer' ? 'claimed a tag' : person?.role === 'admin' ? 'dispatched a tag' : 'accepted a tag', where, tagId: e.subjectId, live };
     case 'on_site':
-      return { ...base, what: 'arrived on site', where, tagId: e.subjectId, live };
+      return { ...base, what: base.checkLocation ? `arrived on site, though their phone said ${e.meta?.distanceM} m away` : 'arrived on site', where, tagId: e.subjectId, live };
     case 'cleaned': {
       const took = t ? ` in ${duration(minutes(t.createdAt, e.at))}` : '';
       return { ...base, what: `cleaned a tag${took}`, where, tagId: e.subjectId, live };

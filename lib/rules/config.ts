@@ -3,6 +3,8 @@ export const RULES = {
   duplicateRadiusM: 15,
   duplicateWindowMinutes: 24 * 60,
   onSiteRadiusM: 25,
+  /** Phones report how far off a GPS fix may be. The on-site check gives that much leeway, up to this many metres. */
+  onSiteAccuracyAllowanceM: 25,
   overdueMinutes: 360,
   overdueRealertMinutes: 120,
   /** A tag turns from new (black) to aging (yellow) on the map after this long. */

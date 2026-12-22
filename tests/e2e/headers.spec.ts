@@ -23,6 +23,7 @@ test('camera, location, map and photo preview still work', async ({ context, pag
   page.on('response', (r) => { if (r.url().includes('openfreemap')) styles.push(r.url()); });
   await page.goto('/admin');
   await page.getByRole('button', { name: 'Reset demo' }).click();
+  await page.getByRole('dialog', { name: 'Reset the demo?' }).getByRole('button', { name: 'Reset demo' }).click();
   await expect(page.getByLabel('Live map').locator('canvas').first()).toBeVisible();
   await expect.poll(() => styles.length).toBeGreaterThan(0);
 

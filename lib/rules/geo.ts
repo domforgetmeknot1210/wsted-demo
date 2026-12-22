@@ -37,6 +37,13 @@ export function h3For(p: Point, res: number = RULES.h3Resolution): string {
   return latLngToCell(p.lat, p.lng, res);
 }
 
-export function withinOnSiteRadius(a: Point, b: Point): boolean {
-  return distanceM(a, b) <= RULES.onSiteRadiusM;
+/** Leeway for a fix the phone itself calls inexact. Capped, because the number comes from the phone. */
+export function accuracyLeewayM(here: Point): number {
+  const a = here.accuracyM;
+  return typeof a === 'number' && a > 0 ? Math.min(a, RULES.onSiteAccuracyAllowanceM) : 0;
+}
+
+/** The on-site rule: within the radius, once the fix's own inexactness is allowed for. */
+export function withinOnSiteRadius(here: Point, target: Point): boolean {
+  return distanceM(here, target) - accuracyLeewayM(here) <= RULES.onSiteRadiusM;
 }

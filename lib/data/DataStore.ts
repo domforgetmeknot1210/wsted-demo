@@ -66,7 +66,8 @@ export interface DataStore {
   claimTag(tagId: string): Promise<Tag>;
   /** The assignee hands a tag back: Assigned to Open. */
   releaseTag(tagId: string): Promise<Tag>;
-  arrive(tagId: string, point: Point): Promise<Tag>;
+  /** `locationWrong`: the phone's location is off, so skip the distance check, flag the tag and require an after photo. */
+  arrive(tagId: string, point: Point, opts?: { locationWrong?: boolean }): Promise<Tag>;
   confirmClean(tagId: string, photo: Blob | undefined, point: Point): Promise<Tag>;
   closeNotCleanable(tagId: string, reason: ClosedReason, note?: string): Promise<Tag>;
   serviceDropoff(dropoffId: string, photo: Blob | undefined, bags: number, point: Point): Promise<Dropoff>;

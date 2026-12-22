@@ -65,7 +65,8 @@ export function RoleSwitcher() {
       <label className="label" htmlFor="role-switcher">Demo · view as</label>
       <select
         id="role-switcher"
-        className="h-11 rounded-lg border border-rule bg-card px-3 text-sm"
+        disabled={!store} // a pick made before the data store is ready would be dropped without a word
+        className="h-11 rounded-lg border border-rule bg-card px-3 text-sm disabled:opacity-40"
         value={DEMO.find((d) => d.id === me?.id)?.id ?? (me?.live && me.role === 'resident' ? DEMO_ACCOUNTS.resident : '')}
         onChange={(e) => { if (e.target.value === LOCK) { lock(); return; } const d = DEMO.find((x) => x.id === e.target.value); if (d) pick(d); }}
       >

@@ -123,6 +123,7 @@ export default function LiveLogPage() {
                   {l.where && <p className="label mt-0.5 truncate">{l.where}</p>}
                   <p className="mt-1 flex flex-wrap gap-1.5">
                     {l.live && <span className="label rounded border border-ink px-1.5 py-0.5 text-ink!">Live</span>}
+                    {l.checkLocation && <span className="label rounded border border-ink bg-wash px-1.5 py-0.5 text-ink!">Check location</span>}
                     {fresh.has(l.id) && <span className="label rounded border border-ink px-1.5 py-0.5 text-ink!">New</span>}
                   </p>
                 </div>

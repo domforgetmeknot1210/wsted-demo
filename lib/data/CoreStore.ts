@@ -10,7 +10,7 @@ import type {
 } from './DataStore';
 import { DataError } from './errors';
 import { RULES } from '@/lib/rules/config';
-import { distanceM, h3For, insideDemoArea, zoneFor } from '@/lib/rules/geo';
+import { distanceM, h3For, insideDemoArea, withinOnSiteRadius, zoneFor } from '@/lib/rules/geo';
 import { findDuplicates } from '@/lib/rules/dedupe';
 import { claimExpired, isOverdue, minutesToClean, needsRealert, visibleOnPublicMap } from '@/lib/rules/sla';
 import { ACTIVE_TAG_STATUSES, newId, reportTag, transitionDropoff, transitionTag } from '@/lib/rules/stateMachine';
@@ -116,9 +116,9 @@ export class CoreStore implements DataStore {
     return d;
   }
 
-  private assertNear(a: Point, b: Point) {
-    const d = distanceM(a, b);
-    if (d > RULES.onSiteRadiusM) throw new DataError('too_far', `You are ${Math.round(d)} m away`, { distanceM: Math.round(d) });
+  private assertNear(here: Point, target: Point) {
+    const d = distanceM(here, target);
+    if (!withinOnSiteRadius(here, target)) throw new DataError('too_far', `You are ${Math.round(d)} m away`, { distanceM: Math.round(d) });
   }
 
   private async cleanPhoto(kind: PhotoKind, blob: Blob | undefined, point: Point, ref: { tagId?: string; dropoffId?: string }): Promise<Photo | null> {
@@ -391,31 +391,39 @@ export class CoreStore implements DataStore {
     });
   }
 
-  /** Assignee, claim still held, and within the on-site radius. */
-  private onSiteCheck(me: Profile, point: Point) {
+  /** Assignee, claim still held, and within the on-site radius unless the crew disputed their phone's location. */
+  private onSiteCheck(me: Profile, point: Point, locationWrong = false) {
     return (t: Tag) => {
       if (t.assigneeId !== me.id) throw new DataError('forbidden', 'Not your job');
       if (claimExpired(t, this.now())) throw new DataError('forbidden', 'Your claim has expired');
-      this.assertNear(point, t.point);
+      if (!locationWrong && !t.locationDisputed) this.assertNear(point, t.point);
     };
   }
 
-  async arrive(tagId: string, point: Point) {
+  async arrive(tagId: string, point: Point, opts: { locationWrong?: boolean } = {}) {
     const me = await this.need(['contractor', 'volunteer']);
     const t = await this.getTagRecord(tagId);
-    return this.moveTag(tagId, 'on_site', me.id, { check: this.onSiteCheck(me, point), meta: { distanceM: Math.round(distanceM(point, t.point)) } });
+    // Only a real "too far" is worth flagging; within range the claim changes nothing.
+    const disputed = opts?.locationWrong === true && !withinOnSiteRadius(point, t.point);
+    return this.moveTag(tagId, 'on_site', me.id, {
+      check: this.onSiteCheck(me, point, disputed),
+      patch: () => (disputed ? { locationDisputed: true } : {}),
+      meta: { distanceM: Math.round(distanceM(point, t.point)), ...(disputed ? { locationDisputed: true } : {}) },
+    });
   }
 
   async confirmClean(tagId: string, photo: Blob | undefined, point: Point) {
     const me = await this.need(['contractor', 'volunteer']);
     const t = await this.getTagRecord(tagId);
     this.onSiteCheck(me, point)(t);
+    // The photo is the only proof left once the distance check is skipped.
+    if (t.locationDisputed && !photo) throw new DataError('bad_photo', 'An after photo is needed when the location was skipped');
     const after = await this.cleanPhoto('after', photo, point, { tagId });
     if (t.status === 'assigned') await this.arrive(tagId, point);
     const next = await this.moveTag(tagId, 'cleaned', me.id, {
       check: (fresh) => { if (fresh.assigneeId !== me.id) throw new DataError('forbidden', 'Not your job'); },
       patch: () => ({ claimedUntil: undefined }),
-      meta: { distanceM: Math.round(distanceM(point, t.point)) },
+      meta: { distanceM: Math.round(distanceM(point, t.point)), ...(t.locationDisputed ? { locationDisputed: true } : {}) },
     });
     if (after) await this.db.photos.add(after);
     await this.notify([t.reporterId], 'tag_cleaned', { tagId });

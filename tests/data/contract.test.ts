@@ -153,6 +153,30 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect((await store.listNotifications())[0].type).toBe('tag_cleaned');
   });
 
+  it('C5: a wrong phone location can be overridden, is flagged for admins, and needs an after photo', async () => {
+    await store.signInAs('con');
+    await store.assignTag('old', 'con');
+    expect(await code(store.arrive('old', FAR))).toBe('too_far');
+    expect(await code(store.arrive('old', FAR, { locationWrong: 'yes' as unknown as boolean }))).toBe('too_far');
+    expect(await store.arrive('old', FAR, { locationWrong: true })).toMatchObject({ status: 'on_site', locationDisputed: true });
+    expect(await code(store.confirmClean('old', undefined, FAR))).toBe('bad_photo');
+    await store.signInAs('admin');
+    const arrived = (await store.listEvents()).find((e) => e.subjectId === 'old' && e.to === 'on_site');
+    expect(arrived?.meta).toMatchObject({ locationDisputed: true });
+    expect(arrived?.meta?.distanceM).toBeGreaterThan(25);
+    // The public map still carries only the public fields.
+    expect((await store.listPublicMap()).tags.every((t) => !('locationDisputed' in t))).toBe(true);
+  });
+
+  it('C5: only the assignee can override, and nothing is flagged when the phone is in range', async () => {
+    await store.signInAs('con');
+    await store.assignTag('old', 'con');
+    await store.signInAs('vol');
+    expect(await code(store.arrive('old', FAR, { locationWrong: true }))).toBe('forbidden');
+    await store.signInAs('con');
+    expect((await store.arrive('old', { lat: 40.7175, lng: -73.9560 }, { locationWrong: true })).locationDisputed).toBeUndefined();
+  });
+
   it('C6: closes a tag as not cleanable with a reason', async () => {
     await store.signInAs('con');
     await store.assignTag('old', 'con');

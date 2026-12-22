@@ -22,5 +22,7 @@ describe('Live log sentences', () => {
     expect(activityLine(ev({ actorId: 'c', from: 'on_site', to: 'cleaned', at: '2026-12-08T11:30:00.000Z' }), ctx).what).toBe('cleaned a tag in 1 h 30 min');
     expect(activityLine(ev({ actorId: 'system', from: 'open', to: 'overdue' }), ctx)).toMatchObject({ who: 'System', overdue: true });
     expect(activityLine(ev({ actorId: 'a', from: 'reported', to: 'rejected', meta: { reason: 'spam' } }), ctx).what).toBe('rejected a report as spam');
+    expect(activityLine(ev({ actorId: 'c', from: 'assigned', to: 'on_site', meta: { distanceM: 80, locationDisputed: true } }), ctx)).toMatchObject({ what: 'arrived on site, though their phone said 80 m away', checkLocation: true });
+    expect(activityLine(ev({ actorId: 'c', from: 'assigned', to: 'on_site', meta: { distanceM: 8 } }), ctx)).toMatchObject({ what: 'arrived on site', checkLocation: false });
   });
 });
