@@ -92,8 +92,10 @@ export async function withRetry<T>(
 
 /** What the card on the map says about a spot: how old it is, then what is known now. */
 export function spotLines(tag: PublicTag, now: string): { title: string; line: string } {
+  if (tag.test) return { title: 'Test spot', line: 'Not real waste. Not in the count.' };
   const title = `Logged ${formatAgo(tag.createdAt, now)}`;
   if (tag.status === 'cleaned') return { title, line: tag.cleanedAt ? `Cleaned ${formatAgo(tag.cleanedAt, now)}` : 'Cleaned' };
+  if (tag.steerClear) return { title: 'Steer clear', line: tag.stillThereAt ? `${title}, still there ${formatAgo(tag.stillThereAt, now)}` : title };
   return { title, line: tag.stillThereAt ? `Still there, checked ${formatAgo(tag.stillThereAt, now)}` : 'No update since' };
 }
 

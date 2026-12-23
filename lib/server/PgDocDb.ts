@@ -27,6 +27,7 @@ const TABLES = {
   photos: 'wsted_photos',
   notifications: 'wsted_notifications',
   feedback: 'wsted_feedback',
+  settings: 'wsted_settings',
 } as const;
 
 const WRITE_LOCK = 4207; // any constant; all writers share it
@@ -47,6 +48,7 @@ export class PgDocDb {
       photos: t<Photo>(TABLES.photos, photoHooks(files)),
       notifications: t(TABLES.notifications),
       feedback: t(TABLES.feedback),
+      settings: t(TABLES.settings),
       transaction: <R>(_mode: 'rw', _tables: unknown, fn: () => Promise<R>) => this.transaction(fn),
     } as unknown as DocDb;
   }

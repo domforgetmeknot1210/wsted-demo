@@ -6,6 +6,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Dropoff, Point, Tag, Zone } from '@/lib/data/types';
 import { NEIGHBORHOOD_VIEW } from '@/lib/geo/neighborhood';
 import { MAP_STYLE, MAP_WORKER_URL, TAG_COLOR, TAG_RING_KINDS, dropoffIcon, prefersReducedMotion, tagFeatureCollection, TAG_STROKE_COLOR, TAG_STROKE_WIDTH } from '@/lib/ui/map';
+import { isTest } from '@/lib/rules/spots';
+import { SPOT_RADIUS } from '@/lib/ui/spots';
 import { TOKENS } from '@/lib/ui/tokens';
 import { boundsFromCorners, isBox, isDispatchable, normalizeRect, tagsInBounds, type PxPoint, type Rect } from './helpers';
 
@@ -20,15 +22,22 @@ type Props = {
   onSelect: (ids: string[], mode: SelectMode) => void;
   /** The map moves here when it changes. */
   focus?: Point;
+  /** Draw each spot by the admin's ratings, as on the resident map, instead of by its age. */
+  byRating?: boolean;
   className?: string;
 };
 
+/** Orange with a hollow centre for hard to clean, grey for a test, black for the rest; bigger for more waste. */
+function ratingLook(t: Tag) {
+  return { kind: isTest(t) ? 'cleaned' : t.cleaning === 'hard' ? 'overdue' : 'new', radius: SPOT_RADIUS[t.size ?? 'small'], opacity: 1 };
+}
+
 /** The shared tag look (kind, age radius, 24 h fade) plus what only the admin map needs. */
-function tagFeatures(tags: Tag[], now: string, selected: Set<string>) {
+function tagFeatures(tags: Tag[], now: string, selected: Set<string>, byRating: boolean) {
   const base = tagFeatureCollection(tags, now);
   return {
     ...base,
-    features: base.features.map((f, i) => ({ ...f, properties: { ...f.properties, selected: selected.has(tags[i].id), pickable: isDispatchable(tags[i]) } })),
+    features: base.features.map((f, i) => ({ ...f, properties: { ...f.properties, ...(byRating ? ratingLook(tags[i]) : {}), selected: selected.has(tags[i].id), pickable: isDispatchable(tags[i]) } })),
   };
 }
 
@@ -42,12 +51,12 @@ const zoneFeatures = (zones: Zone[]) => ({
   features: zones.map((z) => ({ type: 'Feature' as const, properties: { name: z.name }, geometry: { type: 'Polygon' as const, coordinates: [z.polygon] } })),
 });
 
-export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, focus, className }: Props) {
+export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, focus, byRating = false, className }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const ready = useRef(false);
-  const latest = useRef({ tags, dropoffs, zones, now, selected, onSelect });
-  useEffect(() => { latest.current = { tags, dropoffs, zones, now, selected, onSelect }; }, [tags, dropoffs, zones, now, selected, onSelect]);
+  const latest = useRef({ tags, dropoffs, zones, now, selected, onSelect, byRating });
+  useEffect(() => { latest.current = { tags, dropoffs, zones, now, selected, onSelect, byRating }; }, [tags, dropoffs, zones, now, selected, onSelect, byRating]);
   const [box, setBox] = useState<Rect | null>(null);
 
   useEffect(() => {
@@ -61,7 +70,7 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
     m.on('load', () => {
       const { tags: t, dropoffs: d, zones: z, now: n, selected: s } = latest.current;
       m.addSource('zones', { type: 'geojson', data: zoneFeatures(z) });
-      m.addSource('tags', { type: 'geojson', data: tagFeatures(t, n, new Set(s)) });
+      m.addSource('tags', { type: 'geojson', data: tagFeatures(t, n, new Set(s), latest.current.byRating) });
       m.addSource('dropoffs', { type: 'geojson', data: dropoffFeatures(d) });
       m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': TOKENS.ink, 'line-opacity': 0.25, 'line-width': 1, 'line-dasharray': [3, 3] } });
       const color = TAG_COLOR;
@@ -148,10 +157,10 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
   useEffect(() => {
     const m = map.current;
     if (!m || !ready.current) return;
-    (m.getSource('tags') as GeoJSONSource | undefined)?.setData(tagFeatures(tags, now, new Set(selected)));
+    (m.getSource('tags') as GeoJSONSource | undefined)?.setData(tagFeatures(tags, now, new Set(selected), byRating));
     (m.getSource('dropoffs') as GeoJSONSource | undefined)?.setData(dropoffFeatures(dropoffs));
     (m.getSource('zones') as GeoJSONSource | undefined)?.setData(zoneFeatures(zones));
-  }, [tags, dropoffs, zones, now, selected]);
+  }, [tags, dropoffs, zones, now, selected, byRating]);
 
   const lat = focus?.lat, lng = focus?.lng;
   useEffect(() => {

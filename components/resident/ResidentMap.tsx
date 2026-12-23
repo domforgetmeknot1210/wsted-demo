@@ -1,12 +1,14 @@
 'use client';
-// The resident's map: move it, zoom it, tap a mark. Two marks for waste (there, cleaned) and one for dog parks.
+// The resident's map: move it, zoom it, tap a mark. A black dot for waste (bigger for more), an orange
+// one with a ! to steer clear of, the WB disc once our team has cleaned it, and a square for a drop-off.
 import { useEffect, useRef } from 'react';
-import { Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type PointLike } from 'maplibre-gl';
+import { AttributionControl, Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type PointLike } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import type { Point, PublicTag } from '@/lib/data/types';
+import type { Bounds, Point, PublicTag } from '@/lib/data/types';
 import type { DogPark } from '@/lib/geo/dogParks';
 import { MAP_LIMITS, NEIGHBORHOOD_VIEW, inNeighborhood } from '@/lib/geo/neighborhood';
 import { MAP_STYLE, MAP_WORKER_URL, dropoffIcon, prefersReducedMotion } from '@/lib/ui/map';
+import { MARK_RADIUS, SPOT_MARKS, markIcon, spotMark, type SpotMark } from '@/lib/ui/spots';
 import { TOKENS } from '@/lib/ui/tokens';
 import { FOCUS } from './ui';
 
@@ -21,55 +23,61 @@ type Props = {
   onSelect: (id: string | null) => void;
   /** Asked for when the location button is pressed and there is no location yet. */
   onLocate: () => void;
+  /** The part of the map on screen, each time it settles. */
+  onView?: (view: Bounds) => void;
+  /** An extra line sits above the key, so the buttons and the map's credits move up. */
+  raised?: boolean;
   className?: string;
 };
 
-const point = (id: string, kind: string, p: Point) => ({ type: 'Feature' as const, properties: { id, kind }, geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] } });
+// Higher numbers are drawn on top: a spot to steer clear of is never hidden under another mark.
+const ON_TOP: Record<SpotMark, number> = { test: 1, cleaned: 2, 'waste-large': 3, 'waste-medium': 4, 'waste-small': 5, steer: 6 };
+const PARK_RADIUS = 10;
+
+const point = (id: string, kind: string, order: number, r: number, p: Point) => ({ type: 'Feature' as const, properties: { id, kind, order, r }, geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] } });
 const features = (tags: PublicTag[], parks: DogPark[], only?: string | null) => ({
   type: 'FeatureCollection' as const,
   features: [
-    ...parks.map((p) => point(p.id, 'park', p.point)),
-    ...tags.map((t) => point(t.id, t.status === 'cleaned' ? 'cleaned' : 'waste', t.point)),
+    ...parks.map((p) => point(p.id, 'park', 0, PARK_RADIUS, p.point)),
+    ...tags.map((t) => { const mark = spotMark(t); return point(t.id, mark, ON_TOP[mark], MARK_RADIUS[mark], t.point); }),
   ].filter((f) => only === undefined || f.properties.id === only),
 });
 
-/** Waste: a solid black dot. Cleaned: a white one with a check. Shape differs as well as colour. */
-function markIcon(kind: 'waste' | 'cleaned'): ImageData {
-  const c = document.createElement('canvas'); c.width = c.height = 48;
-  const g = c.getContext('2d')!;
-  g.beginPath(); g.arc(24, 24, 19, 0, 7);
-  g.fillStyle = kind === 'waste' ? TOKENS.ink : '#FFFFFF'; g.fill();
-  g.lineWidth = 4; g.strokeStyle = kind === 'waste' ? '#FFFFFF' : TOKENS.quiet; g.stroke();
-  if (kind === 'cleaned') { g.beginPath(); g.moveTo(15, 25); g.lineTo(21.5, 31.5); g.lineTo(33, 18); g.lineWidth = 5; g.stroke(); }
-  return g.getImageData(0, 0, 48, 48);
-}
-
-export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, className = '' }: Props) {
+export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, onView, raised = false, className = '' }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const me = useRef<Marker | null>(null);
   const ready = useRef(false);
   const follow = useRef(true); // keeps the resident in view until they move the map themselves
   const placed = useRef(false);
-  const latest = useRef({ tags, parks, selected, onSelect });
-  useEffect(() => { latest.current = { tags, parks, selected, onSelect }; }, [tags, parks, selected, onSelect]);
+  const latest = useRef({ tags, parks, selected, onSelect, onView });
+  useEffect(() => { latest.current = { tags, parks, selected, onSelect, onView }; }, [tags, parks, selected, onSelect, onView]);
 
   useEffect(() => {
     if (!el.current) return;
     setWorkerUrl(MAP_WORKER_URL);
-    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, ...NEIGHBORHOOD_VIEW, minZoom: 12, maxBounds: MAP_LIMITS, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true } });
+    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, ...NEIGHBORHOOD_VIEW, minZoom: 12, maxBounds: MAP_LIMITS, dragRotate: false, pitchWithRotate: false, attributionControl: false });
+    m.addControl(new AttributionControl({ compact: true }), 'bottom-left');
     m.touchZoomRotate.disableRotation();
     map.current = m;
     m.on('dragstart', () => { follow.current = false; });
+    const tellView = () => {
+      const b = m.getBounds();
+      latest.current.onView?.({ north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() });
+    };
+    m.on('moveend', tellView);
     m.on('load', () => {
+      tellView();
       const { tags: t, parks: p, selected: s } = latest.current;
-      m.addImage('waste', markIcon('waste'), { pixelRatio: 2 });
-      m.addImage('cleaned', markIcon('cleaned'), { pixelRatio: 2 });
+      for (const mark of SPOT_MARKS) m.addImage(mark, markIcon(mark), { pixelRatio: 2 });
+      const wb = new Image();
+      wb.onload = () => { if (map.current === m) m.updateImage('cleaned', markIcon('cleaned', wb)); };
+      wb.src = '/brand/wb-mark.png';
       m.addImage('park', dropoffIcon('available'), { pixelRatio: 2 });
       m.addSource('marks', { type: 'geojson', data: features(t, p) });
       m.addSource('chosen', { type: 'geojson', data: features(t, p, s) });
-      m.addLayer({ id: 'chosen', type: 'circle', source: 'chosen', paint: { 'circle-radius': 19, 'circle-color': TOKENS.markAging, 'circle-stroke-color': TOKENS.ink, 'circle-stroke-width': 2 } });
-      m.addLayer({ id: 'marks', type: 'symbol', source: 'marks', layout: { 'icon-image': ['get', 'kind'] as unknown as string, 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+      m.addLayer({ id: 'chosen', type: 'circle', source: 'chosen', paint: { 'circle-radius': ['+', ['get', 'r'], 8], 'circle-color': TOKENS.card, 'circle-opacity': 0.85, 'circle-stroke-color': TOKENS.ink, 'circle-stroke-width': 2 } });
+      m.addLayer({ id: 'marks', type: 'symbol', source: 'marks', layout: { 'icon-image': ['get', 'kind'] as unknown as string, 'symbol-sort-key': ['get', 'order'] as unknown as number, 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
       ready.current = true;
     });
     m.on('click', (e) => {
@@ -99,7 +107,9 @@ export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, c
     if (lat === undefined || lng === undefined) { me.current?.remove(); me.current = null; return; }
     if (!me.current) {
       const dot = document.createElement('div');
-      dot.className = 'size-5 rounded-full border-[3px] border-ink bg-brand shadow-[0_0_0_8px_rgba(10,10,10,0.18)]';
+      // White with an arrow: yellow means cleaned on this map.
+      dot.className = 'flex size-[26px] items-center justify-center rounded-full border-[2.5px] border-ink bg-card text-ink shadow-[0_0_0_12px_rgba(0,0,0,0.14)]';
+      dot.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5 21 22l-9-4.6L3 22z" /></svg>';
       me.current = new Marker({ element: dot }).setLngLat([lng, lat]).addTo(m);
     } else me.current.setLngLat([lng, lat]);
     if (!follow.current || !inNeighborhood({ lat, lng })) return;
@@ -116,8 +126,8 @@ export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, c
   // MapLibre sets position: relative on its container, so the caller's positioning goes on a wrapper.
   return (
     <div className={className}>
-      <div ref={el} className="h-full w-full [&_.maplibregl-ctrl-bottom-right]:mb-5" role="region" aria-label="Map of logged waste, cleaned spots and dog parks. Tap a mark to read about it." />
-      <button type="button" onClick={toMe} aria-label="Show where I am" className={`absolute bottom-16 right-3 z-10 flex size-12 items-center justify-center rounded-full border border-rule bg-card text-ink ${FOCUS}`}>
+      <div ref={el} className={`h-full w-full ${raised ? '[&_.maplibregl-ctrl-bottom-left]:mb-[7.5rem]' : '[&_.maplibregl-ctrl-bottom-left]:mb-[4.75rem]'}`} role="region" aria-label="Map of logged waste, cleaned spots and drop-offs. Tap a mark to read about it." />
+      <button type="button" onClick={toMe} aria-label="Show where I am" className={`absolute bottom-[4.75rem] right-3 z-10 flex size-12 items-center justify-center rounded-full border border-rule bg-card text-ink ${FOCUS}`}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 11 21 3l-8 18-2.2-7.8z" /></svg>
       </button>
     </div>

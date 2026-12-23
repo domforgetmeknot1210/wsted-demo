@@ -11,7 +11,7 @@ export const REMOTE_METHODS: RemoteMethod[] = [
   'setShift', 'listQueue', 'assignTag', 'claimTag', 'releaseTag', 'arrive', 'confirmClean', 'closeNotCleanable',
   'serviceDropoff', 'listNotifications', 'markNotificationsRead',
   'getTag', 'listPhotos',
-  'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
+  'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'markTest', 'getTestSpots', 'setTestSpots', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
   'setDropoffStatus', 'metrics', 'heatmap', 'exportCsv',
   'runOverdueScan', 'runClaimExpiry', 'resetDemo', 'simulate',
 ];

@@ -49,7 +49,9 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `markNotificationsRead(ids?)` | Signed-in user | Sets `readAt` on the user's notifications | | C3 |
 | `getTag(tagId)` | Admin, assignee, reporter, crew | Full tag record | `forbidden` | C4, A2 |
 | `listPhotos({ tagId \| dropoffId })` | Admin, crew | Before, after and service photos; never for public views | `forbidden` | A5, C4, C5 |
-| `moderate(tagId, decision)` | Admin | Reported to Open or Rejected | | A5 |
+| `moderate(tagId, decision, reason?, rating?)` | Admin | Reported to Open or Rejected. Approve can save `{ size, cleaning }`: small, medium or large, and easy, tricky or hard | | A5 |
+| `markTest(tagId, test)` | Admin | Marks a spot as a test, or as real again | `bad_transition`, `forbidden` | |
+| `getTestSpots()`, `setTestSpots(shown)` | Admin | The switch for test spots on everyone's map, and how many there are | `forbidden`, `passcode_required` | |
 | `upsertZone(zone)` | Admin | Polygon and overdue minutes | | A6 |
 | `upsertDropoff(dropoff)` | Admin | Add or move; never changes status | | A7 |
 | `setDropoffStatus(id, status)` | Admin | Status change through the state machine (out of service and back) | `bad_transition` | A7 |

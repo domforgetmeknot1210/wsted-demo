@@ -61,6 +61,23 @@ describe.skipIf(!pg)('shared build', () => {
     expect((await s.getTag(tag.id)).id).toBe(tag.id);
   });
 
+  it('marks everything sent from a preview as a test, and hides tests even before the settings table exists', async () => {
+    await store().resetDemo();
+    await pg!.db.profiles.put({ id: 'res-real', role: 'resident', displayName: 'Real', reportCount: 5, live: true });
+    const preview = new CoreStore({ db: pg!.db, now: () => clock.now, session: { get: () => 'res-real', set: () => {} }, testBuild: true });
+    const tag = await preview.createTag({ point: DEMO_SPOT });
+    expect(tag.test).toBe(true);
+    await sql!`alter table wsted_settings rename to wsted_settings_away`;
+    try {
+      expect((await preview.listPublicMap()).tags.map((t) => t.id)).toEqual([tag.id]); // its own, none of the samples
+      actor = 'admin';
+      expect((await store().getTestSpots()).shown).toBe(false);
+      await expect(store().setTestSpots(true)).rejects.toThrow();
+    } finally { await sql!`alter table wsted_settings_away rename to wsted_settings`; }
+    await store().setTestSpots(true);
+    expect((await store().listPublicMap()).tags.length).toBeGreaterThan(1);
+  });
+
   it('Reset deletes the files of photos it does not keep (crew photos on generated tags)', async () => {
     const s = store();
     await s.resetDemo();

@@ -2,7 +2,7 @@
 // Story IDs refer to the PRD; see docs/API.md for the full table.
 import type {
   AppNotification, Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
-  StatusEvent, Tag, TagSize, TagSurface, Zone,
+  StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type { Metrics } from '@/lib/rules/metrics';
 
@@ -46,11 +46,12 @@ export interface DataStore {
   listProfiles(role?: Profile['role']): Promise<Profile[]>;
 
   // Resident (R1–R8)
-  createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface }): Promise<Tag>;
+  createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean }): Promise<Tag>;
   /** Active tags nearby, as public records: no reporter, nothing awaiting moderation. */
   checkDuplicate(point: Point): Promise<PublicTag[]>;
   /** Returns the public record: whoever confirms never learns who reported it. */
   confirmDuplicate(tagId: string): Promise<PublicTag & { duplicateCount: number }>;
+  /** Test spots are left out unless an admin has them on. A phone always gets its own. */
   listPublicMap(bounds?: Bounds): Promise<{ tags: PublicTag[]; dropoffs: Dropoff[] }>;
   listMyReports(): Promise<MyReport[]>;
   logDrop(dropoffId: string, point: Point, bags?: number): Promise<DropoffLog>;
@@ -92,8 +93,13 @@ export interface DataStore {
   listDropoffLogs(filter?: { dropoffId?: string; period?: Period }): Promise<DropoffLog[]>;
   listZones(): Promise<Zone[]>;
   listEvents(period?: Period): Promise<StatusEvent[]>;
-  /** Approve: an admin has looked and it is real. Reject: it comes off the map. Works on a report that already shows. */
-  moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate'): Promise<Tag>;
+  /** Approve: an admin has looked and it is real, and may rate it. Reject: it comes off the map. Works on a report that already shows. */
+  moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate', rating?: TagRating): Promise<Tag>;
+  /** Marks a spot as a test, which also counts as checked, or as real again. */
+  markTest(tagId: string, test: boolean): Promise<Tag>;
+  getTestSpots(): Promise<TestSpots>;
+  /** Puts test spots on everyone's map, or takes them off. */
+  setTestSpots(shown: boolean): Promise<void>;
   /** An admin saw that the waste is gone. The person who reported it hears about it. */
   markCleaned(tagId: string): Promise<Tag>;
   /** An admin looked and the waste is still there. The status stays; the map shows when. */

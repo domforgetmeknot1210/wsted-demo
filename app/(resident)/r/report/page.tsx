@@ -18,7 +18,7 @@ import { takeWaitingPhoto } from '@/lib/ui/pendingPhoto';
 
 const NEED_LOCATION = 'We need a location. Allow location access, or tap the map to drop a pin.';
 
-type Done = 'sent' | 'same';
+type Done = 'sent' | 'same' | 'test';
 
 export default function ReportPage() {
   const router = useRouter();
@@ -92,11 +92,13 @@ export default function ReportPage() {
         setError('There’s already a report nearby. Choose “Same one” or “It’s a different one” above, then send.');
         return;
       }
-      await withRetry(() => store.createTag({ photo, point }), {
+      // A demo location is a made-up place, so what is sent from it is a test.
+      const test = loc.source === 'demo';
+      const sent = await withRetry(() => store.createTag({ photo, point, ...(test ? { test } : {}) }), {
         onRetry: () => setNotice('Weak connection. Trying once more…'),
       });
       setPhoto(null); // the raw photo is not shown again
-      setDone('sent');
+      setDone(sent.test ? 'test' : 'sent');
     } catch (e) {
       if (isDataError(e) && e.code === 'rate_limited') {
         const mine = await store.listMyReports().catch(() => []);
@@ -105,7 +107,7 @@ export default function ReportPage() {
       }
       setError(errorMessage(e) + (isDataError(e) ? '' : ' Your photo is still here.'));
     } finally { sending.current = false; setBusy(false); setNotice(null); }
-  }, [store, busy, photo, point, dismissed, setPhoto, showMap]);
+  }, [store, busy, photo, point, loc.source, dismissed, setPhoto, showMap]);
 
   async function sameOne() {
     if (!store || !pending.length) return;
@@ -124,8 +126,8 @@ export default function ReportPage() {
           <span aria-hidden="true" className="mb-4 flex size-24 items-center justify-center rounded-full border-[3px] border-ink bg-brand">
             <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
           </span>
-          <h1 className="text-3xl font-bold">{done === 'same' ? 'Counted' : 'Spot logged'}</h1>
-          <p className="max-w-72">{done === 'same' ? 'It’s already on the map. Your photo wasn’t sent.' : 'It’s on the map now. An admin checks each one.'}</p>
+          <h1 className="text-3xl font-bold">{done === 'same' ? 'Counted' : done === 'test' ? 'Test spot logged' : 'Spot logged'}</h1>
+          <p className="max-w-72">{done === 'same' ? 'It’s already on the map. Your photo wasn’t sent.' : done === 'test' ? 'Only this phone sees it on the map, and it isn’t in the count.' : 'It’s on the map now. An admin checks each one.'}</p>
         </div>
         <div className="flex flex-col gap-3">
           <PhotoButton className={BTN_PRIMARY} onPhoto={logPhoto}><CameraIcon />Log another</PhotoButton>

@@ -183,8 +183,10 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
   });
 
   it('R4: the public map never carries a reporter or photo', async () => {
+    await store.signInAs('res');
+    await store.createTag({ point: P, size: 'large', surface: 'sidewalk' });
     const { tags } = await store.listPublicMap();
-    for (const key of Object.keys(tags[0])) expect(['id', 'point', 'status', 'createdAt', 'cleanedAt', 'stillThereAt']).toContain(key);
+    for (const key of Object.keys(tags[0])) expect(['id', 'point', 'status', 'createdAt', 'cleanedAt', 'stillThereAt', 'size', 'steerClear', 'test']).toContain(key);
   });
 
   it('C4–C5: accept, arrive, confirm cleaned with the 25 m check; reporter told', async () => {
@@ -300,6 +302,66 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect((await store.metrics(period, { zoneId: 'south-side' })).reports).toBe(0);
     const csv = await store.exportCsv(period);
     expect(csv.split('\n')).toHaveLength(3);
+  });
+
+  it('keeps test spots off the map until an admin turns them on, but a phone always sees its own', async () => {
+    const ids = async () => (await store.listPublicMap()).tags.map((t) => t.id);
+    await store.signInAs('newbie');
+    const mine = await store.createTag({ point: P, test: true });
+    expect(mine.test).toBe(true);
+    expect(await ids()).toEqual([mine.id]);
+    expect(await store.checkDuplicate(NEAR)).toEqual([]); // a test never stands in for a real report
+    await store.signInAs('res');
+    expect(await ids()).toEqual([]); // not the sample either, though it carries this account's name
+    const real = await store.createTag({ point: FAR });
+    expect(await ids()).toEqual([real.id]);
+    await expect(store.setTestSpots(true)).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(store.getTestSpots()).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(store.markTest(real.id, true)).rejects.toMatchObject({ code: 'forbidden' });
+
+    await store.signInAs('admin');
+    expect(await store.getTestSpots()).toEqual({ shown: false, count: 2 });
+    await store.setTestSpots(true);
+    expect(await store.getTestSpots()).toEqual({ shown: true, count: 2 });
+    await store.signInAs('res');
+    const all = (await store.listPublicMap()).tags;
+    expect(all.filter((t) => t.test).map((t) => t.id).sort()).toEqual([mine.id, 'old'].sort());
+    expect(all.find((t) => t.id === real.id)!.test).toBe(false);
+    await store.signInAs('admin');
+    await store.setTestSpots(false);
+    await store.signInAs('res');
+    expect(await ids()).toEqual([real.id]);
+  });
+
+  it('an admin marks a spot as a test, which also checks it off, and back', async () => {
+    await store.signInAs('res');
+    const t = await store.createTag({ point: P });
+    await store.signInAs('admin');
+    const marked = await store.markTest(t.id, true);
+    expect(marked).toMatchObject({ test: true, checkedAt: T0 }); expect(needsCheck(marked)).toBe(false);
+    await store.signInAs('newbie');
+    expect((await store.listPublicMap()).tags).toEqual([]);
+    await store.signInAs('admin');
+    await store.markTest(t.id, false);
+    await store.signInAs('newbie');
+    expect((await store.listPublicMap()).tags.map((x) => x.id)).toEqual([t.id]);
+  });
+
+  it('keeps both ratings from the check: a bigger mark, steer clear when hard, and both in the CSV', async () => {
+    await store.signInAs('res');
+    const t = await store.createTag({ point: P });
+    await store.signInAs('admin');
+    expect(await store.moderate(t.id, 'approve', undefined, { size: 'large', cleaning: 'hard' })).toMatchObject({ size: 'large', cleaning: 'hard', checkedAt: T0 });
+    // A made-up rating is dropped; the ones already there stay.
+    expect(await store.moderate(t.id, 'approve', undefined, { size: 'huge', cleaning: 'hard' } as never)).toMatchObject({ size: 'large', cleaning: 'hard' });
+    const [seen] = (await store.listPublicMap()).tags;
+    expect(seen).toMatchObject({ size: 'large', steerClear: true, test: false });
+    expect(Object.keys(seen)).not.toContain('reporterId');
+    const [head, ...rows] = (await store.exportCsv({ from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' })).split('\n');
+    expect(head).toMatch(/,size,cleaning,test$/);
+    expect(rows.find((r) => r.includes(t.id))).toMatch(/,large,hard,no$/);
+    expect(rows.find((r) => r.includes(',old,'))).toMatch(/,yes$/);
+    for (const r of rows) expect(r.split(',')).toHaveLength(head.split(',').length);
   });
 
   it('two tabs racing for one tag: only the first wins', async () => {

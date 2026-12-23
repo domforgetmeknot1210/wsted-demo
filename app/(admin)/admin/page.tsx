@@ -4,26 +4,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminMap } from '@/components/admin/AdminMap';
 import { BeforePhoto } from '@/components/admin/BeforePhoto';
 import { LoadFailed } from '@/components/admin/LoadFailed';
+import { RatingPicker } from '@/components/admin/RatingPicker';
 import { ageMinutes, COMMON_ERRORS, errorText } from '@/components/admin/helpers';
 import { formatAgo } from '@/components/resident/helpers';
 import { useStore } from '@/components/useStore';
-import type { Tag, Zone } from '@/lib/data/types';
+import type { Tag, TagRating, Zone } from '@/lib/data/types';
 import { adminLists } from '@/lib/rules/checks';
+import { isTest } from '@/lib/rules/spots';
+import { ratingWords } from '@/lib/ui/status';
 
 type Tab = 'check' | 'street';
-type Act = 'approve' | 'reject' | 'still' | 'cleaned';
+type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real';
 
 const PAGE = 20;
 const DAY_MIN = 24 * 60;
 const YES = 'h-12 flex-1 rounded-[10px] border-2 border-action-edge bg-action px-3 font-semibold text-on-action disabled:opacity-40';
 const NO = 'h-12 flex-1 rounded-[10px] border border-ink bg-card px-3 font-semibold disabled:opacity-40';
-const DONE: Record<Act, string> = { approve: 'Approved.', reject: 'Rejected. It’s off the map.', still: 'Marked still there.', cleaned: 'Marked cleaned up.' };
+const DONE: Record<Act, string> = { approve: 'Approved.', reject: 'Rejected. It’s off the map.', still: 'Marked still there.', cleaned: 'Marked cleaned up.', test: 'Marked as a test. It’s out of the count.', real: 'Marked as real.' };
 const NO_ZONES: Zone[] = [];
 
 export default function AdminSpots() {
   const store = useStore();
   const [tab, setTab] = useState<Tab>('check');
   const [tags, setTags] = useState<Tag[]>([]);
+  const [showTests, setShowTests] = useState(false);
+  const [ratings, setRatings] = useState<Record<string, TagRating>>({});
   const [zones, setZones] = useState<Zone[]>([]);
   const [now, setNow] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -38,8 +43,8 @@ export default function AdminSpots() {
   const load = useCallback(async () => {
     if (!store) return;
     try {
-      const [t, z] = await Promise.all([store.listTags({ statuses: ['reported', 'open', 'overdue', 'assigned', 'on_site'] }), store.listZones()]);
-      setNow(new Date().toISOString()); setTags(t); setZones(z); setLoaded(true); setFailed(false);
+      const [t, z, tests] = await Promise.all([store.listTags({ statuses: ['reported', 'open', 'overdue', 'assigned', 'on_site'] }), store.listZones(), store.getTestSpots().catch(() => ({ shown: false }))]);
+      setNow(new Date().toISOString()); setTags(t); setZones(z); setShowTests(tests.shown); setLoaded(true); setFailed(false);
     } catch { setFailed(true); } // signed out mid-load: the shell shows its own notice instead of this page
   }, [store]);
 
@@ -50,18 +55,25 @@ export default function AdminSpots() {
     return () => { clearTimeout(first); off(); };
   }, [store, load]);
 
-  const { toCheck, street } = useMemo(() => adminLists(tags), [tags]);
+  // Test spots leave the street with the switch under More. New ones still come up to check.
+  const { toCheck, street } = useMemo(() => { const l = adminLists(tags); return { ...l, street: l.street.filter((t) => showTests || !isTest(t)) }; }, [tags, showTests]);
   // Crew stages mean nothing here while the crew side is parked, so every spot on this map looks open.
   const onMap = useMemo(() => street.map((t) => ({ ...t, status: 'open' as const })), [street]);
   // The spot picked on the map comes first.
   const rows = useMemo(() => (tab === 'check' ? toCheck : [...street].sort((a, b) => Number(b.id === chosen) - Number(a.id === chosen))), [tab, toCheck, street, chosen]);
 
-  async function act(id: string, what: Act) {
+  /** Starts on Small and Easy, so a simple spot takes one tap. */
+  const ratingOf = (t: Tag): TagRating => ratings[t.id] ?? { size: t.size ?? 'small', cleaning: t.cleaning ?? 'easy' };
+
+  async function act(t: Tag, what: Act) {
     if (!store) return;
+    const id = t.id;
     setBusyId(id); setNote('');
     setErrors((e) => { const n = { ...e }; delete n[id]; return n; });
     try {
-      if (what === 'approve' || what === 'reject') await store.moderate(id, what);
+      if (what === 'approve') await store.moderate(id, what, undefined, ratingOf(t));
+      else if (what === 'reject') await store.moderate(id, what);
+      else if (what === 'test' || what === 'real') await store.markTest(id, what === 'test');
       else if (what === 'still') await store.markStillThere(id);
       else await store.markCleaned(id);
       setNote(DONE[what]);
@@ -92,7 +104,7 @@ export default function AdminSpots() {
 
       {tab === 'street' && street.length > 0 && (
         <div ref={mapBox} className="relative h-56 overflow-hidden rounded-xl border border-rule">
-          <AdminMap tags={onMap} dropoffs={[]} zones={NO_ZONES} now={now} selected={chosen ? [chosen] : []} focus={street.find((t) => t.id === chosen)?.point} onSelect={(ids) => setChosen(ids[0] === chosen ? null : ids[0])} className="absolute inset-0" />
+          <AdminMap tags={onMap} dropoffs={[]} zones={NO_ZONES} now={now} selected={chosen ? [chosen] : []} focus={street.find((t) => t.id === chosen)?.point} byRating onSelect={(ids) => setChosen(ids[0] === chosen ? null : ids[0])} className="absolute inset-0" />
         </div>
       )}
 
@@ -115,16 +127,19 @@ export default function AdminSpots() {
               <div className="flex items-start justify-between gap-3 px-1">
                 <div>
                   <p className="text-lg font-semibold">{zoneName(t.zoneId)}</p>
-                  <p className="text-sm text-quiet">Logged {formatAgo(t.createdAt, now)}</p>
+                  <p className="text-sm text-quiet">{tab === 'street' && ratingWords(t) ? `${ratingWords(t)}. ` : ''}Logged {formatAgo(t.createdAt, now)}</p>
+                  {isTest(t) && <p className="text-sm font-semibold">Test spot, not in the count</p>}
                   {tab === 'street' && <p className="text-sm text-quiet">{t.stillThereAt ? `Still there ${formatAgo(t.stillThereAt, now)}` : 'Not looked at since'}</p>}
                 </div>
+                {tab === 'check' && <button type="button" disabled={busy} onClick={() => act(t, isTest(t) ? 'real' : 'test')} className="h-11 shrink-0 rounded-lg px-2 text-sm font-semibold underline underline-offset-4 disabled:opacity-40">{isTest(t) ? 'Not a test' : 'Mark as test'}</button>}
                 {tab === 'street' && (
                   <button type="button" aria-pressed={t.id === chosen} onClick={() => { setChosen(t.id); mapBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }} className="h-11 shrink-0 rounded-lg px-2 text-sm font-semibold underline underline-offset-4">Show on map</button>
                 )}
               </div>
+              {tab === 'check' && <RatingPicker value={ratingOf(t)} onChange={(r) => setRatings((x) => ({ ...x, [t.id]: r }))} />}
               <div className="flex gap-3">
-                <button type="button" disabled={busy} onClick={() => act(t.id, tab === 'check' ? 'reject' : 'still')} className={NO}>{tab === 'check' ? 'Reject' : 'Still there'}</button>
-                <button type="button" disabled={busy} onClick={() => act(t.id, tab === 'check' ? 'approve' : 'cleaned')} className={YES}>{tab === 'check' ? 'Approve' : 'Cleaned up'}</button>
+                <button type="button" disabled={busy} onClick={() => act(t, tab === 'check' ? 'reject' : 'still')} className={NO}>{tab === 'check' ? 'Reject' : 'Still there'}</button>
+                <button type="button" disabled={busy} onClick={() => act(t, tab === 'check' ? 'approve' : 'cleaned')} className={YES}>{tab === 'check' ? 'Approve' : 'Cleaned up'}</button>
               </div>
               {errors[t.id] && <p role="alert" className="px-1 text-sm">{errors[t.id]}</p>}
             </li>

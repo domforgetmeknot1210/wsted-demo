@@ -62,6 +62,32 @@ describe('admin lists', () => {
     expect((await statuses()).sort()).toEqual(['cleaned', 'rejected']);
   });
 
+  it('rates a spot while checking it, and shows the ratings on the street', async () => {
+    const { default: Page } = await import('@/app/(admin)/admin/page');
+    show(createElement(Page));
+    await until(() => button('To check 2'));
+    expect(button('Small')!.getAttribute('aria-pressed')).toBe('true'); expect(button('Easy')!.getAttribute('aria-pressed')).toBe('true');
+    await press('Large'); await press('Hard'); await until(() => /Needs a crew/.test(text()));
+    await press('Approve'); await until(() => button('To check 1'));
+    await press('Approve'); await until(() => /Nothing to check/.test(text())); // the next one starts on Small and Easy again
+    await press('On the street 2'); await until(() => /Large, hard to clean\. Logged/.test(text()));
+    expect(text()).toMatch(/Small, easy to clean\. Logged/);
+  });
+
+  it('marks a spot as a test, which leaves both lists until test spots are switched on', async () => {
+    const { default: Page } = await import('@/app/(admin)/admin/page');
+    const { AdminShell } = await import('@/components/admin/AdminShell');
+    show(createElement(AdminShell, null, createElement(Page)));
+    await until(() => button('To check 2'));
+    await press('Mark as test'); await until(() => button('To check 1') && button('On the street 0'));
+    await press('More'); await until(() => /Off for everyone\./.test(text()) && /1 test spot hidden/.test(text()));
+    expect(text()).not.toMatch(/Reset demo/);
+    document.querySelector<HTMLButtonElement>('[role=switch]')!.click();
+    await until(() => /On for everyone\./.test(text()) && /1 test spot showing/.test(text()) && button('On the street 1'));
+    expect(document.querySelector('[role=switch]')!.getAttribute('aria-checked')).toBe('true');
+    await press('On the street 1'); await until(() => /Test spot, not in the count/.test(text()));
+  });
+
   it('says so when someone else closed the spot first', async () => {
     const { default: Page } = await import('@/app/(admin)/admin/page');
     show(createElement(Page));

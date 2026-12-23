@@ -56,6 +56,7 @@ const CLOSED: Partial<Record<RemoteMethod, (ids: { tag: string; dropoff: string 
   listDropoffLogs: () => [],
   listEvents: () => [],
   moderate: ({ tag }) => [tag, 'reject'], markCleaned: (x) => [x.tag], markStillThere: (x) => [x.tag],
+  markTest: (x) => [x.tag, true], getTestSpots: () => [], setTestSpots: () => [true],
   upsertZone: () => [{ id: 'north-side', name: 'Hacked', polygon: [], overdueMinutes: 1 }],
   listFeedback: () => [],
   markFeedbackDone: () => ['fb-1', true],
@@ -204,9 +205,9 @@ describe('the code itself', () => {
     expect(readers.length).toBeGreaterThan(0);
     for (const f of readers) expect(f).toMatch(/^(lib\/server|app\/api)\//);
   });
-  it('shows Reset demo only when the server has not said "locked"', () => {
+  it('has no Reset demo on the menu, where one press would put the samples back on everyone’s map', () => {
     const shell = readFileSync(path.join(root, 'components/admin/AdminShell.tsx'), 'utf8');
-    expect(shell).toMatch(/access !== 'locked' && <button [^>]*onClick=\{\(\) => \{ setMore\(false\); setConfirming\(true\); \}\}/);
+    expect(shell).not.toMatch(/resetDemo|Reset demo/);
     expect(shell).toMatch(/useState<TeamAccess>\('locked'\)/);
   });
 });

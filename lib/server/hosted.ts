@@ -105,6 +105,9 @@ async function ensureOwnProfile(db: PgDocDb, id: string): Promise<Profile> {
   return p;
 }
 
+/** Vercel's name for where this build runs. Only its previews and a developer's own copy are test builds. */
+export const isTestBuild = (where: string | undefined) => where === 'preview' || where === 'development';
+
 export interface Caller {
   store: CoreStore;
   own: Profile;
@@ -141,6 +144,8 @@ export async function callerStore(deviceToken: string, actingAs: string | null, 
     sanitizePhoto: checkPhoto,
     storePhoto: (p) => db.storePhoto(p),
     residentOnly: !team,
+    // Previews share the live database, so nothing sent from one may count as real waste.
+    testBuild: isTestBuild(process.env.VERCEL_ENV),
   });
 
   if ((await db.db.profiles.count()) === 0) await store.resetDemo(); // first ever request: load the demo data

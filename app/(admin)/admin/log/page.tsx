@@ -104,7 +104,7 @@ export default function LiveLogPage() {
 
       {failed && <p role="alert" className="rounded-xl border border-ink bg-card p-4 text-sm"><span aria-hidden="true">⚠︎ </span>Problem: couldn’t load the log. Check you’re viewing as Admin.</p>}
       {loaded && !failed && shown.length === 0 && (
-        <p className="rounded-xl border border-rule bg-card p-6">{realOnly ? 'No real reports in the last 24 hours yet. Report one from a phone and it appears here.' : 'Nothing yet. Press Reset demo.'}</p>
+        <p className="rounded-xl border border-rule bg-card p-6">{realOnly ? 'No real reports in the last 24 hours yet. Report one from a phone and it appears here.' : 'Nothing in the last 24 hours.'}</p>
       )}
 
       <ol className="flex flex-col divide-y divide-rule rounded-xl border border-rule bg-card" aria-live="polite">

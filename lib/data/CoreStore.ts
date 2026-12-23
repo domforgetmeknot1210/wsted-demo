@@ -3,7 +3,7 @@
 import type { DocDb } from './docdb';
 import type {
   Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, NotificationType, Period, Photo, PhotoKind,
-  Point, Profile, PublicTag, SeedData, StatusEvent, Tag, TagSize, TagSurface, Zone,
+  Point, Profile, PublicTag, SeedData, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type {
   Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, MetricsFilters, MyReport, NeighborhoodStats, QueueItem, TeamAccess,
@@ -12,6 +12,7 @@ import { DataError } from './errors';
 import { RULES } from '@/lib/rules/config';
 import { withGreenpoint } from '@/lib/geo/neighborhood';
 import { distanceM, h3For, reportZone, withinOnSiteRadius } from '@/lib/rules/geo';
+import { cleanRating, isTest } from '@/lib/rules/spots';
 import { cleanFeedback } from '@/lib/rules/feedback';
 import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
@@ -22,7 +23,9 @@ import { computeHeatmap, computeMetrics, type Metrics } from '@/lib/rules/metric
 
 const addMinutes = (iso: string, m: number) => new Date(Date.parse(iso) + m * 60_000).toISOString();
 const inPeriod = (at: string, p: Period) => at >= p.from && at < p.to;
-const toPublic = ({ id, point, status, createdAt, cleanedAt, stillThereAt }: Tag): PublicTag => ({ id, point, status, createdAt, cleanedAt, stillThereAt });
+const toPublic = ({ id, point, status, createdAt, cleanedAt, stillThereAt, size, cleaning, live, test }: Tag): PublicTag => ({
+  id, point, status, createdAt, cleanedAt, stillThereAt, size, steerClear: cleaning === 'hard', test: isTest({ live, test }),
+});
 const capBags = (n: number, max: number) => Math.min(max, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
 const inBounds = (p: Point, b?: Bounds) => !b || (p.lat <= b.north && p.lat >= b.south && p.lng <= b.east && p.lng >= b.west);
 
@@ -47,6 +50,8 @@ export interface CoreDeps {
   storePhoto?: (photo: Photo) => Promise<Photo>;
   /** Shared build without the team passcode: whoever is signed in counts as a resident, whatever their record says. */
   residentOnly?: boolean;
+  /** A preview of the app: every report made here is a test. */
+  testBuild?: boolean;
 }
 
 export class CoreStore implements DataStore {
@@ -59,6 +64,7 @@ export class CoreStore implements DataStore {
   private keepLiveOnReset: boolean;
   private storePhoto?: (photo: Photo) => Promise<Photo>;
   private residentOnly: boolean;
+  private testBuild: boolean;
   private listeners = new Set<(m: ChangeMessage) => void>();
 
   constructor(deps: CoreDeps) {
@@ -73,6 +79,7 @@ export class CoreStore implements DataStore {
     this.keepLiveOnReset = deps.keepLiveOnReset ?? false;
     this.storePhoto = deps.storePhoto;
     this.residentOnly = deps.residentOnly ?? false;
+    this.testBuild = deps.testBuild ?? false;
   }
 
   private get actorId(): string | null { return this.session.get(); }
@@ -224,7 +231,7 @@ export class CoreStore implements DataStore {
 
   // ---------- resident ----------
 
-  async createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface }) {
+  async createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean }) {
     const me = await this.need(['resident', 'volunteer', 'contractor', 'admin']);
     const now = this.now();
     const lastHour = await this.db.tags.where('reporterId').equals(me.id).filter((t) => t.createdAt >= addMinutes(now, -60)).count();
@@ -237,6 +244,7 @@ export class CoreStore implements DataStore {
     const { tag: draft, event } = reportTag({
       id, point: input.point, h3: h3For(input.point), zoneId: zone.id, status: 'reported',
       size: input.size, surface: input.surface, reporterId: me.id, createdAt: now, duplicateCount: 0, live: true,
+      ...(this.testBuild || input.test === true ? { test: true } : {}),
     }, me.id, now);
     await this.db.transaction('rw', [this.db.tags, this.db.events, this.db.profiles, this.db.photos], async () => {
       await this.db.tags.add(draft);
@@ -255,7 +263,8 @@ export class CoreStore implements DataStore {
   }
 
   async checkDuplicate(point: Point) {
-    const active = (await this.db.tags.toArray()).filter((t) => ACTIVE_TAG_STATUSES.includes(t.status));
+    // A test never stands in for a real report, so "Same one" can't be pressed on one. A preview compares its own tests.
+    const active = (await this.db.tags.toArray()).filter((t) => ACTIVE_TAG_STATUSES.includes(t.status) && (!isTest(t) || (this.testBuild && this.ownTest(t))));
     return findDuplicates(point, active, this.now()).map(toPublic);
   }
 
@@ -271,10 +280,19 @@ export class CoreStore implements DataStore {
     return { ...toPublic(saved), duplicateCount: saved.duplicateCount };
   }
 
+  /** Off until an admin turns it on, and off when the setting can't be read: tests must never pass for real waste. */
+  private async testsShown(): Promise<boolean> {
+    return (await this.db.settings.get('map').catch(() => undefined))?.showTests === true;
+  }
+
+  /** A test this account sent itself. Samples belong to nobody. */
+  private ownTest(t: Tag) { return !!t.live && t.reporterId === this.actorId; }
+
   async listPublicMap(bounds?: Bounds) {
     const now = this.now();
+    const showTests = await this.testsShown();
     const tags: PublicTag[] = (await this.db.tags.toArray())
-      .filter((t) => visibleOnPublicMap(t, now) && inBounds(t.point, bounds))
+      .filter((t) => visibleOnPublicMap(t, now) && inBounds(t.point, bounds) && (!isTest(t) || showTests || this.ownTest(t)))
       .map(toPublic);
     const dropoffs = (await this.db.dropoffs.toArray()).filter((d) => inBounds(d.point, bounds));
     return { tags, dropoffs };
@@ -547,12 +565,13 @@ export class CoreStore implements DataStore {
     return period ? all.filter((e) => inPeriod(e.at, period)) : all;
   }
 
-  async moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate') {
+  async moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate', rating?: TagRating) {
     const me = await this.need(['admin']);
+    const checked = () => ({ checkedAt: this.now(), ...cleanRating(rating) });
     if (decision === 'reject') return this.moveTag(tagId, 'rejected', me.id, { meta: reason ? { reason } : undefined, byAdmin: true });
     // A report that already shows on the map only gets its check mark. One still in review opens now.
-    if ((await this.getTagRecord(tagId)).status !== 'reported') return this.noteOnTag(tagId, () => ({ checkedAt: this.now() }));
-    const next = await this.moveTag(tagId, 'open', me.id, { patch: () => ({ checkedAt: this.now() }) });
+    if ((await this.getTagRecord(tagId)).status !== 'reported') return this.noteOnTag(tagId, checked);
+    const next = await this.moveTag(tagId, 'open', me.id, { patch: checked });
     await this.notify(await this.onShiftIn(next.zoneId), 'new_tag', { tagId });
     return next;
   }
@@ -571,6 +590,24 @@ export class CoreStore implements DataStore {
   async markStillThere(tagId: string) {
     await this.need(['admin']);
     return this.noteOnTag(tagId, (t) => ({ stillThereAt: this.now(), checkedAt: t.checkedAt ?? this.now() }));
+  }
+
+  async markTest(tagId: string, test: boolean) {
+    await this.need(['admin']);
+    return this.noteOnTag(tagId, (t) => (test ? { test: true, checkedAt: t.checkedAt ?? this.now() } : { test: false }));
+  }
+
+  async getTestSpots(): Promise<TestSpots> {
+    await this.need(['admin']);
+    const now = this.now();
+    const [shown, tags] = await Promise.all([this.testsShown(), this.db.tags.toArray()]);
+    return { shown, count: tags.filter((t) => isTest(t) && visibleOnPublicMap(t, now)).length };
+  }
+
+  async setTestSpots(shown: boolean) {
+    const me = await this.need(['admin']);
+    await this.db.settings.put({ id: 'map', showTests: shown === true, changedAt: this.now(), changedBy: me.id });
+    this.emit({ channel: 'tags' }); // every open map loads again
   }
 
   /** Adds to an active tag without moving its status. Reads it again inside the transaction, like moveTag. */
@@ -651,9 +688,9 @@ export class CoreStore implements DataStore {
     const tags = (await this.db.tags.toArray()).filter((t) => inPeriod(t.createdAt, period));
     const logs = (await this.db.dropoffLogs.toArray()).filter((l) => inPeriod(l.at, period));
     const lines = [
-      'record,id,zone_or_dropoff,status_or_kind,lat,lng,created_or_at,cleaned_at,minutes_to_clean,bags',
-      ...tags.map((t) => ['tag', t.id, t.zoneId, t.status, t.point.lat, t.point.lng, t.createdAt, t.cleanedAt, minutesToClean(t)?.toFixed(0), ''].map(esc).join(',')),
-      ...logs.map((l) => ['dropoff_log', l.id, l.dropoffId, l.kind, '', '', l.at, '', '', l.bags].map(esc).join(',')),
+      'record,id,zone_or_dropoff,status_or_kind,lat,lng,created_or_at,cleaned_at,minutes_to_clean,bags,size,cleaning,test',
+      ...tags.map((t) => ['tag', t.id, t.zoneId, t.status, t.point.lat, t.point.lng, t.createdAt, t.cleanedAt, minutesToClean(t)?.toFixed(0), '', t.size, t.cleaning, isTest(t) ? 'yes' : 'no'].map(esc).join(',')),
+      ...logs.map((l) => ['dropoff_log', l.id, l.dropoffId, l.kind, '', '', l.at, '', '', l.bags, '', '', ''].map(esc).join(',')),
     ];
     return lines.join('\n');
   }

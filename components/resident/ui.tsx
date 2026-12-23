@@ -135,7 +135,8 @@ export function CleanedBanners({ items, onDismiss }: { items: CleanedBanner[]; o
 export function ReportRow({ report, now }: { report: MyReport; now: string }) {
   const { tag, minutesToClean } = report;
   const what = tagDetails(tag);
-  const note = tag.status === 'cleaned' && minutesToClean !== null
+  const note = tag.test ? 'A test spot. It isn’t in the count.'
+    : tag.status === 'cleaned' && minutesToClean !== null
     ? `Cleaned in ${formatDuration(minutesToClean)}`
     : tag.status === 'not_cleanable' ? closedReasonText(tag.closedReason)
     : tag.status === 'reported' ? 'An admin is taking a look before it goes on the map.'

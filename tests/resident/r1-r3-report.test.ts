@@ -93,7 +93,8 @@ describe('R1 report with a photo', () => {
     expect(html).toContain('Problem: ');
     expect(html).toContain('<svg');
     expect(html).not.toMatch(/overdue|orange|C2410C/i);
-    for (const f of residentFiles()) expect(readFileSync(f, 'utf8'), f).not.toMatch(/text-overdue|bg-overdue|border-overdue/);
+    // The waste card's top level is the one orange fill on these screens (Dom, Dec 22); its words and bars say the same.
+    for (const f of residentFiles().filter((x) => !x.endsWith('WasteCard.tsx'))) expect(readFileSync(f, 'utf8'), f).not.toMatch(/text-overdue|bg-overdue|border-overdue/);
   });
   it('keeps yellow for the brand band, primary actions and the active tab, not for decoration', () => {
     for (const f of residentFiles()) {
@@ -105,7 +106,7 @@ describe('R1 report with a photo', () => {
 
 describe('R2 size and surface chips', () => {
   it('offers the PRD options', () => {
-    expect(SIZE_CHIPS.map((c) => c.value)).toEqual(['small', 'large']);
+    expect(SIZE_CHIPS.map((c) => c.value)).toEqual(['small', 'medium', 'large']);
     expect(SURFACE_CHIPS.map((c) => c.value)).toEqual(['sidewalk', 'tree_pit', 'grass', 'curb']);
   });
   it('marks the chosen chip with aria-pressed and a check, not colour alone', () => {

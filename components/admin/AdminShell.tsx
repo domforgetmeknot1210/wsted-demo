@@ -1,14 +1,13 @@
 'use client';
 // Shared admin header: the mark, More (everything beyond the two lists) and the way back to the map. Gates the page on an
 // admin session.
-// Reset demo shows only once the server says this phone has entered the team passcode (always in the browser build).
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PasscodeDialog } from '@/components/PasscodeDialog';
 import { DemoLocation } from '@/components/resident/DemoLocation';
 import { LoadFailed } from './LoadFailed';
+import { TestSpotsSwitch } from './TestSpotsSwitch';
 import { useStore } from '@/components/useStore';
 import type { TeamAccess } from '@/lib/data/DataStore';
 import { DataError } from '@/lib/data/errors';
@@ -41,9 +40,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [checked, setChecked] = useState(false);
   const [access, setAccess] = useState<TeamAccess>('locked');
   const [asking, setAsking] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [offline, setOffline] = useState(false); // the server did not answer, which is not the same as "not signed in"
-  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -67,28 +64,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   const isAdmin = me?.role === 'admin';
 
-  async function reset() {
-    if (!store) return;
-    setConfirming(false);
-    setBusy(true);
-    setNote(null);
-    try {
-      await store.signInAs(DEMO_ACCOUNTS.admin).catch(() => {}); // demo: the presenter resets as admin
-      await store.resetDemo();
-      await store.signInAs(DEMO_ACCOUNTS.admin);
-      await store.runOverdueScan();
-      await refresh();
-    } catch {
-      setNote('Reset did not finish. Try again.');
-    }
-    setBusy(false);
-  }
-
   async function viewAsAdmin() {
     if (!store) return;
     try { await store.signInAs(DEMO_ACCOUNTS.admin); setNote(null); await refresh(); } catch (e) {
       if (e instanceof DataError && e.code === 'passcode_required') setAsking(true);
-      else setNote('Couldn’t open admin. If this is a new copy of the demo, press Reset demo under More first.');
+      else setNote('Couldn’t open admin. Check your signal, then try again.');
     }
   }
 
@@ -125,15 +105,15 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <button type="button" onClick={() => toMap()} disabled={!store} className="h-11 rounded-[10px] border border-ink bg-card px-5 font-semibold text-ink disabled:opacity-40">Map</button>
         </div>
         {more && (
-          <div id="admin-more" className="absolute inset-x-0 top-full z-30 border-y border-ink bg-card px-4 py-3 text-ink">
+          <div id="admin-more" className="absolute inset-x-0 top-full z-30 max-h-[calc(100dvh-5rem)] overflow-y-auto border-y border-ink bg-card px-4 py-3 text-ink">
             <div className="mx-auto flex max-w-md flex-col">
+              {store && isAdmin && <TestSpotsSwitch store={store} />}
               <nav aria-label="Admin" className="flex flex-col">
                 {NAV.map((n) => {
                   const active = n.href === '/admin' ? pathname === '/admin' : pathname.startsWith(n.href);
                   return <Link key={n.href} href={n.href} onClick={() => setMore(false)} aria-current={active ? 'page' : undefined} className={`${MORE_ITEM} ${active ? 'bg-brand' : ''}`}>{n.label}{n.href === '/admin/feedback' && unread > 0 ? `, ${unread} new` : ''}</Link>;
                 })}
               </nav>
-              {access !== 'locked' && <button type="button" onClick={() => { setMore(false); setConfirming(true); }} disabled={!store || busy} className={`${MORE_ITEM} disabled:opacity-40`}>{busy ? 'Resetting…' : 'Reset demo'}</button>}
               {access === 'unlocked' && <button type="button" onClick={() => toMap(true)} className={MORE_ITEM}>Lock this phone</button>}
               <div className="mt-2">
                 <DemoLocation target={DEMO_SPOT} active={demoSpot} onUse={(p) => { writeDemoLocation(p); setDemoSpot(true); }} onClear={() => { writeDemoLocation(null); setDemoSpot(false); }} />
@@ -144,13 +124,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {asking && store && <PasscodeDialog store={store} onClose={() => setAsking(false)} onUnlocked={() => { setAsking(false); viewAsAdmin(); }} />}
-      {confirming && (
-        <ConfirmDialog title="Reset the demo?" confirmLabel="Reset demo" onConfirm={reset} onClose={() => setConfirming(false)}>
-          {access === 'open'
-            ? 'This replaces everything in this browser with new sample data, including reports made here.'
-            : 'This replaces the sample data for everyone using the demo right now. Reports from real phones stay.'}
-        </ConfirmDialog>
-      )}
       {note && <p role="alert" className="border-b border-rule bg-card px-4 py-2 text-sm md:px-8">{note}</p>}
 
       {!checked ? (

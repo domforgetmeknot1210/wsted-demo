@@ -24,6 +24,10 @@ export const RULES = {
   maxBagsPerDrop: 10,
   maxBagsPerService: 100,
   h3Resolution: 10,
+  /** The waste card on the resident map counts spots this close: about a 5-minute walk. */
+  wasteNearM: 400,
+  /** How many of those spots start each level: mostly clean, watch your step, heavy. */
+  wasteLevels: [1, 4, 10],
   minCleanupsForHexMedian: 3,
   repeatHotspotDays: 4,
 } as const;
