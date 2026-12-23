@@ -1,6 +1,6 @@
 // The small slice of a document database that CoreStore uses. Dexie (browser) and PgDocDb (server, Postgres)
 // both provide it, so the business logic is written once.
-import type { AppNotification, Dropoff, DropoffLog, Photo, Profile, StatusEvent, Tag, Zone } from './types';
+import type { AppNotification, Dropoff, DropoffLog, Feedback, Photo, Profile, StatusEvent, Tag, Zone } from './types';
 
 export interface DocCollection<T> {
   filter(fn: (row: T) => boolean): DocCollection<T>;
@@ -20,6 +20,7 @@ export interface DocTable<T extends { id: string }> {
   add(row: T): Promise<unknown>;
   bulkAdd(rows: T[]): Promise<unknown>;
   put(row: T): Promise<unknown>;
+  delete(id: string): Promise<unknown>;
   toArray(): Promise<T[]>;
   count(): Promise<number>;
   clear(): Promise<unknown>;
@@ -36,6 +37,7 @@ export interface DocDb {
   events: DocTable<StatusEvent>;
   photos: DocTable<Photo>;
   notifications: DocTable<AppNotification>;
+  feedback: DocTable<Feedback>;
   /** Runs `fn` atomically; other writers wait. Reads inside see the transaction's own writes. */
   transaction<R>(mode: 'rw', tables: unknown, fn: () => Promise<R>): Promise<R>;
 }

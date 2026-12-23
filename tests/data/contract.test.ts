@@ -155,7 +155,7 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
   it('only an admin can approve, reject, or mark a spot cleaned or still there', async () => {
     for (const who of ['res', 'con', 'vol']) {
       await store.signInAs(who);
-      for (const p of [store.moderate('old', 'approve'), store.moderate('old', 'reject'), store.markCleaned('old'), store.markStillThere('old')]) expect(await code(p)).toBe('forbidden');
+      for (const act of [() => store.moderate('old', 'approve'), () => store.moderate('old', 'reject'), () => store.markCleaned('old'), () => store.markStillThere('old')]) expect(await code(act())).toBe('forbidden');
     }
   });
 
@@ -389,6 +389,33 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     await store.signInAs('res');
     expect(await code(store.setVolunteer(true))).toBe('forbidden');
     expect((await store.setVolunteer(true, true)).role).toBe('volunteer');
+  });
+
+  it('saves a comment for admins only, newest first, and lets them mark it done or delete it', async () => {
+    await store.signInAs('res');
+    await store.sendFeedback({ kind: 'idea', text: 'More bins' });
+    expect(await code(store.listFeedback())).toBe('forbidden');
+    clock.now = '2026-12-07T12:05:00.000Z';
+    await store.sendFeedback({ kind: 'broken', text: 'It’s "blank"\nand slow' });
+    await store.signInAs('admin');
+    const [a, b] = await store.listFeedback();
+    expect(a).toMatchObject({ kind: 'broken', text: 'It’s "blank"\nand slow', from: 'Rae' });
+    expect(b).toMatchObject({ kind: 'idea', text: 'More bins' });
+    await store.markFeedbackDone(b.id, true);
+    expect((await store.listFeedback())[1].doneAt).toBe(clock.now);
+    await store.markFeedbackDone(b.id, false);
+    expect((await store.listFeedback())[1].doneAt).toBeUndefined();
+    expect(await code(store.markFeedbackDone('nope', true))).toBe('not_found');
+    await store.deleteFeedback(a.id);
+    expect((await store.listFeedback()).map((f) => f.id)).toEqual([b.id]);
+  });
+
+  it('limits comments to 5 an hour, and opens again after the hour', async () => {
+    await store.signInAs('res');
+    for (let i = 0; i < 5; i++) await store.sendFeedback({ kind: 'other', text: `n${i}` });
+    expect(await code(store.sendFeedback({ kind: 'other', text: 'more' }))).toBe('rate_limited');
+    clock.now = '2026-12-07T13:01:00.000Z';
+    expect(await code(store.sendFeedback({ kind: 'other', text: 'more' }))).toBe('ok');
   });
 
   it('only an admin can reset a loaded demo', async () => {

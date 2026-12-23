@@ -26,6 +26,7 @@ const TABLES = {
   events: 'wsted_events',
   photos: 'wsted_photos',
   notifications: 'wsted_notifications',
+  feedback: 'wsted_feedback',
 } as const;
 
 const WRITE_LOCK = 4207; // any constant; all writers share it
@@ -45,6 +46,7 @@ export class PgDocDb {
       events: t(TABLES.events),
       photos: t<Photo>(TABLES.photos, photoHooks(files)),
       notifications: t(TABLES.notifications),
+      feedback: t(TABLES.feedback),
       transaction: <R>(_mode: 'rw', _tables: unknown, fn: () => Promise<R>) => this.transaction(fn),
     } as unknown as DocDb;
   }
@@ -227,6 +229,10 @@ class PgTable<T extends Row> implements DocTable<T> {
     await this.sql`insert into ${this.sql(this.name)} (id, data) values (${r.id}, ${this.json(r)})
       on conflict (id) do update set data = excluded.data, updated_at = now()`;
     return r.id;
+  }
+
+  async delete(id: string) {
+    await this.sql`delete from ${this.sql(this.name)} where id = ${id}`;
   }
 
   async toArray() {

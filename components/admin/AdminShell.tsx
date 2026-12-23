@@ -19,6 +19,7 @@ import { SHOW_CREW } from '@/lib/ui/features';
 
 const NAV = [
   { href: '/admin', label: 'Spots' },
+  { href: '/admin/feedback', label: 'Feedback' },
   { href: '/admin/log', label: 'Live log' },
   { href: '/admin/heatmaps', label: 'Heat maps' },
   { href: '/admin/settings', label: 'Settings' },
@@ -64,6 +65,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return () => { clearTimeout(first); off(); };
   }, [store, refresh]);
 
+  const isAdmin = me?.role === 'admin';
+
   async function reset() {
     if (!store) return;
     setConfirming(false);
@@ -89,6 +92,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     }
   }
 
+  // New comments, counted for the More button. No count while the list can't be read.
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!store || !isAdmin) return;
+    const read = () => { store.listFeedback().then((rows) => setUnread(rows.filter((f) => !f.doneAt).length)).catch(() => setUnread(0)); };
+    const first = setTimeout(read, 0);
+    const off = store.subscribe('feedback', read);
+    return () => { clearTimeout(first); off(); };
+  }, [store, isAdmin]);
+
   /** The map is the resident side, so this phone acts as its own resident there. The passcode is kept unless they lock. */
   async function toMap(lock = false) {
     setMore(false);
@@ -100,8 +113,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     router.push('/r');
   }
 
-  const isAdmin = me?.role === 'admin';
-
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="on-brand relative bg-brand px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] text-on-brand">
@@ -110,7 +121,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <span aria-hidden="true" className="wsted-mark h-[46px] w-[48px]" />
             <span className="text-xl font-bold">Admin</span>
           </Link>
-          <button type="button" aria-expanded={more} aria-controls="admin-more" onClick={() => { setMore(!more); setDemoSpot(!!readDemoLocation()); }} className="ml-auto h-11 px-3 font-semibold underline underline-offset-4">More</button>
+          <button type="button" aria-expanded={more} aria-controls="admin-more" onClick={() => { setMore(!more); setDemoSpot(!!readDemoLocation()); }} className="ml-auto h-11 px-3 font-semibold underline underline-offset-4">More{unread > 0 && <span className="ml-2 inline-flex min-w-6 justify-center rounded-full bg-ink px-1.5 text-sm text-ground no-underline"><span className="sr-only">, new feedback: </span>{unread}</span>}</button>
           <button type="button" onClick={() => toMap()} disabled={!store} className="h-11 rounded-[10px] border border-ink bg-card px-5 font-semibold text-ink disabled:opacity-40">Map</button>
         </div>
         {more && (
@@ -119,7 +130,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <nav aria-label="Admin" className="flex flex-col">
                 {NAV.map((n) => {
                   const active = n.href === '/admin' ? pathname === '/admin' : pathname.startsWith(n.href);
-                  return <Link key={n.href} href={n.href} onClick={() => setMore(false)} aria-current={active ? 'page' : undefined} className={`${MORE_ITEM} ${active ? 'bg-brand' : ''}`}>{n.label}</Link>;
+                  return <Link key={n.href} href={n.href} onClick={() => setMore(false)} aria-current={active ? 'page' : undefined} className={`${MORE_ITEM} ${active ? 'bg-brand' : ''}`}>{n.label}{n.href === '/admin/feedback' && unread > 0 ? `, ${unread} new` : ''}</Link>;
                 })}
               </nav>
               {access !== 'locked' && <button type="button" onClick={() => { setMore(false); setConfirming(true); }} disabled={!store || busy} className={`${MORE_ITEM} disabled:opacity-40`}>{busy ? 'Resetting…' : 'Reset demo'}</button>}

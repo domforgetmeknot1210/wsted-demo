@@ -7,11 +7,11 @@ export type RemoteMethod = Exclude<keyof DataStore, 'subscribe'>;
 export const REMOTE_METHODS: RemoteMethod[] = [
   'whoami', 'signInAs', 'signOut', 'teamAccess', 'unlockTeam', 'lockTeam', 'listProfiles',
   'createTag', 'checkDuplicate', 'confirmDuplicate', 'listPublicMap', 'listMyReports', 'logDrop', 'reportFull',
-  'neighborhoodStats', 'setVolunteer',
+  'neighborhoodStats', 'setVolunteer', 'acceptTerms', 'sendFeedback',
   'setShift', 'listQueue', 'assignTag', 'claimTag', 'releaseTag', 'arrive', 'confirmClean', 'closeNotCleanable',
   'serviceDropoff', 'listNotifications', 'markNotificationsRead',
   'getTag', 'listPhotos',
-  'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'upsertZone', 'upsertDropoff',
+  'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
   'setDropoffStatus', 'metrics', 'heatmap', 'exportCsv',
   'runOverdueScan', 'runClaimExpiry', 'resetDemo', 'simulate',
 ];
@@ -24,7 +24,7 @@ export const PUBLIC_METHODS: RemoteMethod[] = [
   'whoami', 'signInAs', 'signOut', 'teamAccess', 'unlockTeam', 'lockTeam',
   'createTag', 'checkDuplicate', 'confirmDuplicate', 'listPublicMap', 'listMyReports', 'logDrop', 'reportFull',
   'neighborhoodStats', 'setVolunteer', 'listNotifications', 'markNotificationsRead', 'getTag',
-  'listDropoffs', 'listZones',
+  'listDropoffs', 'listZones', 'acceptTerms', 'sendFeedback',
 ];
 
 export const needsPasscode = (method: RemoteMethod) => !PUBLIC_METHODS.includes(method);

@@ -2,7 +2,7 @@
 // Postgres (lib/server/PgDocDb.ts) for the shared Supabase build. Storage, session and live updates are plugged in.
 import type { DocDb } from './docdb';
 import type {
-  Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, NotificationType, Period, Photo, PhotoKind,
+  Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, NotificationType, Period, Photo, PhotoKind,
   Point, Profile, PublicTag, SeedData, StatusEvent, Tag, TagSize, TagSurface, Zone,
 } from './types';
 import type {
@@ -12,6 +12,8 @@ import { DataError } from './errors';
 import { RULES } from '@/lib/rules/config';
 import { withGreenpoint } from '@/lib/geo/neighborhood';
 import { distanceM, h3For, reportZone, withinOnSiteRadius } from '@/lib/rules/geo';
+import { cleanFeedback } from '@/lib/rules/feedback';
+import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
 import { claimExpired, isOverdue, minutesToClean, needsRealert, visibleOnPublicMap } from '@/lib/rules/sla';
 import { ACTIVE_TAG_STATUSES, newId, reportTag, transitionDropoff, transitionTag } from '@/lib/rules/stateMachine';
@@ -328,6 +330,25 @@ export class CoreStore implements DataStore {
     return next;
   }
 
+  async acceptTerms(version: string) {
+    const me = await this.actor();
+    if (version !== TERMS_VERSION) throw new DataError('conflict', 'Those terms have changed');
+    await this.db.profiles.where('id').equals(me.id).modify((p) => { p.termsVersion = version; p.termsAcceptedAt = this.now(); });
+  }
+
+  async sendFeedback(input: { kind: FeedbackKind; text: string }) {
+    const me = await this.actor();
+    const clean = cleanFeedback(input);
+    if (!clean) throw new DataError('bad_feedback', 'Pick what it is about and write a comment');
+    const now = this.now();
+    await this.db.transaction('rw', this.db.feedback, async () => {
+      const lastHour = await this.db.feedback.where('userId').equals(me.id).filter((f) => f.at >= addMinutes(now, -60)).count();
+      if (lastHour >= RULES.feedbackPerHour) throw new DataError('rate_limited', 'Too many comments in the last hour');
+      await this.db.feedback.add({ id: newId('fb'), ...clean, at: now, userId: me.id });
+    });
+    this.emit({ channel: 'feedback' });
+  }
+
   // ---------- contractor and volunteer ----------
 
   async setShift(on: boolean) {
@@ -565,6 +586,26 @@ export class CoreStore implements DataStore {
     return saved;
   }
 
+  async listFeedback(): Promise<FeedbackRow[]> {
+    await this.need(['admin']);
+    const [rows, people] = await Promise.all([this.db.feedback.toArray(), this.db.profiles.toArray()]);
+    const names = new Map(people.map((p) => [p.id, p.displayName]));
+    return rows.sort((a, b) => b.at.localeCompare(a.at)).map((f) => ({ ...f, from: names.get(f.userId) ?? 'Unknown phone' }));
+  }
+
+  async markFeedbackDone(id: string, done: boolean) {
+    await this.need(['admin']);
+    const n = await this.db.feedback.where('id').equals(id).modify((f) => { if (done) f.doneAt = this.now(); else delete f.doneAt; });
+    if (!n) throw new DataError('not_found', 'No such comment');
+    this.emit({ channel: 'feedback' });
+  }
+
+  async deleteFeedback(id: string) {
+    await this.need(['admin']);
+    await this.db.feedback.delete(id);
+    this.emit({ channel: 'feedback' });
+  }
+
   async upsertZone(zone: Zone) {
     await this.need(['admin']);
     await this.db.zones.put(zone);
@@ -700,6 +741,8 @@ export class CoreStore implements DataStore {
       await db.events.bulkAdd([...data.events, ...keep.events]);
       if (keep.photos.length) await db.photos.bulkAdd(keep.photos);
     });
+    // In the browser build everything here is this browser's own. In the shared build comments are real people's: they stay.
+    if (!this.keepLiveOnReset) await db.feedback.clear();
     this.emit({ channel: 'tags' });
     this.emit({ channel: 'dropoffs' });
     this.emit({ channel: 'profiles' });

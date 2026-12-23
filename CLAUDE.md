@@ -31,6 +31,8 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | Cleaned tag fade on public map | 24 h |
 | New-reporter moderation | off (0): a report shows on the map right away; an admin checks each one and can reject it |
 | Report rate limit | 10 per hour |
+| Feedback limit | 5 comments an hour from one phone |
+| Terms | shown once per phone, again when `TERMS_VERSION` changes (`lib/rules/terms.ts`, draft until a lawyer reads it) |
 
 ## Design rules
 

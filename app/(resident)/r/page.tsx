@@ -79,7 +79,11 @@ export default function ResidentHome() {
 
       <div className="relative z-10 -mt-5 flex flex-col rounded-t-[20px] bg-card px-5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-5">
         <PhotoButton className={BTN_PRIMARY} onPhoto={(f) => { leavePhoto(f); router.push('/r/report'); }}><CameraIcon />Log waste</PhotoButton>
-        <Link href="/r/reports" className={`mx-auto flex min-h-12 items-center px-4 font-semibold underline underline-offset-4 ${FOCUS}`}>My spots</Link>
+        <nav aria-label="More" className="flex justify-between">
+          {([['/r/reports', 'My spots'], ['/r/feedback', 'Feedback'], ['/r/about', 'About']] as const).map(([href, label]) => (
+            <Link key={href} href={href} className={`flex min-h-12 items-center px-3 font-semibold underline underline-offset-4 ${FOCUS}`}>{label}</Link>
+          ))}
+        </nav>
       </div>
     </main>
   );

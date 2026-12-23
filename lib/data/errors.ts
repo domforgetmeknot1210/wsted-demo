@@ -8,6 +8,8 @@ export type DataErrorCode =
   | 'forbidden'
   | 'conflict'
   | 'bad_photo'
+  /** Feedback with no category or no words. */
+  | 'bad_feedback'
   /** Crew and admin calls in the shared build, until the team passcode has been entered on this phone. */
   | 'passcode_required'
   | 'passcode_wrong'

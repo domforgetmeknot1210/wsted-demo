@@ -16,6 +16,7 @@ export type DropoffStatus = 'available' | 'full' | 'out_of_service';
 
 export type TagSize = 'small' | 'large';
 export type TagSurface = 'sidewalk' | 'tree_pit' | 'grass' | 'curb';
+export type FeedbackKind = 'broken' | 'idea' | 'wrong_spot' | 'privacy' | 'other';
 export type ClosedReason = 'not_found' | 'inaccessible' | 'hazardous';
 
 export interface Point {
@@ -34,9 +35,27 @@ export interface Profile {
   /** When the volunteer accepted the code of conduct (R8). */
   volunteerAcceptedAt?: string;
   reportCount: number;
+  /** Which version of the terms this account agreed to, and when. */
+  termsVersion?: string;
+  termsAcceptedAt?: string;
   /** A real person's own account in the shared build (one per device), not a generated demo account. */
   live?: boolean;
 }
+
+/** One comment from the Feedback form. Only admins read it. */
+export interface Feedback {
+  id: string;
+  kind: FeedbackKind;
+  text: string;
+  at: string;
+  /** The phone's own account, so a comment can be matched to its logs, e.g. when someone asks to have them removed. */
+  userId: string;
+  /** When an admin marked it done. */
+  doneAt?: string;
+}
+
+/** What the admin list shows: the comment and the account's made-up name ("Neighbor 3F2A"). */
+export interface FeedbackRow extends Feedback { from: string }
 
 export interface Zone {
   id: string;

@@ -17,6 +17,9 @@ export const RULES = {
   /** How many of a new reporter's first reports wait for an admin before they show. 0: every report shows right away, and an admin checks it after (Dom, Dec 22). */
   newReporterModeration: 0,
   reportRateLimitPerHour: 10,
+  /** Comments one phone can send in an hour, to keep out spam. */
+  feedbackPerHour: 5,
+  feedbackMaxLength: 1000,
   /** Bags one resident can log in one drop, and one crew service can record. Larger values are capped. */
   maxBagsPerDrop: 10,
   maxBagsPerService: 100,

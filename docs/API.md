@@ -34,6 +34,9 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `reportFull(dropoffId)` | Resident, contractor | Drop-off to Full, alerts zone | | R6, C3 |
 | `neighborhoodStats(period)` | Resident | Cleaned, cleaned by neighbors, bags dropped off | | R7 |
 | `setVolunteer(on, acceptedCodeOfConduct?)` | Resident | Toggles volunteer role; turning on needs the code of conduct accepted and, in the shared build, the team passcode | `forbidden`, `passcode_required` | R8 |
+| `acceptTerms(version)` | Resident | Records the version of the terms and the time on the phone's own account | `conflict` | |
+| `sendFeedback({ kind, text })` | Resident | Saves a comment for the team; up to 5 an hour from one phone | `bad_feedback`, `rate_limited` | |
+| `listFeedback()`, `markFeedbackDone(id, done)`, `deleteFeedback(id)` | Admin | Comments, newest first, with the phone's made-up name | `forbidden`, `passcode_required` | |
 | `setShift(on)` | Contractor | Toggles `onShift` | | C1 |
 | `listQueue()` | Contractor, volunteer | Assigned first, then open in zone (contractor) or radius (volunteer), by age then distance | | C2, V1 |
 | `assignTag(tagId, userId)` | Admin, contractor (self) | Open or Overdue to Assigned | `bad_transition` | A2, C4 |

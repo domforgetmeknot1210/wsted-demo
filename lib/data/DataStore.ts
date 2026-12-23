@@ -1,7 +1,7 @@
 // The one interface screens use for data. Frozen after Phase 1: change it only with a note in the PR.
 // Story IDs refer to the PRD; see docs/API.md for the full table.
 import type {
-  AppNotification, Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, Period, Photo, Point, Profile, PublicTag,
+  AppNotification, Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
   StatusEvent, Tag, TagSize, TagSurface, Zone,
 } from './types';
 import type { Metrics } from '@/lib/rules/metrics';
@@ -25,7 +25,7 @@ export interface QueueItem {
   ageMinutes: number;
 }
 
-export type Channel = 'tags' | 'dropoffs' | 'notifications' | 'profiles' | 'zones' | 'session' | 'all';
+export type Channel = 'tags' | 'dropoffs' | 'notifications' | 'profiles' | 'zones' | 'feedback' | 'session' | 'all';
 
 export interface MetricsFilters { zoneId?: string }
 export interface ChangeMessage { channel: Exclude<Channel, 'all'>; id?: string }
@@ -58,6 +58,11 @@ export interface DataStore {
   neighborhoodStats(period: Period): Promise<NeighborhoodStats>;
   /** Turning volunteering on needs the code of conduct accepted (R8) and, in the shared build, the team passcode. */
   setVolunteer(on: boolean, acceptedCodeOfConduct?: boolean): Promise<Profile>;
+
+  /** Records which version of the terms this phone agreed to. */
+  acceptTerms(version: string): Promise<void>;
+  /** A comment for the WSTED team. Up to 5 an hour from one phone. */
+  sendFeedback(input: { kind: FeedbackKind; text: string }): Promise<void>;
 
   // Contractor and volunteer (C1–C7, V1–V3)
   setShift(on: boolean): Promise<Profile>;
@@ -93,6 +98,10 @@ export interface DataStore {
   markCleaned(tagId: string): Promise<Tag>;
   /** An admin looked and the waste is still there. The status stays; the map shows when. */
   markStillThere(tagId: string): Promise<Tag>;
+  /** Comments from the Feedback form, newest first. */
+  listFeedback(): Promise<FeedbackRow[]>;
+  markFeedbackDone(id: string, done: boolean): Promise<void>;
+  deleteFeedback(id: string): Promise<void>;
   upsertZone(zone: Zone): Promise<Zone>;
   /** Adds or moves a drop-off. Status is not set here; use setDropoffStatus. */
   upsertDropoff(dropoff: Omit<Dropoff, 'status' | 'lastServicedAt'> & { status?: DropoffStatus }): Promise<Dropoff>;
