@@ -47,6 +47,14 @@ describe('the intro page', () => {
     expect(button('Continue')!.disabled).toBe(true);
     expect((await store.whoami())!.termsVersion).toBeUndefined();
   });
+  it('says who it is for, how it works and what it will not do, with no line about clean-ups', async () => {
+    await open();
+    await until(box);
+    expect(text()).toContain('turn a small action into a large impact');
+    expect([...document.querySelectorAll('ol li')]).toHaveLength(3);
+    expect([...document.querySelectorAll('ul li')]).toHaveLength(4);
+    expect(text()).not.toMatch(/gets? cleaned/);
+  });
   it('lets someone in once they tick the box, and records it on the phone and the account', async () => {
     await open();
     await until(box);

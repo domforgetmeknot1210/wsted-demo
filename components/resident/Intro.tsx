@@ -1,6 +1,6 @@
 'use client';
-// The page after Enter: what WSTED is, what it will and won't do, and the terms. Every promise here must be true of the
-// app (checked Dec 22); change the words when the app changes.
+// The page after Enter: what WSTED is, how it works, what it won't do, and the terms. Every promise here must be true of the
+// app (checked Dec 22, again after Dom's edits that night); change the words when the app changes.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { TERMS } from '@/lib/rules/terms';
@@ -9,14 +9,17 @@ const STUDIO = 'https://itsthewaterboys.com';
 const RING = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-card';
 const BAR = `flex h-[60px] w-full shrink-0 items-center justify-center rounded-[10px] bg-card text-lg font-semibold text-ink disabled:opacity-45 ${RING}`;
 
-const WILL = [
-  'Put your spot on the map right away. Our team checks it after.',
-  'Show your photo only to our team, and delete it after a day.',
+const STEPS = [
+  'Take a photo of the waste.',
+  'Check the spot and send it.',
+  'It goes on the public map right away, and our team checks it.',
 ];
+// "Personal" matters: the places and times of waste are public, and may later go to 311 or a waste company.
 const WONT = [
+  'Track where you go. We only save the spots you log.',
+  'Sell your personal data.',
+  'Make your photo public. Only our team can see it.',
   'Ask for your name or email.',
-  'Track you between logs. We save the place where you log waste, and that place is public.',
-  'Promise that every spot gets cleaned. We’re still learning.',
 ];
 
 /** Full-screen black, like the opening screen before it. The phone's own top bar goes black with it. */
@@ -64,12 +67,12 @@ export function Intro({ onAgree }: { onAgree?: () => void }) {
     <Dark>
       <span role="img" aria-label="WSTED" className="wsted-mark h-[60px] w-[62px]" />
       <h1 className="mt-4 text-[28px] font-semibold leading-[1.12] tracking-tight">A community project for cleaner streets</h1>
-      <p className="mt-3">WSTED is a community app and service for dog waste. Neighbors log what they see, and the map is open to everyone. It’s a prototype from the WaterBoys. We want to learn how a neighborhood can look after its streets together, and help make pet waste a bigger priority for the city.</p>
+      <p className="mt-3">WSTED is a community app and service for dog waste. It’s for neighbors, and anyone who cares about their community and wants to turn a small action into a large impact. Together, we can make pet waste a bigger priority for the city. It’s a prototype from the WaterBoys.</p>
 
-      <h2 className="mt-5 font-semibold">WSTED will</h2>
-      <ul className="mt-1.5 flex flex-col gap-2 text-[15px] leading-snug">
-        {WILL.map((t) => <li key={t} className="flex gap-3"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" className="mt-0.5 shrink-0"><path d="M2.5 8.5l3.6 3.6L13.5 4" /></svg>{t}</li>)}
-      </ul>
+      <h2 className="mt-5 font-semibold">How it works</h2>
+      <ol className="mt-1.5 flex list-decimal flex-col gap-1.5 pl-5 text-[15px] leading-snug marker:font-semibold">
+        {STEPS.map((t) => <li key={t} className="pl-2">{t}</li>)}
+      </ol>
       <h2 className="mt-4 font-semibold">WSTED won’t</h2>
       <ul className="mt-1.5 flex flex-col gap-2 text-[15px] leading-snug">
         {WONT.map((t) => <li key={t} className="flex gap-3"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="2.2" className="mt-0.5 shrink-0"><path d="M3 8h10" /></svg>{t}</li>)}
