@@ -1,9 +1,11 @@
 // The shared build's one data endpoint. Phones send { method, args }; the server runs the same DataStore logic
-// over Postgres, so a modified phone cannot skip a rule. Only listed methods can be called.
+// over Postgres, so a modified phone cannot skip a rule. Only listed methods can be called, and everything beyond the
+// resident's own needs the team passcode, checked here on every call before the database is touched.
 import { after } from 'next/server';
 import { DataError } from '@/lib/data/errors';
-import { broadcast, callerStore, hostedConfigured, resolveSignIn, runJobsIfDue } from '@/lib/server/hosted';
-import { decodeArgs, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
+import { broadcast, callerStore, hostedConfigured, PASSCODE_REQUIRED, resolveSignIn, runJobs } from '@/lib/server/hosted';
+import { clearTeamCookie, hasTeamPass, unlockTeam } from '@/lib/server/teamPass';
+import { decodeArgs, needsPasscode, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
 
 export const maxDuration = 30;
 
@@ -19,11 +21,17 @@ export async function POST(req: Request) {
   if (!REMOTE_METHODS.includes(method)) return Response.json({ ok: false, code: 'not_found', message: 'Unknown method' }, { status: 404 });
 
   try {
-    const caller = await callerStore(device, req.headers.get('x-wsted-as'));
     const args = decodeArgs(body.args ?? []);
+    const team = hasTeamPass(req, device);
+    if (method === 'teamAccess') return Response.json({ ok: true, result: team ? 'unlocked' : 'locked' });
+    if (method === 'unlockTeam') return Response.json({ ok: true, result: null }, { headers: { 'Set-Cookie': await unlockTeam(req, device, args[0]) } });
+    if (method === 'lockTeam') return Response.json({ ok: true, result: null }, { headers: { 'Set-Cookie': clearTeamCookie() } });
+    if (!team && (needsPasscode(method) || (method === 'setVolunteer' && args[0]))) throw new DataError('passcode_required', PASSCODE_REQUIRED);
+
+    const caller = await callerStore(device, req.headers.get('x-wsted-as'), team);
     let result: unknown;
     if (method === 'signInAs') {
-      const p = await resolveSignIn(caller, String(args[0]));
+      const p = await resolveSignIn(caller, String(args[0]), team);
       result = p;
     } else {
       const fn = (caller.store as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[method];
@@ -33,7 +41,7 @@ export async function POST(req: Request) {
     caller.changes.length = 0;
     await broadcast(changes);
     after(async () => {
-      try { await runJobsIfDue(caller.store); await broadcast(caller.changes); } catch { /* next request retries */ }
+      try { await runJobs(caller.store); await broadcast(caller.changes); } catch { /* next request retries */ }
     });
     return Response.json({ ok: true, result: result ?? null });
   } catch (e) {

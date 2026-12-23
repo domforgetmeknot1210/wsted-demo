@@ -2,6 +2,7 @@
 // R8: account, volunteer toggle with a code of conduct to accept.
 import { useState } from 'react';
 import Link from 'next/link';
+import { PasscodeDialog } from '@/components/PasscodeDialog';
 import { RoleSwitcher } from '@/components/RoleSwitcher';
 import { ConductCard, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
 import { errorMessage } from '@/components/resident/helpers';
@@ -14,6 +15,7 @@ export default function ProfilePage() {
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const isVolunteer = me?.role === 'volunteer';
 
@@ -22,7 +24,8 @@ export default function ProfilePage() {
     setBusy(true); setError(null);
     try { await store.setVolunteer(on, ok); setReading(false); setAccepted(false); await refresh(); }
     catch (e) {
-      setError(e instanceof DataError && e.code === 'forbidden' ? 'To volunteer, accept the code of conduct first.' : errorMessage(e));
+      if (e instanceof DataError && e.code === 'passcode_required') setAsking(true);
+      else setError(e instanceof DataError && e.code === 'forbidden' ? 'To volunteer, accept the code of conduct first.' : errorMessage(e));
     } finally { setBusy(false); }
   }
 
@@ -67,7 +70,7 @@ export default function ProfilePage() {
                   className={`flex h-11 w-[72px] shrink-0 items-center rounded-full border border-ink px-1 disabled:opacity-40 ${FOCUS} ${isVolunteer ? 'justify-end bg-ink' : 'justify-start bg-card'}`}
                 >
                   <span className="sr-only">{isVolunteer ? 'On' : 'Off'}</span>
-                  <span aria-hidden="true" className={`flex size-8 items-center justify-center rounded-full font-mono text-[10px] ${isVolunteer ? 'bg-ground text-ink' : 'bg-ink text-ground'}`}>{isVolunteer ? 'ON' : 'OFF'}</span>
+                  <span aria-hidden="true" className={`flex size-8 items-center justify-center rounded-full font-mono text-[12px] ${isVolunteer ? 'bg-ground text-ink' : 'bg-ink text-ground'}`}>{isVolunteer ? 'ON' : 'OFF'}</span>
                 </button>
               </div>
               <p className="text-sm leading-snug text-quiet">
@@ -81,6 +84,8 @@ export default function ProfilePage() {
 
             {reading && !isVolunteer && <ConductCard accepted={accepted} onToggleAccept={setAccepted} onConfirm={() => set(true, true)} busy={busy} />}
             {error && <ErrorNote>{error}</ErrorNote>}
+            {/* Only turning volunteering on asks for the passcode, after the code of conduct is accepted. */}
+            {asking && store && <PasscodeDialog store={store} onClose={() => setAsking(false)} onUnlocked={() => { setAsking(false); set(true, true); }} />}
           </>
         )}
       </div>

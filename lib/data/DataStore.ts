@@ -1,8 +1,8 @@
 // The one interface screens use for data. Frozen after Phase 1: change it only with a note in the PR.
 // Story IDs refer to the PRD; see docs/API.md for the full table.
 import type {
-  AppNotification, Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, Period, Photo, Point, Profile, PublicTag,
-  StatusEvent, Tag, TagSize, TagSurface, Zone,
+  AppNotification, Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
+  StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type { Metrics } from '@/lib/rules/metrics';
 
@@ -25,30 +25,45 @@ export interface QueueItem {
   ageMinutes: number;
 }
 
-export type Channel = 'tags' | 'dropoffs' | 'notifications' | 'profiles' | 'zones' | 'session' | 'all';
+export type Channel = 'tags' | 'dropoffs' | 'notifications' | 'profiles' | 'zones' | 'feedback' | 'session' | 'all';
 
 export interface MetricsFilters { zoneId?: string }
 export interface ChangeMessage { channel: Exclude<Channel, 'all'>; id?: string }
+
+/** 'open': no passcode in this build (browser only). Shared build: 'locked' until this phone enters the team passcode. */
+export type TeamAccess = 'open' | 'locked' | 'unlocked';
 
 export interface DataStore {
   // Session (demo: pick an account; Supabase: magic link)
   whoami(): Promise<Profile | null>;
   signInAs(userId: string): Promise<Profile>;
   signOut(): Promise<void>;
+  /** May this phone act as crew or admin? The server decides; screens only use this to choose what to show. */
+  teamAccess(): Promise<TeamAccess>;
+  unlockTeam(passcode: string): Promise<void>;
+  /** Forgets the passcode on this phone, e.g. before handing it back. */
+  lockTeam(): Promise<void>;
   listProfiles(role?: Profile['role']): Promise<Profile[]>;
 
   // Resident (R1–R8)
-  createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface }): Promise<Tag>;
+  createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean }): Promise<Tag>;
   /** Active tags nearby, as public records: no reporter, nothing awaiting moderation. */
   checkDuplicate(point: Point): Promise<PublicTag[]>;
-  confirmDuplicate(tagId: string): Promise<Tag>;
+  /** Returns the public record: whoever confirms never learns who reported it. */
+  confirmDuplicate(tagId: string): Promise<PublicTag & { duplicateCount: number }>;
+  /** Test spots are left out unless an admin has them on. A phone always gets its own. */
   listPublicMap(bounds?: Bounds): Promise<{ tags: PublicTag[]; dropoffs: Dropoff[] }>;
   listMyReports(): Promise<MyReport[]>;
   logDrop(dropoffId: string, point: Point, bags?: number): Promise<DropoffLog>;
   reportFull(dropoffId: string): Promise<Dropoff>;
   neighborhoodStats(period: Period): Promise<NeighborhoodStats>;
-  /** Turning volunteering on needs the code of conduct accepted (R8). */
+  /** Turning volunteering on needs the code of conduct accepted (R8) and, in the shared build, the team passcode. */
   setVolunteer(on: boolean, acceptedCodeOfConduct?: boolean): Promise<Profile>;
+
+  /** Records which version of the terms this phone agreed to. */
+  acceptTerms(version: string): Promise<void>;
+  /** A comment for the WSTED team. Up to 5 an hour from one phone. */
+  sendFeedback(input: { kind: FeedbackKind; text: string }): Promise<void>;
 
   // Contractor and volunteer (C1–C7, V1–V3)
   setShift(on: boolean): Promise<Profile>;
@@ -57,7 +72,8 @@ export interface DataStore {
   claimTag(tagId: string): Promise<Tag>;
   /** The assignee hands a tag back: Assigned to Open. */
   releaseTag(tagId: string): Promise<Tag>;
-  arrive(tagId: string, point: Point): Promise<Tag>;
+  /** `locationWrong`: the phone's location is off, so skip the distance check, flag the tag and require an after photo. */
+  arrive(tagId: string, point: Point, opts?: { locationWrong?: boolean }): Promise<Tag>;
   confirmClean(tagId: string, photo: Blob | undefined, point: Point): Promise<Tag>;
   closeNotCleanable(tagId: string, reason: ClosedReason, note?: string): Promise<Tag>;
   serviceDropoff(dropoffId: string, photo: Blob | undefined, bags: number, point: Point): Promise<Dropoff>;
@@ -77,7 +93,21 @@ export interface DataStore {
   listDropoffLogs(filter?: { dropoffId?: string; period?: Period }): Promise<DropoffLog[]>;
   listZones(): Promise<Zone[]>;
   listEvents(period?: Period): Promise<StatusEvent[]>;
-  moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate'): Promise<Tag>;
+  /** Approve: an admin has looked and it is real, and may rate it. Reject: it comes off the map. Works on a report that already shows. */
+  moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate', rating?: TagRating): Promise<Tag>;
+  /** Marks a spot as a test, which also counts as checked, or as real again. */
+  markTest(tagId: string, test: boolean): Promise<Tag>;
+  getTestSpots(): Promise<TestSpots>;
+  /** Puts test spots on everyone's map, or takes them off. */
+  setTestSpots(shown: boolean): Promise<void>;
+  /** An admin saw that the waste is gone. The person who reported it hears about it. */
+  markCleaned(tagId: string): Promise<Tag>;
+  /** An admin looked and the waste is still there. The status stays; the map shows when. */
+  markStillThere(tagId: string): Promise<Tag>;
+  /** Comments from the Feedback form, newest first. */
+  listFeedback(): Promise<FeedbackRow[]>;
+  markFeedbackDone(id: string, done: boolean): Promise<void>;
+  deleteFeedback(id: string): Promise<void>;
   upsertZone(zone: Zone): Promise<Zone>;
   /** Adds or moves a drop-off. Status is not set here; use setDropoffStatus. */
   upsertDropoff(dropoff: Omit<Dropoff, 'status' | 'lastServicedAt'> & { status?: DropoffStatus }): Promise<Dropoff>;
@@ -87,7 +117,7 @@ export interface DataStore {
   heatmap(layer: HeatmapLayer, period: Period): Promise<HeatCell[]>;
   exportCsv(period: Period): Promise<string>;
 
-  // Jobs (run by pg_cron in Supabase; by the admin tab in the browser build)
+  // Jobs (on a schedule in the shared build, app/api/jobs; by the admin tab in the browser build)
   runOverdueScan(): Promise<number>;
   runClaimExpiry(): Promise<number>;
 

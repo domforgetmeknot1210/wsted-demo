@@ -8,7 +8,7 @@ import { useStore } from '@/components/useStore';
 import type { HeatCell, HeatmapLayer } from '@/lib/data/DataStore';
 import type { Zone } from '@/lib/data/types';
 import type { Metrics } from '@/lib/rules/metrics';
-import { zoneFor } from '@/lib/rules/geo';
+import { reportZone } from '@/lib/rules/geo';
 import { RULES } from '@/lib/rules/config';
 import { zoneBelowTarget } from '@/lib/rules/sla';
 
@@ -97,7 +97,7 @@ export default function HeatmapsPage() {
   const days = period.days;
   const zoneName = (c: HeatCell) => {
     const [lat, lng] = cellToLatLng(c.h3);
-    return zoneFor({ lat, lng }, zones)?.name ?? 'Outside zones';
+    return reportZone({ lat, lng }, zones)?.name ?? 'Outside zones';
   };
   const split = overall ? overall.cleanedByContractors + overall.cleanedByVolunteers : 0;
 
@@ -178,7 +178,7 @@ export default function HeatmapsPage() {
                 const [lat, lng] = cellToLatLng(h.h3);
                 return (
                   <li key={h.h3} className="flex flex-wrap justify-between gap-2">
-                    <span>{zoneFor({ lat, lng }, zones)?.name ?? 'Outside zones'} · <span className="font-mono text-xs">{lat.toFixed(4)}, {lng.toFixed(4)}</span></span>
+                    <span>{reportZone({ lat, lng }, zones)?.name ?? 'Outside zones'} · <span className="font-mono text-xs">{lat.toFixed(4)}, {lng.toFixed(4)}</span></span>
                     <span className="label">{h.days} of {days} days</span>
                   </li>
                 );

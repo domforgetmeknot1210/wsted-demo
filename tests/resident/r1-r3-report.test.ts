@@ -8,7 +8,7 @@ import { DataError } from '@/lib/data/errors';
 import type { DataErrorCode } from '@/lib/data/errors';
 import type { PublicTag } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
-import { zoneFor, insideDemoArea } from '@/lib/rules/geo';
+import { zoneFor, insideServiceArea } from '@/lib/rules/geo';
 import { DEMO_SPOT, isDemoMode } from '@/lib/ui/demo';
 import { ZONES } from '@/lib/geo/williamsburg';
 import { ChipGroup, DuplicateCard, ErrorNote } from '@/components/resident/ui';
@@ -59,12 +59,11 @@ describe('R1 report with a photo', () => {
     expect(errorMessage(new DataError('too_far', 'x', { distanceM: 62 }))).toContain('62 m');
   });
   it('demo location is the shared DEMO_SPOT: inside Williamsburg and inside a zone', () => {
-    expect(insideDemoArea(DEMO_SPOT)).toBe(true);
+    expect(insideServiceArea(DEMO_SPOT)).toBe(true);
     expect(zoneFor(DEMO_SPOT, ZONES)).toBeDefined();
   });
-  it('the report screen offers DEMO_SPOT, not the map centre, and keeps no private demo key or flag', () => {
-    const report = readFileSync('app/(resident)/r/report/page.tsx', 'utf8');
-    expect(report).toContain('target={DEMO_SPOT}');
+  it('the admin side offers DEMO_SPOT, and the resident screens keep no private demo key or flag', () => {
+    expect(readFileSync('components/admin/AdminShell.tsx', 'utf8')).toContain('target={DEMO_SPOT}');
     for (const f of residentFiles()) {
       const src = readFileSync(f, 'utf8');
       expect(src, f).not.toMatch(/DEMO_POINT|nearPoint|isDemoEnabled|DEMO_ENABLED|wsted\.demoLoc/);
@@ -81,12 +80,11 @@ describe('R1 report with a photo', () => {
     expect(report).toMatch(/if \(urlRef\.current\) URL\.revokeObjectURL\(urlRef\.current\);\s*urlRef\.current = file/);
     expect(report).toMatch(/useEffect\(\(\) => \(\) => \{ if \(urlRef\.current\) URL\.revokeObjectURL/);
   });
-  it('is three taps from home to a sent report: Report waste, Take photo, Send report', () => {
+  it('goes from the map to the camera in one tap, and has one more button: Send', () => {
     const home = readFileSync('app/(resident)/r/page.tsx', 'utf8');
     const report = readFileSync('app/(resident)/r/report/page.tsx', 'utf8');
-    expect(home).toMatch(/href="\/r\/report"[^>]*>Report waste</);
-    expect(report).toContain("'Take photo'");
-    expect(report).toContain("'Send report'");
+    expect(home).toMatch(/<PhotoButton [^\n]*leavePhoto\(f\); router\.push\('\/r\/report'\)[^\n]*Log waste<\/PhotoButton>/);
+    expect(report).toContain("'Sending…' : 'Send'");
     expect(report).not.toMatch(/step|wizard|Next</i); // one screen, no extra step
   });
   it('shows errors in ink with an icon and the word Problem, never orange', () => {
@@ -95,7 +93,8 @@ describe('R1 report with a photo', () => {
     expect(html).toContain('Problem: ');
     expect(html).toContain('<svg');
     expect(html).not.toMatch(/overdue|orange|C2410C/i);
-    for (const f of residentFiles()) expect(readFileSync(f, 'utf8'), f).not.toMatch(/text-overdue|bg-overdue|border-overdue/);
+    // The waste card's top level is the one orange fill on these screens (Dom, Dec 22); its words and bars say the same.
+    for (const f of residentFiles().filter((x) => !x.endsWith('WasteCard.tsx'))) expect(readFileSync(f, 'utf8'), f).not.toMatch(/text-overdue|bg-overdue|border-overdue/);
   });
   it('keeps yellow for the brand band, primary actions and the active tab, not for decoration', () => {
     for (const f of residentFiles()) {
@@ -107,7 +106,7 @@ describe('R1 report with a photo', () => {
 
 describe('R2 size and surface chips', () => {
   it('offers the PRD options', () => {
-    expect(SIZE_CHIPS.map((c) => c.value)).toEqual(['small', 'large']);
+    expect(SIZE_CHIPS.map((c) => c.value)).toEqual(['small', 'medium', 'large']);
     expect(SURFACE_CHIPS.map((c) => c.value)).toEqual(['sidewalk', 'tree_pit', 'grass', 'curb']);
   });
   it('marks the chosen chip with aria-pressed and a check, not colour alone', () => {

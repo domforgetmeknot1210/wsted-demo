@@ -1,7 +1,7 @@
 import { latLngToCell } from 'h3-js';
 import type { Point, Zone } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
-import { DEMO_AREA } from '@/lib/geo/williamsburg';
+import { SERVICE_AREA } from '@/lib/geo/neighborhood';
 
 const R = 6371008.8; // mean Earth radius, metres
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -29,14 +29,40 @@ export function zoneFor(p: Point, zones: Zone[]): Zone | undefined {
   return zones.find((z) => pointInPolygon(p, z.polygon));
 }
 
-export function insideDemoArea(p: Point): boolean {
-  return pointInPolygon(p, DEMO_AREA);
+/** Williamsburg and Greenpoint. Reports outside it are refused with `outside_area`. */
+export function insideServiceArea(p: Point): boolean {
+  return pointInPolygon(p, SERVICE_AREA);
+}
+
+/** Metres from a point to the nearest edge of a ring. Flat-earth maths, which is plenty at this size. */
+function distanceToRingM(p: Point, ring: [number, number][]): number {
+  const k = Math.cos(rad(p.lat));
+  const xy = ring.map(([lng, lat]) => [rad(lng - p.lng) * k * R, rad(lat - p.lat) * R]);
+  return Math.min(...xy.slice(1).map(([bx, by], i) => {
+    const [ax, ay] = xy[i];
+    const dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(ax + t * dx, ay + t * dy);
+  }));
+}
+
+/** The zone a report belongs to. The zones are rough boxes with gaps at the edges, so inside the area the nearest one takes it. */
+export function reportZone(p: Point, zones: Zone[]): Zone | undefined {
+  if (!insideServiceArea(p)) return undefined;
+  return zoneFor(p, zones) ?? [...zones].sort((a, b) => distanceToRingM(p, a.polygon) - distanceToRingM(p, b.polygon))[0];
 }
 
 export function h3For(p: Point, res: number = RULES.h3Resolution): string {
   return latLngToCell(p.lat, p.lng, res);
 }
 
-export function withinOnSiteRadius(a: Point, b: Point): boolean {
-  return distanceM(a, b) <= RULES.onSiteRadiusM;
+/** Leeway for a fix the phone itself calls inexact. Capped, because the number comes from the phone. */
+export function accuracyLeewayM(here: Point): number {
+  const a = here.accuracyM;
+  return typeof a === 'number' && a > 0 ? Math.min(a, RULES.onSiteAccuracyAllowanceM) : 0;
+}
+
+/** The on-site rule: within the radius, once the fix's own inexactness is allowed for. */
+export function withinOnSiteRadius(here: Point, target: Point): boolean {
+  return distanceM(here, target) - accuracyLeewayM(here) <= RULES.onSiteRadiusM;
 }

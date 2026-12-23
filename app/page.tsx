@@ -1,31 +1,25 @@
+import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
-import { RoleSwitcher } from '@/components/RoleSwitcher';
 
-const VIEWS = [
-  { href: '/r', name: 'Resident', line: 'Report waste, see the map, use drop-offs' },
-  { href: '/op', name: 'Contractor and volunteer', line: 'Queue, alerts, verify cleanups' },
-  { href: '/admin', name: 'Admin', line: 'Live map, dispatch, heat maps' },
-];
+// The opening screen: the installed app starts here (app/manifest.ts, start_url). Enter goes straight to the resident map.
+// Links to a page inside the app (/r/report, /admin) never pass through it.
+export const metadata: Metadata = { title: 'WSTED' };
+export const viewport: Viewport = { themeColor: '#000000' };
 
-export default function Home() {
+export default function OpeningScreen() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 p-6 md:p-12">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="font-mono text-2xl font-bold tracking-[0.08em]">WSTED</p>
-          <p className="label">Pet waste demo · Williamsburg, Brooklyn</p>
-        </div>
-        <RoleSwitcher />
+    <main className="fixed inset-0 flex flex-col overflow-y-auto bg-ink px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] text-card">
+      <div className="flex min-h-0 flex-1 items-center justify-center py-6">
+        <h1 className="flex max-h-full justify-center">
+          <span role="img" aria-label="WSTED, pet waste disposal by WB" className="wsted-mark wsted-mark-large aspect-[1040/998] w-[min(67vw,300px)]" />
+        </h1>
       </div>
-      <p className="max-w-xl text-lg">Neighbors report dog waste, crews and volunteers clean it up with proof, and ops see the whole neighborhood at once. Start in Admin and press Reset demo.</p>
-      <nav className="grid gap-3">
-        {VIEWS.map((v) => (
-          <Link key={v.href} href={v.href} className="flex min-h-11 items-center justify-between rounded-xl border border-rule bg-card px-5 py-4 hover:border-ink">
-            <span className="flex flex-col"><span className="font-semibold">{v.name}</span><span className="text-sm text-quiet">{v.line}</span></span>
-            <span className="label">{v.href}</span>
-          </Link>
-        ))}
-      </nav>
+      <Link
+        href="/r"
+        className="mx-auto flex h-[60px] w-full max-w-sm shrink-0 items-center justify-center rounded-[10px] bg-card text-lg font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-card"
+      >
+        Enter
+      </Link>
     </main>
   );
 }

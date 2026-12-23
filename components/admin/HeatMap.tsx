@@ -6,7 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { cellToBoundary } from 'h3-js';
 import type { HeatCell } from '@/lib/data/DataStore';
 import type { Zone } from '@/lib/data/types';
-import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
+import { NEIGHBORHOOD_VIEW } from '@/lib/geo/neighborhood';
 import { MAP_STYLE, MAP_WORKER_URL } from '@/lib/ui/map';
 import { TOKENS } from '@/lib/ui/tokens';
 import { HEAT_COLOR, heatOpacity, heatRange } from './helpers';
@@ -40,7 +40,7 @@ export function HeatMap({ cells, zones = [], label, onPick, className }: Props) 
   useEffect(() => {
     if (!el.current) return;
     setWorkerUrl(MAP_WORKER_URL);
-    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, center: WILLIAMSBURG_VIEW.center, zoom: WILLIAMSBURG_VIEW.zoom, attributionControl: { compact: true } });
+    const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, ...NEIGHBORHOOD_VIEW, attributionControl: { compact: true } });
     map.current = m;
     m.on('load', () => {
       m.addSource('zones', { type: 'geojson', data: zoneFeatures(latest.current.zones) });

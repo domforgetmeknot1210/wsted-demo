@@ -22,20 +22,25 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | Rule | Default |
 | --- | --- |
 | Duplicate radius and window | 15 m, 24 h |
-| On-site check (cleanup, drop-off) | 25 m |
+| On-site check (cleanup, drop-off) | 25 m, plus the accuracy the phone reports, up to 25 m more |
+| Phone location wrong (cleanup) | Crew may carry on with an after photo; the Live log flags it |
 | Overdue threshold | 360 min, per zone |
 | Overdue re-alert | every 120 min until assigned |
 | On-time target (zone flagged below it) | 90% cleaned within the overdue threshold |
 | Volunteer claim hold | 30 min |
 | Cleaned tag fade on public map | 24 h |
-| New-reporter moderation | first 3 reports |
+| New-reporter moderation | off (0): a report shows on the map right away; an admin checks each one and can reject it |
+| Waste levels on the resident map | spots within 400 m (a 5-minute walk): 0 clear, 1 to 3 mostly clean, 4 to 9 watch your step, 10 or more heavy |
+| Test spots | off everyone's map until an admin turns them on (Admin, More); never counted; a phone always sees its own |
 | Report rate limit | 10 per hour |
+| Feedback limit | 5 comments an hour from one phone |
+| Terms | shown once per phone, again when `TERMS_VERSION` changes (`lib/rules/terms.ts`, draft until a lawyer reads it) |
 
 ## Design rules
 
-- WSTED yellow and black (the WSTED design system): ground `#F2F2F0`, card `#FFFFFF`, ink `#000000`, yellow `#FDBD3F` for the brand band, primary actions (with a black edge) and active states, orange `#C2410C` only for overdue. Yellow is a fill: never white on yellow, never yellow text.
+- WSTED yellow and black (the WSTED design system): ground `#F2F2F0`, card `#FFFFFF`, ink `#000000`, yellow `#FDBD3F` for the brand band, primary actions (with a black edge) and active states, orange `#C2410C` only for what needs care: overdue, a spot to steer clear of, and the top waste level. Yellow is a fill: never white on yellow, never yellow text.
 - Instrument Sans for interface text and labels (labels 12px semibold uppercase), Space Mono for counts and timestamps.
-- Tag mark: abstract WSTED mark that pulses and grows with age (black new, yellow aging with an ink edge, orange overdue). Drop-off: square, filled when full.
+- Tag mark: abstract WSTED mark that pulses and grows with age (black new, yellow aging with an ink edge, orange overdue). Drop-off: square, filled when full. On the resident map (`lib/ui/spots.ts`): waste is a black dot that grows with the admin's size rating, a spot rated hard to clean is orange with a `!`, a cleaned one is the WB monogram in black on a yellow disc (never recolour the monogram), a test is a dashed grey ring.
 - Touch targets at least 44 px. Text contrast WCAG AA. Status never shown by color alone.
 - The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits on the yellow band of the home header.
 

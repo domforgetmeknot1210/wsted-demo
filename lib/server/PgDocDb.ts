@@ -26,6 +26,8 @@ const TABLES = {
   events: 'wsted_events',
   photos: 'wsted_photos',
   notifications: 'wsted_notifications',
+  feedback: 'wsted_feedback',
+  settings: 'wsted_settings',
 } as const;
 
 const WRITE_LOCK = 4207; // any constant; all writers share it
@@ -45,6 +47,8 @@ export class PgDocDb {
       events: t(TABLES.events),
       photos: t<Photo>(TABLES.photos, photoHooks(files)),
       notifications: t(TABLES.notifications),
+      feedback: t(TABLES.feedback),
+      settings: t(TABLES.settings),
       transaction: <R>(_mode: 'rw', _tables: unknown, fn: () => Promise<R>) => this.transaction(fn),
     } as unknown as DocDb;
   }
@@ -96,6 +100,19 @@ export class PgDocDb {
     return old.length;
   }
 
+  /**
+   * An overdue tag alerts the same people again every 2 hours. Keeps the newest of those alerts per person and tag;
+   * on a schedule the older repeats would otherwise pile up without end.
+   */
+  async dropRepeatedOverdueAlerts() {
+    await this.sql`
+      delete from wsted_notifications where id in (
+        select id from (
+          select id, row_number() over (partition by data->>'userId', data->>'tagId' order by data->>'at' desc, id desc) as n
+          from wsted_notifications where data->>'type' = 'tag_overdue') repeats
+        where n > 1)`;
+  }
+
   /** True for exactly one caller per `everyMs`: an atomic check-and-set on a timestamp. */
   async claimJobSlot(key: string, everyMs: number): Promise<boolean> {
     const now = Date.now();
@@ -116,6 +133,20 @@ export class PgDocDb {
     await this.sql`insert into wsted_meta (key, value) values (${key}, ${value})
       on conflict (key) do update set value = excluded.value`;
   }
+
+  /** Counts one try against `key` and returns the total in the current window. Atomic, so parallel tries all count. */
+  async countTry(key: string, windowMs: number): Promise<number> {
+    const now = Date.now();
+    const [r] = await this.sql<{ n: number }[]>`
+      insert into wsted_meta (key, value) values (${key}, ${`1:${now}`})
+      on conflict (key) do update set value = case
+        when split_part(wsted_meta.value, ':', 2)::bigint < ${now - windowMs} then ${`1:${now}`}
+        else (split_part(wsted_meta.value, ':', 1)::int + 1) || ':' || split_part(wsted_meta.value, ':', 2) end
+      returning split_part(value, ':', 1)::int as n`;
+    return r.n;
+  }
+
+  async forgetTries(key: string) { await this.sql`delete from wsted_meta where key = ${key}`; }
 
   /** Test helper: empty every table. */
   async truncateAll() {
@@ -200,6 +231,10 @@ class PgTable<T extends Row> implements DocTable<T> {
     await this.sql`insert into ${this.sql(this.name)} (id, data) values (${r.id}, ${this.json(r)})
       on conflict (id) do update set data = excluded.data, updated_at = now()`;
     return r.id;
+  }
+
+  async delete(id: string) {
+    await this.sql`delete from ${this.sql(this.name)} where id = ${id}`;
   }
 
   async toArray() {

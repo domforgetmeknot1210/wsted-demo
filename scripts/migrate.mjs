@@ -21,7 +21,12 @@ const sql = postgres(url, { max: 1, prepare: false, ssl: local ? false : 'requir
 const dir = path.join(process.cwd(), 'supabase', 'migrations');
 
 try {
-  await sql`create table if not exists wsted_migrations (name text primary key, applied_at timestamptz not null default now())`;
+  // Created and locked in one step, so the public key can never reach it, not even for a moment. This script connects
+  // as the table's owner, which row level security does not restrict.
+  await sql.begin(async (tx) => {
+    await tx`create table if not exists wsted_migrations (name text primary key, applied_at timestamptz not null default now())`;
+    await tx`alter table wsted_migrations enable row level security`;
+  });
   const done = new Set((await sql`select name from wsted_migrations`).map((r) => r.name));
   const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
   for (const f of files) {

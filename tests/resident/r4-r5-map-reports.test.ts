@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { MyReport } from '@/lib/data/DataStore';
 import type { AppNotification, Tag } from '@/lib/data/types';
 import { WILLIAMSBURG_VIEW } from '@/lib/geo/williamsburg';
-import { BottomNavView, CleanedBanners, PageHeader, ReportRow } from '@/components/resident/ui';
+import { CleanedBanners, PageHeader, ReportRow } from '@/components/resident/ui';
 import { bannerText, cleanedBanners, formatAgo, formatDuration, projectToViewport } from '@/components/resident/helpers';
 import { tagStatusWord } from '@/lib/ui/status';
 import { tagFeatureCollection } from '@/lib/ui/map';
@@ -104,24 +104,14 @@ describe('R5 my reports', () => {
   });
 });
 
-describe('resident sub-pages carry the demo role switcher, like /r home', () => {
-  it.each(['report', 'reports', 'dropoffs', 'profile'])('/r/%s renders RoleSwitcher in its header', (name) => {
-    const src = readFileSync(`app/(resident)/r/${name}/page.tsx`, 'utf8');
-    expect(src).toContain("import { RoleSwitcher } from '@/components/RoleSwitcher'");
-    expect(src).toContain('aside={<RoleSwitcher />}');
+describe('resident screens after the clean-up', () => {
+  it.each(['page', 'report/page', 'reports/page'])('/r %s has no role menu, demo control or crew wording', (name) => {
+    const src = readFileSync(`app/(resident)/r/${name}.tsx`, 'utf8');
+    expect(src).not.toMatch(/RoleSwitcher|DemoLocation|BottomNav|[Cc]rew|[Vv]olunteer/);
   });
   it('PageHeader renders the aside slot', () => {
     const html = renderToStaticMarkup(createElement(PageHeader, { title: 'Profile', aside: createElement('span', null, 'ASIDE') }));
     expect(html).toContain('ASIDE');
     expect(html).toContain('size-11'); // back button, 44 px
-  });
-});
-
-describe('navigation', () => {
-  it('marks the current tab with aria-current and keeps targets 44 px or taller', () => {
-    const html = renderToStaticMarkup(createElement(BottomNavView, { pathname: '/r/reports' }));
-    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(html).toContain('min-h-11');
-    for (const label of ['Map', 'Report', 'My reports', 'Profile']) expect(html).toContain(label);
   });
 });

@@ -1,5 +1,5 @@
 // The words for every status, shared by all roles so the same state reads the same everywhere.
-import type { Dropoff, DropoffStatus, Role, Tag, TagSize, TagStatus, TagSurface } from '@/lib/data/types';
+import type { Dropoff, DropoffStatus, Role, Tag, TagCleaning, TagSize, TagStatus, TagSurface } from '@/lib/data/types';
 
 const TAG_WORDS: Record<TagStatus, string> = {
   reported: 'In review',
@@ -24,7 +24,9 @@ export const DROPOFF_STATUS_WORDS: Record<DropoffStatus, string> = {
   out_of_service: 'Out of service',
 };
 
-export const SIZE_WORDS: Record<TagSize, string> = { small: 'Small', large: 'Large' };
+export const SIZE_WORDS: Record<TagSize, string> = { small: 'Small', medium: 'Medium', large: 'Large' };
+export const CLEANING_WORDS: Record<TagCleaning, string> = { easy: 'Easy', tricky: 'Tricky', hard: 'Hard' };
+export const CLEANING_NOTES: Record<TagCleaning, string> = { easy: 'A bag will do', tricky: 'Needs a scraper or water', hard: 'Needs a crew' };
 export const SURFACE_WORDS: Record<TagSurface, string> = { sidewalk: 'Sidewalk', tree_pit: 'Tree pit', grass: 'Grass', curb: 'Curb' };
 
 export const CLOSED_REASON_WORDS: Record<NonNullable<Tag['closedReason']>, string> = {
@@ -38,6 +40,11 @@ export const REJECT_REASON_WORDS = { spam: 'Spam', duplicate: 'Duplicate' } as c
 /** "Large · Tree pit", or "" when neither is known. */
 export function tagDetails(tag: Pick<Tag, 'size' | 'surface'>): string {
   return [tag.size && SIZE_WORDS[tag.size], tag.surface && SURFACE_WORDS[tag.surface]].filter(Boolean).join(' · ');
+}
+
+/** "Large, hard to clean", or "" for a spot nobody has rated. */
+export function ratingWords(tag: Pick<Tag, 'size' | 'cleaning'>): string {
+  return tag.size && tag.cleaning ? `${SIZE_WORDS[tag.size]}, ${CLEANING_WORDS[tag.cleaning].toLowerCase()} to clean` : '';
 }
 
 export function dropoffStatusWord(d: Pick<Dropoff, 'status'>): string {

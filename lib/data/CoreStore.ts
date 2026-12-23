@@ -2,15 +2,19 @@
 // Postgres (lib/server/PgDocDb.ts) for the shared Supabase build. Storage, session and live updates are plugged in.
 import type { DocDb } from './docdb';
 import type {
-  Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, NotificationType, Period, Photo, PhotoKind,
-  Point, Profile, PublicTag, SeedData, StatusEvent, Tag, TagSize, TagSurface, Zone,
+  Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, NotificationType, Period, Photo, PhotoKind,
+  Point, Profile, PublicTag, SeedData, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type {
-  Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, MetricsFilters, MyReport, NeighborhoodStats, QueueItem,
+  Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, MetricsFilters, MyReport, NeighborhoodStats, QueueItem, TeamAccess,
 } from './DataStore';
 import { DataError } from './errors';
 import { RULES } from '@/lib/rules/config';
-import { distanceM, h3For, insideDemoArea, zoneFor } from '@/lib/rules/geo';
+import { withGreenpoint } from '@/lib/geo/neighborhood';
+import { distanceM, h3For, reportZone, withinOnSiteRadius } from '@/lib/rules/geo';
+import { cleanRating, isTest } from '@/lib/rules/spots';
+import { cleanFeedback } from '@/lib/rules/feedback';
+import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
 import { claimExpired, isOverdue, minutesToClean, needsRealert, visibleOnPublicMap } from '@/lib/rules/sla';
 import { ACTIVE_TAG_STATUSES, newId, reportTag, transitionDropoff, transitionTag } from '@/lib/rules/stateMachine';
@@ -19,7 +23,9 @@ import { computeHeatmap, computeMetrics, type Metrics } from '@/lib/rules/metric
 
 const addMinutes = (iso: string, m: number) => new Date(Date.parse(iso) + m * 60_000).toISOString();
 const inPeriod = (at: string, p: Period) => at >= p.from && at < p.to;
-const toPublic = ({ id, point, status, createdAt, cleanedAt }: Tag): PublicTag => ({ id, point, status, createdAt, cleanedAt });
+const toPublic = ({ id, point, status, createdAt, cleanedAt, stillThereAt, size, cleaning, live, test }: Tag): PublicTag => ({
+  id, point, status, createdAt, cleanedAt, stillThereAt, size, steerClear: cleaning === 'hard', test: isTest({ live, test }),
+});
 const capBags = (n: number, max: number) => Math.min(max, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
 const inBounds = (p: Point, b?: Bounds) => !b || (p.lat <= b.north && p.lat >= b.south && p.lng <= b.east && p.lng >= b.west);
 
@@ -42,6 +48,10 @@ export interface CoreDeps {
    * write transaction, so uploads never hold the write lock.
    */
   storePhoto?: (photo: Photo) => Promise<Photo>;
+  /** Shared build without the team passcode: whoever is signed in counts as a resident, whatever their record says. */
+  residentOnly?: boolean;
+  /** A preview of the app: every report made here is a test. */
+  testBuild?: boolean;
 }
 
 export class CoreStore implements DataStore {
@@ -53,6 +63,8 @@ export class CoreStore implements DataStore {
   private broadcast: (m: ChangeMessage) => void;
   private keepLiveOnReset: boolean;
   private storePhoto?: (photo: Photo) => Promise<Photo>;
+  private residentOnly: boolean;
+  private testBuild: boolean;
   private listeners = new Set<(m: ChangeMessage) => void>();
 
   constructor(deps: CoreDeps) {
@@ -66,6 +78,8 @@ export class CoreStore implements DataStore {
     this.broadcast = deps.broadcast ?? (() => {});
     this.keepLiveOnReset = deps.keepLiveOnReset ?? false;
     this.storePhoto = deps.storePhoto;
+    this.residentOnly = deps.residentOnly ?? false;
+    this.testBuild = deps.testBuild ?? false;
   }
 
   private get actorId(): string | null { return this.session.get(); }
@@ -89,8 +103,10 @@ export class CoreStore implements DataStore {
     if (!this.actorId) throw new DataError('forbidden', 'Not signed in');
     const p = await this.db.profiles.get(this.actorId);
     if (!p) throw new DataError('forbidden', 'Unknown account');
-    return p;
+    return this.limited(p);
   }
+
+  private limited(p: Profile): Profile { return this.residentOnly ? { ...p, role: 'resident' } : p; }
 
   private async need(roles: Profile['role'][]): Promise<Profile> {
     const p = await this.actor();
@@ -110,9 +126,9 @@ export class CoreStore implements DataStore {
     return d;
   }
 
-  private assertNear(a: Point, b: Point) {
-    const d = distanceM(a, b);
-    if (d > RULES.onSiteRadiusM) throw new DataError('too_far', `You are ${Math.round(d)} m away`, { distanceM: Math.round(d) });
+  private assertNear(here: Point, target: Point) {
+    const d = distanceM(here, target);
+    if (!withinOnSiteRadius(here, target)) throw new DataError('too_far', `You are ${Math.round(d)} m away`, { distanceM: Math.round(d) });
   }
 
   private async cleanPhoto(kind: PhotoKind, blob: Blob | undefined, point: Point, ref: { tagId?: string; dropoffId?: string }): Promise<Photo | null> {
@@ -147,14 +163,14 @@ export class CoreStore implements DataStore {
    */
   private async moveTag(
     tagId: string, to: Tag['status'], actorId: string,
-    opts: { patch?: (t: Tag) => Partial<Tag>; meta?: Record<string, unknown>; check?: (t: Tag) => void } = {},
+    opts: { patch?: (t: Tag) => Partial<Tag>; meta?: Record<string, unknown>; check?: (t: Tag) => void; byAdmin?: boolean } = {},
   ): Promise<Tag> {
     let saved!: Tag;
     await this.db.transaction('rw', [this.db.tags, this.db.events], async () => {
       const fresh = await this.db.tags.get(tagId);
       if (!fresh) throw new DataError('not_found', 'No such tag');
       opts.check?.(fresh);
-      const { tag: next, event } = transitionTag(fresh, to, actorId, this.now(), opts.meta);
+      const { tag: next, event } = transitionTag(fresh, to, actorId, this.now(), opts.meta, opts.byAdmin);
       saved = { ...next, ...(opts.patch?.(fresh) ?? {}) };
       await this.db.tags.put(saved);
       await this.db.events.add(event);
@@ -187,7 +203,8 @@ export class CoreStore implements DataStore {
   // ---------- session ----------
 
   async whoami() {
-    return this.actorId ? (await this.db.profiles.get(this.actorId)) ?? null : null;
+    const p = this.actorId ? await this.db.profiles.get(this.actorId) : undefined;
+    return p ? this.limited(p) : null;
   }
 
   async signInAs(userId: string) {
@@ -203,26 +220,31 @@ export class CoreStore implements DataStore {
     this.emitLocal({ channel: 'session' });
   }
 
+  // The passcode guards the shared build, on its server (app/api/store). In the browser build all data is this browser's own.
+  async teamAccess(): Promise<TeamAccess> { return 'open'; }
+  async unlockTeam(passcode: string): Promise<void> { void passcode; }
+  async lockTeam(): Promise<void> {}
+
   async listProfiles(role?: Profile['role']) {
     return role ? this.db.profiles.where('role').equals(role).toArray() : this.db.profiles.toArray();
   }
 
   // ---------- resident ----------
 
-  async createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface }) {
+  async createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean }) {
     const me = await this.need(['resident', 'volunteer', 'contractor', 'admin']);
     const now = this.now();
     const lastHour = await this.db.tags.where('reporterId').equals(me.id).filter((t) => t.createdAt >= addMinutes(now, -60)).count();
     if (lastHour >= RULES.reportRateLimitPerHour) throw new DataError('rate_limited', 'Too many reports in the last hour');
-    if (!insideDemoArea(input.point)) throw new DataError('outside_area', 'Outside the demo area');
-    const zone = zoneFor(input.point, await this.db.zones.toArray());
-    if (!zone) throw new DataError('outside_area', 'Outside every zone');
+    const zone = reportZone(input.point, await this.listZones());
+    if (!zone) throw new DataError('outside_area', 'Outside Williamsburg and Greenpoint');
 
     const id = newId('tag');
     const photo = await this.cleanPhoto('before', input.photo, input.point, { tagId: id });
     const { tag: draft, event } = reportTag({
       id, point: input.point, h3: h3For(input.point), zoneId: zone.id, status: 'reported',
       size: input.size, surface: input.surface, reporterId: me.id, createdAt: now, duplicateCount: 0, live: true,
+      ...(this.testBuild || input.test === true ? { test: true } : {}),
     }, me.id, now);
     await this.db.transaction('rw', [this.db.tags, this.db.events, this.db.profiles, this.db.photos], async () => {
       await this.db.tags.add(draft);
@@ -233,7 +255,7 @@ export class CoreStore implements DataStore {
 
     if (me.reportCount < RULES.newReporterModeration) {
       this.emit({ channel: 'tags', id: draft.id });
-      return draft; // stays Reported until an admin approves it
+      return draft; // stays Reported until an admin approves it (off while newReporterModeration is 0)
     }
     const open = await this.moveTag(draft.id, 'open', me.id);
     await this.notify(await this.onShiftIn(zone.id), 'new_tag', { tagId: open.id });
@@ -241,7 +263,8 @@ export class CoreStore implements DataStore {
   }
 
   async checkDuplicate(point: Point) {
-    const active = (await this.db.tags.toArray()).filter((t) => ACTIVE_TAG_STATUSES.includes(t.status));
+    // A test never stands in for a real report, so "Same one" can't be pressed on one. A preview compares its own tests.
+    const active = (await this.db.tags.toArray()).filter((t) => ACTIVE_TAG_STATUSES.includes(t.status) && (!isTest(t) || (this.testBuild && this.ownTest(t))));
     return findDuplicates(point, active, this.now()).map(toPublic);
   }
 
@@ -254,13 +277,22 @@ export class CoreStore implements DataStore {
       saved = (await this.db.tags.get(tagId))!;
     });
     this.emit({ channel: 'tags', id: tagId });
-    return saved;
+    return { ...toPublic(saved), duplicateCount: saved.duplicateCount };
   }
+
+  /** Off until an admin turns it on, and off when the setting can't be read: tests must never pass for real waste. */
+  private async testsShown(): Promise<boolean> {
+    return (await this.db.settings.get('map').catch(() => undefined))?.showTests === true;
+  }
+
+  /** A test this account sent itself. Samples belong to nobody. */
+  private ownTest(t: Tag) { return !!t.live && t.reporterId === this.actorId; }
 
   async listPublicMap(bounds?: Bounds) {
     const now = this.now();
+    const showTests = await this.testsShown();
     const tags: PublicTag[] = (await this.db.tags.toArray())
-      .filter((t) => visibleOnPublicMap(t, now) && inBounds(t.point, bounds))
+      .filter((t) => visibleOnPublicMap(t, now) && inBounds(t.point, bounds) && (!isTest(t) || showTests || this.ownTest(t)))
       .map(toPublic);
     const dropoffs = (await this.db.dropoffs.toArray()).filter((d) => inBounds(d.point, bounds));
     return { tags, dropoffs };
@@ -314,6 +346,25 @@ export class CoreStore implements DataStore {
     await this.db.profiles.put(next);
     this.emit({ channel: 'profiles', id: me.id });
     return next;
+  }
+
+  async acceptTerms(version: string) {
+    const me = await this.actor();
+    if (version !== TERMS_VERSION) throw new DataError('conflict', 'Those terms have changed');
+    await this.db.profiles.where('id').equals(me.id).modify((p) => { p.termsVersion = version; p.termsAcceptedAt = this.now(); });
+  }
+
+  async sendFeedback(input: { kind: FeedbackKind; text: string }) {
+    const me = await this.actor();
+    const clean = cleanFeedback(input);
+    if (!clean) throw new DataError('bad_feedback', 'Pick what it is about and write a comment');
+    const now = this.now();
+    await this.db.transaction('rw', this.db.feedback, async () => {
+      const lastHour = await this.db.feedback.where('userId').equals(me.id).filter((f) => f.at >= addMinutes(now, -60)).count();
+      if (lastHour >= RULES.feedbackPerHour) throw new DataError('rate_limited', 'Too many comments in the last hour');
+      await this.db.feedback.add({ id: newId('fb'), ...clean, at: now, userId: me.id });
+    });
+    this.emit({ channel: 'feedback' });
   }
 
   // ---------- contractor and volunteer ----------
@@ -379,31 +430,39 @@ export class CoreStore implements DataStore {
     });
   }
 
-  /** Assignee, claim still held, and within the on-site radius. */
-  private onSiteCheck(me: Profile, point: Point) {
+  /** Assignee, claim still held, and within the on-site radius unless the crew disputed their phone's location. */
+  private onSiteCheck(me: Profile, point: Point, locationWrong = false) {
     return (t: Tag) => {
       if (t.assigneeId !== me.id) throw new DataError('forbidden', 'Not your job');
       if (claimExpired(t, this.now())) throw new DataError('forbidden', 'Your claim has expired');
-      this.assertNear(point, t.point);
+      if (!locationWrong && !t.locationDisputed) this.assertNear(point, t.point);
     };
   }
 
-  async arrive(tagId: string, point: Point) {
+  async arrive(tagId: string, point: Point, opts: { locationWrong?: boolean } = {}) {
     const me = await this.need(['contractor', 'volunteer']);
     const t = await this.getTagRecord(tagId);
-    return this.moveTag(tagId, 'on_site', me.id, { check: this.onSiteCheck(me, point), meta: { distanceM: Math.round(distanceM(point, t.point)) } });
+    // Only a real "too far" is worth flagging; within range the claim changes nothing.
+    const disputed = opts?.locationWrong === true && !withinOnSiteRadius(point, t.point);
+    return this.moveTag(tagId, 'on_site', me.id, {
+      check: this.onSiteCheck(me, point, disputed),
+      patch: () => (disputed ? { locationDisputed: true } : {}),
+      meta: { distanceM: Math.round(distanceM(point, t.point)), ...(disputed ? { locationDisputed: true } : {}) },
+    });
   }
 
   async confirmClean(tagId: string, photo: Blob | undefined, point: Point) {
     const me = await this.need(['contractor', 'volunteer']);
     const t = await this.getTagRecord(tagId);
     this.onSiteCheck(me, point)(t);
+    // The photo is the only proof left once the distance check is skipped.
+    if (t.locationDisputed && !photo) throw new DataError('bad_photo', 'An after photo is needed when the location was skipped');
     const after = await this.cleanPhoto('after', photo, point, { tagId });
     if (t.status === 'assigned') await this.arrive(tagId, point);
     const next = await this.moveTag(tagId, 'cleaned', me.id, {
       check: (fresh) => { if (fresh.assigneeId !== me.id) throw new DataError('forbidden', 'Not your job'); },
       patch: () => ({ claimedUntil: undefined }),
-      meta: { distanceM: Math.round(distanceM(point, t.point)) },
+      meta: { distanceM: Math.round(distanceM(point, t.point)), ...(t.locationDisputed ? { locationDisputed: true } : {}) },
     });
     if (after) await this.db.photos.add(after);
     await this.notify([t.reporterId], 'tag_cleaned', { tagId });
@@ -490,7 +549,7 @@ export class CoreStore implements DataStore {
   }
 
   async listDropoffs() { return this.db.dropoffs.toArray(); }
-  async listZones() { return this.db.zones.toArray(); }
+  async listZones() { return withGreenpoint(await this.db.zones.toArray()); }
 
   async listDropoffLogs(filter?: { dropoffId?: string; period?: Period }) {
     await this.need(['admin']);
@@ -506,11 +565,82 @@ export class CoreStore implements DataStore {
     return period ? all.filter((e) => inPeriod(e.at, period)) : all;
   }
 
-  async moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate') {
+  async moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate', rating?: TagRating) {
     const me = await this.need(['admin']);
-    const next = await this.moveTag(tagId, decision === 'approve' ? 'open' : 'rejected', me.id, { meta: reason ? { reason } : undefined });
-    if (decision === 'approve') await this.notify(await this.onShiftIn(next.zoneId), 'new_tag', { tagId });
+    const checked = () => ({ checkedAt: this.now(), ...cleanRating(rating) });
+    if (decision === 'reject') return this.moveTag(tagId, 'rejected', me.id, { meta: reason ? { reason } : undefined, byAdmin: true });
+    // A report that already shows on the map only gets its check mark. One still in review opens now.
+    if ((await this.getTagRecord(tagId)).status !== 'reported') return this.noteOnTag(tagId, checked);
+    const next = await this.moveTag(tagId, 'open', me.id, { patch: checked });
+    await this.notify(await this.onShiftIn(next.zoneId), 'new_tag', { tagId });
     return next;
+  }
+
+  async markCleaned(tagId: string) {
+    const me = await this.need(['admin']);
+    const next = await this.moveTag(tagId, 'cleaned', me.id, {
+      byAdmin: true,
+      patch: (t) => ({ claimedUntil: undefined, checkedAt: t.checkedAt ?? this.now() }),
+      meta: { byAdmin: true },
+    });
+    await this.notify([next.reporterId], 'tag_cleaned', { tagId });
+    return next;
+  }
+
+  async markStillThere(tagId: string) {
+    await this.need(['admin']);
+    return this.noteOnTag(tagId, (t) => ({ stillThereAt: this.now(), checkedAt: t.checkedAt ?? this.now() }));
+  }
+
+  async markTest(tagId: string, test: boolean) {
+    await this.need(['admin']);
+    return this.noteOnTag(tagId, (t) => (test ? { test: true, checkedAt: t.checkedAt ?? this.now() } : { test: false }));
+  }
+
+  async getTestSpots(): Promise<TestSpots> {
+    await this.need(['admin']);
+    const now = this.now();
+    const [shown, tags] = await Promise.all([this.testsShown(), this.db.tags.toArray()]);
+    return { shown, count: tags.filter((t) => isTest(t) && visibleOnPublicMap(t, now)).length };
+  }
+
+  async setTestSpots(shown: boolean) {
+    const me = await this.need(['admin']);
+    await this.db.settings.put({ id: 'map', showTests: shown === true, changedAt: this.now(), changedBy: me.id });
+    this.emit({ channel: 'tags' }); // every open map loads again
+  }
+
+  /** Adds to an active tag without moving its status. Reads it again inside the transaction, like moveTag. */
+  private async noteOnTag(tagId: string, patch: (t: Tag) => Partial<Tag>): Promise<Tag> {
+    let saved!: Tag;
+    await this.db.transaction('rw', this.db.tags, async () => {
+      const fresh = await this.getTagRecord(tagId);
+      if (!ACTIVE_TAG_STATUSES.includes(fresh.status)) throw new DataError('bad_transition', `Tag is already ${fresh.status}`);
+      saved = { ...fresh, ...patch(fresh) };
+      await this.db.tags.put(saved);
+    });
+    this.emit({ channel: 'tags', id: tagId });
+    return saved;
+  }
+
+  async listFeedback(): Promise<FeedbackRow[]> {
+    await this.need(['admin']);
+    const [rows, people] = await Promise.all([this.db.feedback.toArray(), this.db.profiles.toArray()]);
+    const names = new Map(people.map((p) => [p.id, p.displayName]));
+    return rows.sort((a, b) => b.at.localeCompare(a.at)).map((f) => ({ ...f, from: names.get(f.userId) ?? 'Unknown phone' }));
+  }
+
+  async markFeedbackDone(id: string, done: boolean) {
+    await this.need(['admin']);
+    const n = await this.db.feedback.where('id').equals(id).modify((f) => { if (done) f.doneAt = this.now(); else delete f.doneAt; });
+    if (!n) throw new DataError('not_found', 'No such comment');
+    this.emit({ channel: 'feedback' });
+  }
+
+  async deleteFeedback(id: string) {
+    await this.need(['admin']);
+    await this.db.feedback.delete(id);
+    this.emit({ channel: 'feedback' });
   }
 
   async upsertZone(zone: Zone) {
@@ -541,7 +671,7 @@ export class CoreStore implements DataStore {
   async metrics(period: Period, filters?: MetricsFilters): Promise<Metrics> {
     await this.need(['admin']);
     const [tags, events, zones, profiles] = await Promise.all([
-      this.db.tags.toArray(), this.db.events.toArray(), this.db.zones.toArray(), this.db.profiles.toArray(),
+      this.db.tags.toArray(), this.db.events.toArray(), this.listZones(), this.db.profiles.toArray(),
     ]);
     return computeMetrics({ tags, events, zones, profiles, period, now: this.now(), zoneId: filters?.zoneId });
   }
@@ -558,9 +688,9 @@ export class CoreStore implements DataStore {
     const tags = (await this.db.tags.toArray()).filter((t) => inPeriod(t.createdAt, period));
     const logs = (await this.db.dropoffLogs.toArray()).filter((l) => inPeriod(l.at, period));
     const lines = [
-      'record,id,zone_or_dropoff,status_or_kind,lat,lng,created_or_at,cleaned_at,minutes_to_clean,bags',
-      ...tags.map((t) => ['tag', t.id, t.zoneId, t.status, t.point.lat, t.point.lng, t.createdAt, t.cleanedAt, minutesToClean(t)?.toFixed(0), ''].map(esc).join(',')),
-      ...logs.map((l) => ['dropoff_log', l.id, l.dropoffId, l.kind, '', '', l.at, '', '', l.bags].map(esc).join(',')),
+      'record,id,zone_or_dropoff,status_or_kind,lat,lng,created_or_at,cleaned_at,minutes_to_clean,bags,size,cleaning,test',
+      ...tags.map((t) => ['tag', t.id, t.zoneId, t.status, t.point.lat, t.point.lng, t.createdAt, t.cleanedAt, minutesToClean(t)?.toFixed(0), '', t.size, t.cleaning, isTest(t) ? 'yes' : 'no'].map(esc).join(',')),
+      ...logs.map((l) => ['dropoff_log', l.id, l.dropoffId, l.kind, '', '', l.at, '', '', l.bags, '', '', ''].map(esc).join(',')),
     ];
     return lines.join('\n');
   }
@@ -569,7 +699,7 @@ export class CoreStore implements DataStore {
 
   async runOverdueScan() {
     const now = this.now();
-    const zones = new Map((await this.db.zones.toArray()).map((z) => [z.id, z]));
+    const zones = new Map((await this.listZones()).map((z) => [z.id, z]));
     const tags = await this.db.tags.where('status').anyOf('open', 'overdue').toArray();
     const alerts = await this.db.notifications.where('type').equals('tag_overdue').toArray();
     let n = 0;
@@ -648,6 +778,8 @@ export class CoreStore implements DataStore {
       await db.events.bulkAdd([...data.events, ...keep.events]);
       if (keep.photos.length) await db.photos.bulkAdd(keep.photos);
     });
+    // In the browser build everything here is this browser's own. In the shared build comments are real people's: they stay.
+    if (!this.keepLiveOnReset) await db.feedback.clear();
     this.emit({ channel: 'tags' });
     this.emit({ channel: 'dropoffs' });
     this.emit({ channel: 'profiles' });

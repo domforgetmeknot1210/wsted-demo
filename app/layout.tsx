@@ -7,7 +7,7 @@ const spaceMono = Space_Mono({ variable: '--font-space-mono', subsets: ['latin']
 
 export const metadata: Metadata = {
   title: 'WSTED',
-  description: 'WSTED Pet Waste demo: report, clean and track dog waste in Williamsburg, Brooklyn.',
+  description: 'WSTED Pet Waste demo: report, clean and track dog waste in Williamsburg and Greenpoint, Brooklyn.',
 };
 
 export const viewport: Viewport = { themeColor: '#FDBD3F' };

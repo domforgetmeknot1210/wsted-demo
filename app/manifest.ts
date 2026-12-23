@@ -4,11 +4,15 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'WSTED',
     short_name: 'WSTED',
-    description: 'Report, clean and track dog waste in Williamsburg, Brooklyn.',
+    description: 'Report, clean and track dog waste in Williamsburg and Greenpoint, Brooklyn.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#F2F2F0',
+    background_color: '#000000', // matches the opening screen, so launch doesn't flash light first
     theme_color: '#FDBD3F',
-    icons: [{ src: '/favicon.ico', sizes: 'any', type: 'image/x-icon' }],
+    // The WSTED mark on brand yellow, with room around it so round icons (Android "maskable") never cut it.
+    // iPhones use app/apple-icon.png instead.
+    icons: (['any', 'maskable'] as const).flatMap((purpose) => [192, 512].map((s) => (
+      { src: `/brand/icon-${s}.png`, sizes: `${s}x${s}`, type: 'image/png', purpose }
+    ))),
   };
 }

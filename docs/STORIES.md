@@ -23,7 +23,7 @@ From the PRD. IDs carry into code, tests and PR descriptions. Rule values come f
 | C2 | See my queue | Assigned jobs first, then open tags in my zone, sorted by age then distance; drop-off jobs mixed in |
 | C3 | Get alerts | New tag in my zone, tag dispatched to me, tag overdue (past 6 h by default), drop-off reported full |
 | C4 | Accept and navigate | Accept moves the tag to Assigned; one tap opens Apple or Google Maps |
-| C5 | Confirm a cleanup | Take an after photo; app checks I am within 25 m of the tag; tag moves to Cleaned with my name and time |
+| C5 | Confirm a cleanup | Take an after photo; app checks I am within 25 m of the tag, allowing for my phone's accuracy; if my location is wrong I can say so and carry on, flagged for an admin; tag moves to Cleaned with my name and time |
 | C6 | Close a tag I can't clean | Reasons: not found, inaccessible, hazardous; adds a note; tag moves to Not cleanable |
 | C7 | Service a drop-off | Confirm emptied with a photo and bag count; status returns to Available |
 

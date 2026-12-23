@@ -11,6 +11,8 @@ import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 import { DEMO_MODE } from '@/lib/ui/demo';
 import { PgDocDb, type PhotoFiles } from './PgDocDb';
 
+export const PASSCODE_REQUIRED = 'Crew and admin views need the team passcode';
+
 export const PHOTO_BUCKET = 'wsted-photos';
 export const REALTIME_TOPIC = 'wsted';
 /** Real street photos are kept this long, then deleted (the tag, time and place stay). */
@@ -103,6 +105,9 @@ async function ensureOwnProfile(db: PgDocDb, id: string): Promise<Profile> {
   return p;
 }
 
+/** Vercel's name for where this build runs. Only its previews and a developer's own copy are test builds. */
+export const isTestBuild = (where: string | undefined) => where === 'preview' || where === 'development';
+
 export interface Caller {
   store: CoreStore;
   own: Profile;
@@ -110,11 +115,23 @@ export interface Caller {
   changes: ChangeMessage[];
 }
 
+/** A store for the server itself, with no one signed in. */
+function systemStore() {
+  const changes: ChangeMessage[] = [];
+  const store = new CoreStore({
+    db: hostedDb().db,
+    session: { get: () => null, set: () => {} },
+    broadcast: (m) => { changes.push(m); },
+  });
+  return { store, changes };
+}
+
 /**
  * Builds the store for one request. The caller is their own resident account, unless the tab has picked a
- * crew or admin demo account in the role switcher (demo mode only).
+ * crew or admin demo account in the role switcher (demo mode only) and `team` says this phone has entered the
+ * team passcode. Without it the caller is a resident, even if their own account was a volunteer before.
  */
-export async function callerStore(deviceToken: string, actingAs: string | null): Promise<Caller> {
+export async function callerStore(deviceToken: string, actingAs: string | null, team: boolean): Promise<Caller> {
   const db = hostedDb();
   const changes: ChangeMessage[] = [];
   let actor: string | null = null;
@@ -126,22 +143,26 @@ export async function callerStore(deviceToken: string, actingAs: string | null):
     // Phones strip EXIF and resize before upload; the server checks, so a modified phone cannot send location.
     sanitizePhoto: checkPhoto,
     storePhoto: (p) => db.storePhoto(p),
+    residentOnly: !team,
+    // Previews share the live database, so nothing sent from one may count as real waste.
+    testBuild: isTestBuild(process.env.VERCEL_ENV),
   });
 
   if ((await db.db.profiles.count()) === 0) await store.resetDemo(); // first ever request: load the demo data
 
-  const own = await ensureOwnProfile(db, ownProfileId(deviceToken));
+  const saved = await ensureOwnProfile(db, ownProfileId(deviceToken));
+  const own: Profile = team ? saved : { ...saved, role: 'resident' };
   const other = actingAs && actingAs !== own.id ? await db.db.profiles.get(actingAs) : undefined;
-  actor = pickActor(own, other, DEMO_MODE).id;
+  actor = pickActor(own, other, DEMO_MODE, team).id;
   return { store, own, changes };
 }
 
 /**
  * Who a request acts as: the phone's own account, or a generated crew or admin demo account the tab picked in
- * demo mode. Never another person's real account (live), whatever role it has.
+ * demo mode, and only on a phone that has entered the team passcode. Never another person's real account (live), whatever role it has.
  */
-export function pickActor(own: Profile, requested: Profile | undefined, demoMode: boolean): Profile {
-  if (!requested || !demoMode || requested.live || requested.role === 'resident') return own;
+export function pickActor(own: Profile, requested: Profile | undefined, demoMode: boolean, team: boolean): Profile {
+  if (!requested || !demoMode || !team || requested.live || requested.role === 'resident') return own;
   return requested;
 }
 
@@ -175,8 +196,9 @@ export async function checkPhoto(b: Blob): Promise<Blob> {
 }
 
 /** signInAs in the shared build: crew and admin demo accounts in demo mode; anything resident means "me". */
-export async function resolveSignIn(caller: Caller, target: string): Promise<Profile> {
+export async function resolveSignIn(caller: Caller, target: string, team: boolean): Promise<Profile> {
   if (target === DEMO_ACCOUNTS.resident || target === caller.own.id) return caller.own;
+  if (!team) throw new DataError('passcode_required', PASSCODE_REQUIRED);
   const p = await hostedDb().db.profiles.get(target);
   if (!p) throw new DataError('not_found', 'No such account');
   if (p.role === 'resident') return caller.own;
@@ -185,13 +207,33 @@ export async function resolveSignIn(caller: Caller, target: string): Promise<Pro
   return p;
 }
 
-/** Overdue alerts, expired claims and the 1-day photo clean-up, at most every couple of minutes. */
-export async function runJobsIfDue(store: CoreStore) {
+/**
+ * The background jobs: 1-day photo clean-up, overdue alerts, expired claims. Two things start them: the schedule in
+ * vercel.json (app/api/jobs, every 15 minutes, whether or not anyone is using the app) and, in between, app traffic.
+ * One job failing never stops the others; `failed` names the ones that did.
+ */
+export async function runJobs(store: CoreStore) {
   const db = hostedDb();
-  if (!(await db.claimJobSlot('jobs_at', JOBS_EVERY_MS))) return; // another request is on it
-  // Photos first: the 1-day promise should not wait on the other jobs.
-  try { await db.deletePhotosBefore(new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString()); }
-  catch (e) { console.error('[wsted] photo clean-up failed', e); }
-  await store.runOverdueScan();
-  await store.runClaimExpiry();
+  const done = { photosDeleted: 0, overdueAlerts: 0, claimsReleased: 0, failed: [] as string[] };
+  const job = async (name: string, fn: () => Promise<void>) => {
+    try { await fn(); } catch (e) { done.failed.push(name); console.error(`[wsted] job failed: ${name}`, e); }
+  };
+  // Photos first and every time: deleting twice is harmless, and the 1-day promise should not wait on the other jobs.
+  await job('photos', async () => { done.photosDeleted = await db.deletePhotosBefore(new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString()); });
+  // The rest at most every couple of minutes, one caller at a time, so nobody is alerted twice.
+  let mine = false;
+  await job('slot', async () => { mine = await db.claimJobSlot('jobs_at', JOBS_EVERY_MS); });
+  if (!mine) return done;
+  await job('overdue', async () => { done.overdueAlerts = await store.runOverdueScan(); });
+  await job('claims', async () => { done.claimsReleased = await store.runClaimExpiry(); });
+  await job('repeats', () => db.dropRepeatedOverdueAlerts());
+  return done;
+}
+
+/** The scheduled run: nobody is signed in, and changes still go out to every open screen. */
+export async function runScheduledJobs() {
+  const { store, changes } = systemStore();
+  const done = await runJobs(store);
+  await broadcast(changes);
+  return done;
 }

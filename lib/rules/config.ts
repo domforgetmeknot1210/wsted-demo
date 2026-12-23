@@ -3,6 +3,8 @@ export const RULES = {
   duplicateRadiusM: 15,
   duplicateWindowMinutes: 24 * 60,
   onSiteRadiusM: 25,
+  /** Phones report how far off a GPS fix may be. The on-site check gives that much leeway, up to this many metres. */
+  onSiteAccuracyAllowanceM: 25,
   overdueMinutes: 360,
   overdueRealertMinutes: 120,
   /** A tag turns from new (black) to aging (yellow) on the map after this long. */
@@ -12,12 +14,20 @@ export const RULES = {
   cleanedFadeMinutes: 24 * 60,
   /** On-time target: share of tags a zone should clean within its overdue threshold. Below it, the zone is flagged. */
   onTimeTarget: 0.9,
-  newReporterModeration: 3,
+  /** How many of a new reporter's first reports wait for an admin before they show. 0: every report shows right away, and an admin checks it after (Dom, Dec 22). */
+  newReporterModeration: 0,
   reportRateLimitPerHour: 10,
+  /** Comments one phone can send in an hour, to keep out spam. */
+  feedbackPerHour: 5,
+  feedbackMaxLength: 1000,
   /** Bags one resident can log in one drop, and one crew service can record. Larger values are capped. */
   maxBagsPerDrop: 10,
   maxBagsPerService: 100,
   h3Resolution: 10,
+  /** The waste card on the resident map counts spots this close: about a 5-minute walk. */
+  wasteNearM: 400,
+  /** How many of those spots start each level: mostly clean, watch your step, heavy. */
+  wasteLevels: [1, 4, 10],
   minCleanupsForHexMedian: 3,
   repeatHotspotDays: 4,
 } as const;

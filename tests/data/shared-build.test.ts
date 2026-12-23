@@ -61,6 +61,23 @@ describe.skipIf(!pg)('shared build', () => {
     expect((await s.getTag(tag.id)).id).toBe(tag.id);
   });
 
+  it('marks everything sent from a preview as a test, and hides tests even before the settings table exists', async () => {
+    await store().resetDemo();
+    await pg!.db.profiles.put({ id: 'res-real', role: 'resident', displayName: 'Real', reportCount: 5, live: true });
+    const preview = new CoreStore({ db: pg!.db, now: () => clock.now, session: { get: () => 'res-real', set: () => {} }, testBuild: true });
+    const tag = await preview.createTag({ point: DEMO_SPOT });
+    expect(tag.test).toBe(true);
+    await sql!`alter table wsted_settings rename to wsted_settings_away`;
+    try {
+      expect((await preview.listPublicMap()).tags.map((t) => t.id)).toEqual([tag.id]); // its own, none of the samples
+      actor = 'admin';
+      expect((await store().getTestSpots()).shown).toBe(false);
+      await expect(store().setTestSpots(true)).rejects.toThrow();
+    } finally { await sql!`alter table wsted_settings_away rename to wsted_settings`; }
+    await store().setTestSpots(true);
+    expect((await store().listPublicMap()).tags.length).toBeGreaterThan(1);
+  });
+
   it('Reset deletes the files of photos it does not keep (crew photos on generated tags)', async () => {
     const s = store();
     await s.resetDemo();
@@ -74,5 +91,26 @@ describe.skipIf(!pg)('shared build', () => {
     await s.signInAs('admin');
     await s.resetDemo();
     expect(files.size).toBe(0);
+  });
+
+  it('counts passcode tries one by one even when they arrive together, and starts over after the window', async () => {
+    const seen = await Promise.all(Array.from({ length: 12 }, () => pg!.countTry('passcode_tries:x', 60_000)));
+    expect([...seen].sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+    expect(await pg!.countTry('passcode_tries:y', 60_000)).toBe(1);
+    await pg!.setMeta('passcode_tries:x', `12:${Date.now() - 61_000}`);
+    expect(await pg!.countTry('passcode_tries:x', 60_000)).toBe(1);
+    await pg!.forgetTries('passcode_tries:x');
+    expect(await pg!.getMeta('passcode_tries:x')).toBeNull();
+  });
+
+  it('keeps only the newest overdue alert per person and tag, and leaves other alerts alone', async () => {
+    const n = (id: string, userId: string, type: string, tagId: string, at: string) => ({ id, userId, type, tagId, at });
+    await pg!.db.notifications.bulkAdd([
+      n('a1', 'admin', 'tag_overdue', 't1', '2026-12-08T10:00:00.000Z'), n('a2', 'admin', 'tag_overdue', 't1', '2026-12-08T12:00:00.000Z'),
+      n('b1', 'contractor-1', 'tag_overdue', 't1', '2026-12-08T10:00:00.000Z'), n('c1', 'admin', 'tag_overdue', 't2', '2026-12-08T09:00:00.000Z'),
+      n('d1', 'admin', 'not_cleanable', 't1', '2026-12-08T09:00:00.000Z'), n('d2', 'admin', 'not_cleanable', 't1', '2026-12-08T09:30:00.000Z'),
+    ] as never);
+    await pg!.dropRepeatedOverdueAlerts();
+    expect((await pg!.db.notifications.toArray()).map((x) => x.id)).toEqual(['a2', 'b1', 'c1', 'd1', 'd2']);
   });
 });

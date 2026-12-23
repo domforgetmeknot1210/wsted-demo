@@ -27,26 +27,31 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | --- | --- | --- | --- | --- |
 | `createTag(photo, point, size?, surface?)` | Resident | Strips EXIF, stores photo, saves tag with H3 index and zone, writes Reported event; moves to Open unless the reporter is new | `rate_limited`, `outside_area` | R1, R2 |
 | `checkDuplicate(point)` | Resident | Active tags within 15 m from the last 24 h, as public records (no reporter, nothing awaiting moderation) | | R3 |
-| `confirmDuplicate(tagId)` | Resident | Adds 1 to `duplicateCount` | | R3 |
+| `confirmDuplicate(tagId)` | Resident | Adds 1 to `duplicateCount`; returns the public record, never the reporter | | R3 |
 | `listPublicMap(bounds)` | All | Tags and drop-offs in view; no photos, no reporter | | R4, R6 |
 | `listMyReports()` | Resident | Own tags with status and time to clean | | R5 |
 | `logDrop(dropoffId, point)` | Resident | 25 m check, writes a drop log | `too_far` | R6 |
 | `reportFull(dropoffId)` | Resident, contractor | Drop-off to Full, alerts zone | | R6, C3 |
 | `neighborhoodStats(period)` | Resident | Cleaned, cleaned by neighbors, bags dropped off | | R7 |
-| `setVolunteer(on, acceptedCodeOfConduct?)` | Resident | Toggles volunteer role; turning on needs the code of conduct accepted | `forbidden` | R8 |
+| `setVolunteer(on, acceptedCodeOfConduct?)` | Resident | Toggles volunteer role; turning on needs the code of conduct accepted and, in the shared build, the team passcode | `forbidden`, `passcode_required` | R8 |
+| `acceptTerms(version)` | Resident | Records the version of the terms and the time on the phone's own account | `conflict` | |
+| `sendFeedback({ kind, text })` | Resident | Saves a comment for the team; up to 5 an hour from one phone | `bad_feedback`, `rate_limited` | |
+| `listFeedback()`, `markFeedbackDone(id, done)`, `deleteFeedback(id)` | Admin | Comments, newest first, with the phone's made-up name | `forbidden`, `passcode_required` | |
 | `setShift(on)` | Contractor | Toggles `onShift` | | C1 |
 | `listQueue()` | Contractor, volunteer | Assigned first, then open in zone (contractor) or radius (volunteer), by age then distance | | C2, V1 |
 | `assignTag(tagId, userId)` | Admin, contractor (self) | Open or Overdue to Assigned | `bad_transition` | A2, C4 |
 | `claimTag(tagId)` | Volunteer | Assigned for 30 min, then released | `already_claimed` | V2 |
 | `releaseTag(tagId)` | Assignee, admin | Hands a tag back: Assigned to Open | `forbidden` | C4, V2 |
-| `arrive(tagId, point)` | Contractor, volunteer | Assigned to On site if within 25 m | `too_far` | C5 |
+| `arrive(tagId, point, { locationWrong? })` | Contractor, volunteer | Assigned to On site if within 25 m, allowing for the fix's accuracy up to 25 m. `locationWrong` skips the distance, flags the tag and makes the after photo required | `too_far` | C5 |
 | `confirmClean(tagId, photo, point)` | Contractor, volunteer | 25 m check on the photo point, stores after photo, On site to Cleaned | `too_far`, `bad_transition` | C5, V2 |
 | `closeNotCleanable(tagId, reason, note?)` | Contractor | To Not cleanable | | C6 |
 | `serviceDropoff(id, photo, bags, point)` | Contractor | 25 m check, Full to Available, writes service log | `too_far` | C7 |
 | `markNotificationsRead(ids?)` | Signed-in user | Sets `readAt` on the user's notifications | | C3 |
 | `getTag(tagId)` | Admin, assignee, reporter, crew | Full tag record | `forbidden` | C4, A2 |
 | `listPhotos({ tagId \| dropoffId })` | Admin, crew | Before, after and service photos; never for public views | `forbidden` | A5, C4, C5 |
-| `moderate(tagId, decision)` | Admin | Reported to Open or Rejected | | A5 |
+| `moderate(tagId, decision, reason?, rating?)` | Admin | Reported to Open or Rejected. Approve can save `{ size, cleaning }`: small, medium or large, and easy, tricky or hard | | A5 |
+| `markTest(tagId, test)` | Admin | Marks a spot as a test, or as real again | `bad_transition`, `forbidden` | |
+| `getTestSpots()`, `setTestSpots(shown)` | Admin | The switch for test spots on everyone's map, and how many there are | `forbidden`, `passcode_required` | |
 | `upsertZone(zone)` | Admin | Polygon and overdue minutes | | A6 |
 | `upsertDropoff(dropoff)` | Admin | Add or move; never changes status | | A7 |
 | `setDropoffStatus(id, status)` | Admin | Status change through the state machine (out of service and back) | `bad_transition` | A7 |
@@ -54,9 +59,14 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `heatmap(layer, period)` | Admin | Rows of `{ h3, value }` for volume, cleanups or median time | | A3 |
 | `exportCsv(range)` | Admin | Tags and drop-off logs | | A8 |
 | `subscribe(channel, handler)` | All | Live updates; returns an unsubscribe function | | All |
-| `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build | | C3, V2 |
+| `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build; in the shared build `vercel.json` calls `GET /api/jobs` every 15 minutes with `CRON_SECRET`, which also deletes photos older than a day | | C3, V2 |
 | `whoami()`, `signInAs(id)`, `signOut()` | All | Demo session; magic links in Supabase | | Demo |
+| `teamAccess()`, `unlockTeam(passcode)`, `lockTeam()` | All | Whether this phone may act as crew or admin; enter or forget the team passcode. Always `open` in the browser build | `passcode_wrong`, `rate_limited`, `passcode_required` | Demo |
 | `simulate(on)`, `resetDemo()` | Admin, demo mode | Demo controls; reset is allowed on an empty database or for an admin | | Demo |
+
+## Team passcode (shared build)
+
+`app/api/store` checks every call. Methods in `PUBLIC_METHODS` (`lib/data/wire.ts`) are open to any phone; all others answer `passcode_required` until the phone has entered the team passcode, before the database is touched. A new method is closed until it is added to that list. The passcode is `WSTED_TEAM_PASSCODE` on the server; if it is not set, nobody gets in. A correct passcode sets a signed cookie for that phone, valid for 12 hours or until the passcode changes. Ten wrong tries from one network address in 15 minutes pause further tries. Role checks in `CoreStore` still apply on top.
 
 ## Events
 

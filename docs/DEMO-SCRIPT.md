@@ -2,7 +2,7 @@
 
 Runs the same on one laptop (four tabs) or across phones and a laptop. The Playwright test `tests/e2e/demo-script.spec.ts` follows these steps exactly, so if the test passes, the demo works.
 
-**Before you start:** admin view, press **Reset demo**. Simulate off for steps 1 to 7; turn it on at the end if there are questions. Away from Williamsburg, use **Use demo location** on the resident and crew screens: it places the resident inside the demo contractor's zone and the crew within a few metres of the job.
+**Before you start:** on the live app, pick Admin and enter the team passcode (once per phone or laptop, lasts 12 hours). Then in the admin view, press **Reset demo** and confirm. Simulate off for steps 1 to 7; turn it on at the end if there are questions. Away from Williamsburg, use **Use demo location** on the resident and crew screens: it places the resident inside the demo contractor's zone and the crew within a few metres of the job.
 
 | # | Who | Do | Viewer sees | Stories |
 | --- | --- | --- | --- | --- |

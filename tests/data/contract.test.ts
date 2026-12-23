@@ -10,6 +10,7 @@ import type { DataStore } from '@/lib/data/DataStore';
 import type { SeedData } from '@/lib/data/types';
 import { ZONES } from '@/lib/geo/williamsburg';
 import { h3For } from '@/lib/rules/geo';
+import { needsCheck } from '@/lib/rules/checks';
 import { DataError } from '@/lib/data/errors';
 
 const T0 = '2026-12-07T12:00:00.000Z';
@@ -109,13 +110,62 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect((await store.listNotifications())[0]).toMatchObject({ type: 'new_tag', tagId: t.id });
   });
 
-  it('A5: a new reporter waits in moderation and is hidden from the public map', async () => {
+  it('A5: a new spot shows right away, and an admin checks it after', async () => {
     await store.signInAs('newbie');
     const t = await store.createTag({ point: P });
-    expect(t.status).toBe('reported');
-    expect((await store.listPublicMap()).tags.find((x) => x.id === t.id)).toBeUndefined();
+    expect(t.status).toBe('open');
+    expect((await store.listPublicMap()).tags.find((x) => x.id === t.id)).toBeDefined();
+    expect(needsCheck(t)).toBe(true);
     await store.signInAs('admin');
-    expect((await store.moderate(t.id, 'approve')).status).toBe('open');
+    clock.now = '2026-12-07T12:05:00.000Z';
+    const ok = await store.moderate(t.id, 'approve');
+    expect(ok).toMatchObject({ status: 'open', checkedAt: clock.now });
+    expect(needsCheck(ok)).toBe(false);
+  });
+
+  it('A5: a rejected spot comes off the map, even one that turned overdue, and cannot be approved after', async () => {
+    await store.signInAs('newbie');
+    const t = await store.createTag({ point: P });
+    clock.now = '2026-12-07T19:00:00.000Z';
+    await store.runOverdueScan();
+    await store.signInAs('admin');
+    expect((await store.getTag(t.id)).status).toBe('overdue');
+    expect((await store.moderate(t.id, 'reject')).status).toBe('rejected');
+    expect((await store.listPublicMap()).tags.find((x) => x.id === t.id)).toBeUndefined();
+    expect(await code(store.moderate(t.id, 'approve'))).toBe('bad_transition');
+    expect(await code(store.markCleaned(t.id))).toBe('bad_transition');
+  });
+
+  it('A2: an admin marks a spot still there, then cleaned; the map and the reporter hear about it', async () => {
+    await store.signInAs('res');
+    const t = await store.createTag({ point: P });
+    await store.signInAs('admin');
+    clock.now = '2026-12-07T13:00:00.000Z';
+    expect(await store.markStillThere(t.id)).toMatchObject({ status: 'open', stillThereAt: clock.now, checkedAt: clock.now });
+    expect((await store.listPublicMap()).tags.find((x) => x.id === t.id)?.stillThereAt).toBe(clock.now);
+    clock.now = '2026-12-07T14:00:00.000Z';
+    expect(await store.markCleaned(t.id)).toMatchObject({ status: 'cleaned', cleanedAt: clock.now });
+    expect((await store.listEvents()).filter((e) => e.subjectId === t.id).map((e) => e.to)).toEqual(['reported', 'open', 'cleaned']);
+    expect(await code(store.markStillThere(t.id))).toBe('bad_transition');
+    await store.signInAs('res');
+    expect((await store.listMyReports()).find((r) => r.tag.id === t.id)?.minutesToClean).toBe(120);
+    expect((await store.listNotifications())[0]).toMatchObject({ type: 'tag_cleaned', tagId: t.id });
+  });
+
+  it('only an admin can approve, reject, or mark a spot cleaned or still there', async () => {
+    for (const who of ['res', 'con', 'vol']) {
+      await store.signInAs(who);
+      for (const act of [() => store.moderate('old', 'approve'), () => store.moderate('old', 'reject'), () => store.markCleaned('old'), () => store.markStillThere('old')]) expect(await code(act())).toBe('forbidden');
+    }
+  });
+
+  it('takes a report in Greenpoint without storing a new zone', async () => {
+    await store.signInAs('res');
+    const t = await store.createTag({ point: { lat: 40.7298, lng: -73.9565 } });
+    expect(t.zoneId).toBe('greenpoint');
+    expect((await store.listZones()).map((z) => z.name)).toContain('Greenpoint');
+    await store.signInAs('admin');
+    expect((await store.metrics({ from: '2000-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }, { zoneId: 'greenpoint' })).reports).toBe(1);
   });
 
   it('refuses reports outside the demo area and over the rate limit', async () => {
@@ -133,8 +183,10 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
   });
 
   it('R4: the public map never carries a reporter or photo', async () => {
+    await store.signInAs('res');
+    await store.createTag({ point: P, size: 'large', surface: 'sidewalk' });
     const { tags } = await store.listPublicMap();
-    for (const key of Object.keys(tags[0])) expect(['id', 'point', 'status', 'createdAt', 'cleanedAt']).toContain(key);
+    for (const key of Object.keys(tags[0])) expect(['id', 'point', 'status', 'createdAt', 'cleanedAt', 'stillThereAt', 'size', 'steerClear', 'test']).toContain(key);
   });
 
   it('C4–C5: accept, arrive, confirm cleaned with the 25 m check; reporter told', async () => {
@@ -151,6 +203,30 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     const mine = await store.listMyReports();
     expect(mine.find((r) => r.tag.id === t.id)?.minutesToClean).toBe(0);
     expect((await store.listNotifications())[0].type).toBe('tag_cleaned');
+  });
+
+  it('C5: a wrong phone location can be overridden, is flagged for admins, and needs an after photo', async () => {
+    await store.signInAs('con');
+    await store.assignTag('old', 'con');
+    expect(await code(store.arrive('old', FAR))).toBe('too_far');
+    expect(await code(store.arrive('old', FAR, { locationWrong: 'yes' as unknown as boolean }))).toBe('too_far');
+    expect(await store.arrive('old', FAR, { locationWrong: true })).toMatchObject({ status: 'on_site', locationDisputed: true });
+    expect(await code(store.confirmClean('old', undefined, FAR))).toBe('bad_photo');
+    await store.signInAs('admin');
+    const arrived = (await store.listEvents()).find((e) => e.subjectId === 'old' && e.to === 'on_site');
+    expect(arrived?.meta).toMatchObject({ locationDisputed: true });
+    expect(arrived?.meta?.distanceM).toBeGreaterThan(25);
+    // The public map still carries only the public fields.
+    expect((await store.listPublicMap()).tags.every((t) => !('locationDisputed' in t))).toBe(true);
+  });
+
+  it('C5: only the assignee can override, and nothing is flagged when the phone is in range', async () => {
+    await store.signInAs('con');
+    await store.assignTag('old', 'con');
+    await store.signInAs('vol');
+    expect(await code(store.arrive('old', FAR, { locationWrong: true }))).toBe('forbidden');
+    await store.signInAs('con');
+    expect((await store.arrive('old', { lat: 40.7175, lng: -73.9560 }, { locationWrong: true })).locationDisputed).toBeUndefined();
   });
 
   it('C6: closes a tag as not cleanable with a reason', async () => {
@@ -228,6 +304,66 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect(csv.split('\n')).toHaveLength(3);
   });
 
+  it('keeps test spots off the map until an admin turns them on, but a phone always sees its own', async () => {
+    const ids = async () => (await store.listPublicMap()).tags.map((t) => t.id);
+    await store.signInAs('newbie');
+    const mine = await store.createTag({ point: P, test: true });
+    expect(mine.test).toBe(true);
+    expect(await ids()).toEqual([mine.id]);
+    expect(await store.checkDuplicate(NEAR)).toEqual([]); // a test never stands in for a real report
+    await store.signInAs('res');
+    expect(await ids()).toEqual([]); // not the sample either, though it carries this account's name
+    const real = await store.createTag({ point: FAR });
+    expect(await ids()).toEqual([real.id]);
+    await expect(store.setTestSpots(true)).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(store.getTestSpots()).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(store.markTest(real.id, true)).rejects.toMatchObject({ code: 'forbidden' });
+
+    await store.signInAs('admin');
+    expect(await store.getTestSpots()).toEqual({ shown: false, count: 2 });
+    await store.setTestSpots(true);
+    expect(await store.getTestSpots()).toEqual({ shown: true, count: 2 });
+    await store.signInAs('res');
+    const all = (await store.listPublicMap()).tags;
+    expect(all.filter((t) => t.test).map((t) => t.id).sort()).toEqual([mine.id, 'old'].sort());
+    expect(all.find((t) => t.id === real.id)!.test).toBe(false);
+    await store.signInAs('admin');
+    await store.setTestSpots(false);
+    await store.signInAs('res');
+    expect(await ids()).toEqual([real.id]);
+  });
+
+  it('an admin marks a spot as a test, which also checks it off, and back', async () => {
+    await store.signInAs('res');
+    const t = await store.createTag({ point: P });
+    await store.signInAs('admin');
+    const marked = await store.markTest(t.id, true);
+    expect(marked).toMatchObject({ test: true, checkedAt: T0 }); expect(needsCheck(marked)).toBe(false);
+    await store.signInAs('newbie');
+    expect((await store.listPublicMap()).tags).toEqual([]);
+    await store.signInAs('admin');
+    await store.markTest(t.id, false);
+    await store.signInAs('newbie');
+    expect((await store.listPublicMap()).tags.map((x) => x.id)).toEqual([t.id]);
+  });
+
+  it('keeps both ratings from the check: a bigger mark, steer clear when hard, and both in the CSV', async () => {
+    await store.signInAs('res');
+    const t = await store.createTag({ point: P });
+    await store.signInAs('admin');
+    expect(await store.moderate(t.id, 'approve', undefined, { size: 'large', cleaning: 'hard' })).toMatchObject({ size: 'large', cleaning: 'hard', checkedAt: T0 });
+    // A made-up rating is dropped; the ones already there stay.
+    expect(await store.moderate(t.id, 'approve', undefined, { size: 'huge', cleaning: 'hard' } as never)).toMatchObject({ size: 'large', cleaning: 'hard' });
+    const [seen] = (await store.listPublicMap()).tags;
+    expect(seen).toMatchObject({ size: 'large', steerClear: true, test: false });
+    expect(Object.keys(seen)).not.toContain('reporterId');
+    const [head, ...rows] = (await store.exportCsv({ from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' })).split('\n');
+    expect(head).toMatch(/,size,cleaning,test$/);
+    expect(rows.find((r) => r.includes(t.id))).toMatch(/,large,hard,no$/);
+    expect(rows.find((r) => r.includes(',old,'))).toMatch(/,yes$/);
+    for (const r of rows) expect(r.split(',')).toHaveLength(head.split(',').length);
+  });
+
   it('two tabs racing for one tag: only the first wins', async () => {
     const other = h.sibling();
     await store.signInAs('con');
@@ -253,9 +389,11 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect((await store.listTags()).filter((t) => t.reporterId === 'res')).toHaveLength(1); // only the fixture tag
   });
 
-  it('checkDuplicate returns public records only, never tags awaiting moderation', async () => {
+  it('checkDuplicate returns public records only, never a rejected tag', async () => {
     await store.signInAs('newbie');
-    await store.createTag({ point: P });
+    const spam = await store.createTag({ point: P });
+    await store.signInAs('admin');
+    await store.moderate(spam.id, 'reject', 'spam');
     expect(await store.checkDuplicate(P)).toHaveLength(0);
     await store.signInAs('res');
     const t = await store.createTag({ point: P });
@@ -313,6 +451,33 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     await store.signInAs('res');
     expect(await code(store.setVolunteer(true))).toBe('forbidden');
     expect((await store.setVolunteer(true, true)).role).toBe('volunteer');
+  });
+
+  it('saves a comment for admins only, newest first, and lets them mark it done or delete it', async () => {
+    await store.signInAs('res');
+    await store.sendFeedback({ kind: 'idea', text: 'More bins' });
+    expect(await code(store.listFeedback())).toBe('forbidden');
+    clock.now = '2026-12-07T12:05:00.000Z';
+    await store.sendFeedback({ kind: 'broken', text: 'It’s "blank"\nand slow' });
+    await store.signInAs('admin');
+    const [a, b] = await store.listFeedback();
+    expect(a).toMatchObject({ kind: 'broken', text: 'It’s "blank"\nand slow', from: 'Rae' });
+    expect(b).toMatchObject({ kind: 'idea', text: 'More bins' });
+    await store.markFeedbackDone(b.id, true);
+    expect((await store.listFeedback())[1].doneAt).toBe(clock.now);
+    await store.markFeedbackDone(b.id, false);
+    expect((await store.listFeedback())[1].doneAt).toBeUndefined();
+    expect(await code(store.markFeedbackDone('nope', true))).toBe('not_found');
+    await store.deleteFeedback(a.id);
+    expect((await store.listFeedback()).map((f) => f.id)).toEqual([b.id]);
+  });
+
+  it('limits comments to 5 an hour, and opens again after the hour', async () => {
+    await store.signInAs('res');
+    for (let i = 0; i < 5; i++) await store.sendFeedback({ kind: 'other', text: `n${i}` });
+    expect(await code(store.sendFeedback({ kind: 'other', text: 'more' }))).toBe('rate_limited');
+    clock.now = '2026-12-07T13:01:00.000Z';
+    expect(await code(store.sendFeedback({ kind: 'other', text: 'more' }))).toBe('ok');
   });
 
   it('only an admin can reset a loaded demo', async () => {

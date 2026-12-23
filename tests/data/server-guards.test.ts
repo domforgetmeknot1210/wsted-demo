@@ -14,13 +14,17 @@ const code = async (p: Promise<unknown>) => { try { await p; return 'ok'; } catc
 
 describe('pickActor', () => {
   it('lets a tab act as a generated crew or admin account in demo mode only', () => {
-    expect(pickActor(own, admin, true)).toBe(admin);
-    expect(pickActor(own, contractor, true)).toBe(contractor);
-    expect(pickActor(own, admin, false)).toBe(own);
-    expect(pickActor(own, undefined, true)).toBe(own);
+    expect(pickActor(own, admin, true, true)).toBe(admin);
+    expect(pickActor(own, contractor, true, true)).toBe(contractor);
+    expect(pickActor(own, admin, false, true)).toBe(own);
+    expect(pickActor(own, undefined, true, true)).toBe(own);
   });
   it('never lets one phone act as another real person, whatever their role', () => {
-    expect(pickActor(own, otherPhoneVolunteer, true)).toBe(own);
+    expect(pickActor(own, otherPhoneVolunteer, true, true)).toBe(own);
+  });
+  it('stays the phone itself, whatever it asks for, without the team passcode', () => {
+    expect(pickActor(own, admin, true, false)).toBe(own);
+    expect(pickActor(own, contractor, true, false)).toBe(own);
   });
   it('gives each device a stable account of its own', () => {
     expect(ownProfileId('device-one-0000000000')).toBe(ownProfileId('device-one-0000000000'));

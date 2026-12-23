@@ -24,7 +24,7 @@ export function OperatorHome() {
       ) : !crew ? (
         <div className="flex flex-col gap-3 rounded-xl border border-rule bg-card p-5">
           <p className="font-semibold">{me ? 'This area is for contractors and volunteers.' : 'Not signed in.'}</p>
-          <p className="text-sm text-quiet">Pick a crew account in the demo menu above. If it asks, reset the demo from the admin screen first.</p>
+          <p className="text-sm text-quiet">Pick a crew account in the demo menu above. If it asks for a passcode, use the team one.</p>
         </div>
       ) : (
         <>

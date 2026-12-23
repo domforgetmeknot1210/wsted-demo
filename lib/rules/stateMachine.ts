@@ -13,6 +13,14 @@ const TAG_MOVES: Record<TagStatus, TagStatus[]> = {
   rejected: [],
 };
 
+/** What an admin may do on top: close any active tag, while the crew side is parked. */
+const ADMIN_TAG_MOVES: Partial<Record<TagStatus, TagStatus[]>> = {
+  open: ['cleaned', 'rejected'],
+  overdue: ['cleaned', 'rejected'],
+  assigned: ['cleaned', 'rejected'],
+  on_site: ['rejected'],
+};
+
 const DROPOFF_MOVES: Record<DropoffStatus, DropoffStatus[]> = {
   available: ['full', 'out_of_service'],
   full: ['available', 'out_of_service'],
@@ -22,7 +30,7 @@ const DROPOFF_MOVES: Record<DropoffStatus, DropoffStatus[]> = {
 export const CLOSED_TAG_STATUSES: TagStatus[] = ['cleaned', 'not_cleanable', 'rejected'];
 export const ACTIVE_TAG_STATUSES: TagStatus[] = ['open', 'overdue', 'assigned', 'on_site'];
 
-export const canTransitionTag = (from: TagStatus, to: TagStatus) => TAG_MOVES[from].includes(to);
+export const canTransitionTag = (from: TagStatus, to: TagStatus, byAdmin = false) => TAG_MOVES[from].includes(to) || (byAdmin && !!ADMIN_TAG_MOVES[from]?.includes(to));
 export const canTransitionDropoff = (from: DropoffStatus, to: DropoffStatus) => DROPOFF_MOVES[from].includes(to);
 
 let seq = 0;
@@ -37,9 +45,9 @@ export function reportTag(tag: Tag, actorId: string, at: string): { tag: Tag; ev
 }
 
 export function transitionTag(
-  tag: Tag, to: TagStatus, actorId: string, at: string, meta?: Record<string, unknown>,
+  tag: Tag, to: TagStatus, actorId: string, at: string, meta?: Record<string, unknown>, byAdmin = false,
 ): { tag: Tag; event: StatusEvent } {
-  if (!canTransitionTag(tag.status, to)) {
+  if (!canTransitionTag(tag.status, to, byAdmin)) {
     throw new DataError('bad_transition', `Tag cannot go from ${tag.status} to ${to}`, { from: tag.status, to });
   }
   const next: Tag = { ...tag, status: to };

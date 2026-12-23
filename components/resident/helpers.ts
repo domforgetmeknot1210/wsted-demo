@@ -49,9 +49,9 @@ export function errorMessage(e: unknown): string {
   if (!isDataError(e)) return 'Something went wrong on our side. Try again in a moment.';
   switch (e.code) {
     case 'rate_limited':
-      return `That's ${RULES.reportRateLimitPerHour} reports in the last hour. Give it a little while and try again.`;
+      return limitMessage(null);
     case 'outside_area':
-      return 'That spot is outside the Williamsburg demo area. Move the pin, or head into the neighborhood.';
+      return 'That spot is outside Williamsburg and Greenpoint, where WSTED works for now. If the pin is in the wrong place, tap the map to move it.';
     case 'too_far': {
       const d = typeof e.detail?.distanceM === 'number' ? e.detail.distanceM : undefined;
       return `${d === undefined ? 'You are too far away' : `You are ${d} m away`}. Drops count within ${RULES.onSiteRadiusM} m. Move closer and try again.`;
@@ -63,7 +63,7 @@ export function errorMessage(e: unknown): string {
     case 'not_found':
       return 'We can’t find that any more. It may have been removed.';
     case 'forbidden':
-      return 'This account can’t do that. Check the role in the demo menu, or refresh and try again.';
+      return 'This account can’t do that. Refresh and try again.';
     case 'bad_photo':
       return 'We couldn’t use that photo. Retake it and send again.';
     case 'not_implemented':
@@ -88,6 +88,22 @@ export async function withRetry<T>(
       await sleep(delayMs);
     }
   }
+}
+
+/** What the card on the map says about a spot: how old it is, then what is known now. */
+export function spotLines(tag: PublicTag, now: string): { title: string; line: string } {
+  if (tag.test) return { title: 'Test spot', line: 'Not real waste. Not in the count.' };
+  const title = `Logged ${formatAgo(tag.createdAt, now)}`;
+  if (tag.status === 'cleaned') return { title, line: tag.cleanedAt ? `Cleaned ${formatAgo(tag.cleanedAt, now)}` : 'Cleaned' };
+  if (tag.steerClear) return { title: 'Steer clear', line: tag.stillThereAt ? `${title}, still there ${formatAgo(tag.stillThereAt, now)}` : title };
+  return { title, line: tag.stillThereAt ? `Still there, checked ${formatAgo(tag.stillThereAt, now)}` : 'No update since' };
+}
+
+/** The hourly limit, with the time the next one can go when it is known. */
+export function limitMessage(nextAt: string | null): string {
+  const n = RULES.reportRateLimitPerHour;
+  if (!nextAt) return `That’s ${n} spots in the last hour. Give it a little while and try again.`;
+  return `That’s ${n} spots in the last hour. You can log the next one at ${new Date(nextAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`;
 }
 
 // ---------- R2: chips ----------

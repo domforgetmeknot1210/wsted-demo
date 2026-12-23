@@ -14,8 +14,12 @@ export type TagStatus =
 
 export type DropoffStatus = 'available' | 'full' | 'out_of_service';
 
-export type TagSize = 'small' | 'large';
+export type TagSize = 'small' | 'medium' | 'large';
+/** How hard a spot is to clean, set by an admin: a bag will do, a scraper or water, a crew. */
+export type TagCleaning = 'easy' | 'tricky' | 'hard';
+export interface TagRating { size: TagSize; cleaning: TagCleaning }
 export type TagSurface = 'sidewalk' | 'tree_pit' | 'grass' | 'curb';
+export type FeedbackKind = 'broken' | 'idea' | 'wrong_spot' | 'privacy' | 'other';
 export type ClosedReason = 'not_found' | 'inaccessible' | 'hazardous';
 
 export interface Point {
@@ -34,9 +38,27 @@ export interface Profile {
   /** When the volunteer accepted the code of conduct (R8). */
   volunteerAcceptedAt?: string;
   reportCount: number;
+  /** Which version of the terms this account agreed to, and when. */
+  termsVersion?: string;
+  termsAcceptedAt?: string;
   /** A real person's own account in the shared build (one per device), not a generated demo account. */
   live?: boolean;
 }
+
+/** One comment from the Feedback form. Only admins read it. */
+export interface Feedback {
+  id: string;
+  kind: FeedbackKind;
+  text: string;
+  at: string;
+  /** The phone's own account, so a comment can be matched to its logs, e.g. when someone asks to have them removed. */
+  userId: string;
+  /** When an admin marked it done. */
+  doneAt?: string;
+}
+
+/** What the admin list shows: the comment and the account's made-up name ("Neighbor 3F2A"). */
+export interface FeedbackRow extends Feedback { from: string }
 
 export interface Zone {
   id: string;
@@ -53,7 +75,10 @@ export interface Tag {
   zoneId: string;
   status: TagStatus;
   size?: TagSize;
+  cleaning?: TagCleaning;
   surface?: TagSurface;
+  /** Not real waste. Unset: a sample counts as a test, a spot from a phone counts as real (lib/rules/spots.ts). */
+  test?: boolean;
   reporterId: string;
   assigneeId?: string;
   claimedUntil?: string;
@@ -63,6 +88,12 @@ export interface Tag {
   closedReason?: ClosedReason;
   closedNote?: string;
   duplicateCount: number;
+  /** When an admin looked at the report and approved it. */
+  checkedAt?: string;
+  /** The last time an admin looked and the waste was still there. */
+  stillThereAt?: string;
+  /** The crew said their phone's location was wrong and went ahead without the distance check. Admins see it in the Live log. */
+  locationDisputed?: boolean;
   /** A real report made through the app, not generated demo data. Kept by Reset demo in the shared build. */
   live?: boolean;
 }
@@ -151,7 +182,24 @@ export interface PublicTag {
   status: TagStatus;
   createdAt: string;
   cleanedAt?: string;
+  stillThereAt?: string;
+  size?: TagSize;
+  /** An admin rated it hard to clean. */
+  steerClear?: boolean;
+  /** Not real waste, so drawn differently and never counted. */
+  test?: boolean;
 }
+
+/** Settings every phone shares. One row, id 'map'. */
+export interface MapSettings {
+  id: 'map';
+  showTests: boolean;
+  changedAt: string;
+  changedBy: string;
+}
+
+/** The admin's switch: are test spots on everyone's map, and how many there are. */
+export interface TestSpots { shown: boolean; count: number }
 
 export interface SeedData {
   zones: Zone[];

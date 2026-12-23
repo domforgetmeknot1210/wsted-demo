@@ -78,3 +78,18 @@ body {
   -webkit-mask: url('/brand/wsted-mark-black.png') center / contain no-repeat;
   mask: url('/brand/wsted-mark-black.png') center / contain no-repeat;
 }
+
+/* The WaterBoys' WB monogram, drawn the same way. */
+.wb-mark {
+  display: inline-block;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: url('/brand/wb-mark.png') center / contain no-repeat;
+  mask: url('/brand/wb-mark.png') center / contain no-repeat;
+}
+
+/* The same mark from a larger file, for the opening screen. Swap in the original vector when it turns up. */
+.wsted-mark-large {
+  -webkit-mask-image: url('/brand/wsted-mark-large.png');
+  mask-image: url('/brand/wsted-mark-large.png');
+}
