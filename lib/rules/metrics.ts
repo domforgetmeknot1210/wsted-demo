@@ -1,10 +1,11 @@
 // Admin metrics and heat maps from the PRD (A3, A4), computed from the events table only (pure).
 //
-// Every figure traces back to tag events. Tag records are read only for attributes that never change
-// after a report: id -> h3 and id -> zoneId. Created time, cleaned time and current status all come
+// Every figure traces back to tag events. Tag records are read only for whether a tag counts (not a test) and for
+// attributes that never change after a report: id -> h3 and id -> zoneId. Created time, cleaned time and current status all come
 // from events, so a stale tag record can never move a number.
 //
 // Definitions (SupabaseStore mirrors these in SQL; tag events are inner-joined to tags on subject_id):
+// - counted      = real reports only: tests and samples (isTest, lib/rules/spots.ts) are left out of every figure.
 // - created      = the tag's 'reported' event time (earliest if several).
 // - cleaned      = the tag's 'cleaned' event time.
 // - current      = the `to` of the tag's latest event: order by at, then lifecycle rank (STATUS_RANK),
@@ -16,6 +17,7 @@
 import type { HeatCell, HeatmapLayer } from '@/lib/data/DataStore';
 import type { Period, Profile, StatusEvent, Tag, TagStatus, Zone } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
+import { isTest } from '@/lib/rules/spots';
 import { ACTIVE_TAG_STATUSES } from '@/lib/rules/stateMachine';
 
 export function median(xs: number[]): number | null {
@@ -107,7 +109,7 @@ export function computeMetrics(input: {
   tags: Tag[]; events: StatusEvent[]; zones: Zone[]; profiles: Profile[]; period: Period; now: string; zoneId?: string;
 }): Metrics {
   const { zones, profiles, period, now, zoneId } = input;
-  const tags = zoneId ? input.tags.filter((t) => t.zoneId === zoneId) : input.tags;
+  const tags = input.tags.filter((t) => !isTest(t) && (!zoneId || t.zoneId === zoneId));
   const histories = tagHistories(tags, input.events);
   const threshold = (zid: string) => zones.find((z) => z.id === zid)?.overdueMinutes ?? RULES.overdueMinutes;
   const roleOf = new Map(profiles.map((p) => [p.id, p.role]));
@@ -170,9 +172,9 @@ function repeatHotspots(reported: { h: TagHistory; event: StatusEvent }[]) {
  */
 export function computeHeatmap(
   layer: HeatmapLayer,
-  input: { tags: Pick<Tag, 'id' | 'h3' | 'zoneId'>[]; events: StatusEvent[]; period: Period },
+  input: { tags: Pick<Tag, 'id' | 'h3' | 'zoneId' | 'live' | 'test'>[]; events: StatusEvent[]; period: Period },
 ): HeatCell[] {
-  const histories = tagHistories(input.tags, input.events);
+  const histories = tagHistories(input.tags.filter((t) => !isTest(t)), input.events);
   const cells = new Map<string, number[]>();
   const push = (h3: string, v: number) => {
     const list = cells.get(h3);

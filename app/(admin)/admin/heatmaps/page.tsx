@@ -173,7 +173,7 @@ export default function HeatmapsPage() {
                 return (
                   <li key={h.h3} className="flex flex-wrap justify-between gap-2">
                     <span>{reportZone({ lat, lng }, zones)?.name ?? 'Outside zones'} · <span className="font-mono text-xs">{lat.toFixed(4)}, {lng.toFixed(4)}</span></span>
-                    <span className="label">{h.days} of {days} days</span>
+                    <span className="label">{Math.min(h.days, days)} of {days} days</span>
                   </li>
                 );
               })}
@@ -206,7 +206,7 @@ export default function HeatmapsPage() {
               <div><dt className="label">Not cleanable</dt><dd className="font-mono tabular-nums">{pct(overall.notCleanableRate)}</dd></div>
             </dl>
           )}
-          <p className="mt-auto text-[13px] leading-snug text-quiet">Demo data: all figures come from the generated Williamsburg seed, not real reports.</p>
+          <p className="mt-auto text-[13px] leading-snug text-quiet">Real reports only. Tests and sample data are left out.</p>
         </aside>
       </div>
     </main>
