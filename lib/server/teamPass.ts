@@ -1,13 +1,13 @@
 // Server only. The team passcode: a phone has to enter it once before the server lets it act as crew or admin.
 // The passcode lives in WSTED_TEAM_PASSCODE (Vercel, never in the repo). If it is not set, nobody gets in.
 // A phone that enters it gets a signed cookie: page scripts cannot read it, it works for that phone only, runs out
-// after 12 hours, and stops working as soon as the passcode is changed.
+// after 4 hours, and stops working as soon as the passcode is changed.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { DataError } from '@/lib/data/errors';
 import { addressKey } from './addressLimit';
 import { hostedDb } from './hosted';
 
-const HOURS = 12;
+const HOURS = 4;
 const MAX_TRIES = 10;
 const TRY_WINDOW_MS = 15 * 60_000;
 

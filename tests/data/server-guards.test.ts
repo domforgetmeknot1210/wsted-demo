@@ -13,10 +13,11 @@ const otherPhoneVolunteer: Profile = { id: 'res-bbbb', role: 'volunteer', displa
 const code = async (p: Promise<unknown>) => { try { await p; return 'ok'; } catch (e) { return (e as DataError).code; } };
 
 describe('pickActor', () => {
-  it('lets a tab act as a generated crew or admin account in demo mode only', () => {
+  it('lets a tab act as the admin account, and as a crew demo account only while those are on', () => {
     expect(pickActor(own, admin, true, true)).toBe(admin);
+    expect(pickActor(own, admin, false, true)).toBe(admin);
     expect(pickActor(own, contractor, true, true)).toBe(contractor);
-    expect(pickActor(own, admin, false, true)).toBe(own);
+    expect(pickActor(own, contractor, false, true)).toBe(own);
     expect(pickActor(own, undefined, true, true)).toBe(own);
   });
   it('never lets one phone act as another real person, whatever their role', () => {

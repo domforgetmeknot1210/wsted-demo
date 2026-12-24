@@ -25,7 +25,7 @@ export default defineConfig({
     env: {
       POSTGRES_URL: db, POSTGRES_URL_NON_POOLING: db, SUPABASE_URL: SUPABASE, NEXT_PUBLIC_SUPABASE_URL: SUPABASE,
       SUPABASE_SERVICE_ROLE_KEY: 'local-test-only', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'local-test-only', CRON_SECRET: '',
-      NEXT_PUBLIC_DATA: 'supabase', NEXT_PUBLIC_DEMO_MODE: 'true', WSTED_TEAM_PASSCODE: process.env.WSTED_E2E_PASSCODE,
+      NEXT_PUBLIC_DATA: 'supabase', NEXT_PUBLIC_DEMO_MODE: 'true', NEXT_PUBLIC_SHOW_CREW: 'true', WSTED_TEAM_PASSCODE: process.env.WSTED_E2E_PASSCODE,
     },
   },
 });

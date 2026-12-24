@@ -66,7 +66,9 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 
 ## Team passcode (shared build)
 
-`app/api/store` checks every call. Methods in `PUBLIC_METHODS` (`lib/data/wire.ts`) are open to any phone; all others answer `passcode_required` until the phone has entered the team passcode, before the database is touched. A new method is closed until it is added to that list. The passcode is `WSTED_TEAM_PASSCODE` on the server; if it is not set, nobody gets in. A correct passcode sets a signed cookie for that phone, valid for 12 hours or until the passcode changes. Ten wrong tries from one network address in 15 minutes pause further tries. Role checks in `CoreStore` still apply on top.
+`app/api/store` checks every call. Methods in `PUBLIC_METHODS` (`lib/data/wire.ts`) are open to any phone; all others answer `passcode_required` until the phone has entered the team passcode, before the database is touched. A new method is closed until it is added to that list. The passcode is `WSTED_TEAM_PASSCODE` on the server; if it is not set, nobody gets in. A correct passcode sets a signed cookie for that phone, valid for 4 hours or until the passcode changes. Ten wrong tries from one network address in 15 minutes pause further tries. Role checks in `CoreStore` still apply on top.
+
+While the crew side is parked (`NEXT_PUBLIC_SHOW_CREW` not `true`), the calls in `PARKED_METHODS` answer `forbidden` to everyone, and the passcode opens the admin account only. The admin account does not depend on demo mode.
 
 ## Events
 

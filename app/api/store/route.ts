@@ -6,7 +6,8 @@ import { DataError } from '@/lib/data/errors';
 import { broadcast, callerStore, hostedConfigured, PASSCODE_REQUIRED, resolveSignIn, runJobs } from '@/lib/server/hosted';
 import { limitReportsByAddress } from '@/lib/server/addressLimit';
 import { clearTeamCookie, hasTeamPass, unlockTeam } from '@/lib/server/teamPass';
-import { decodeArgs, needsPasscode, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
+import { decodeArgs, needsPasscode, PARKED_METHODS, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
+import { SHOW_CREW } from '@/lib/ui/features';
 
 export const maxDuration = 30;
 
@@ -20,6 +21,8 @@ export async function POST(req: Request) {
   const method = body.method as RemoteMethod;
   if (body.args !== undefined && !Array.isArray(body.args)) return Response.json({ ok: false, code: 'not_found', message: 'Bad request' }, { status: 400 });
   if (!REMOTE_METHODS.includes(method)) return Response.json({ ok: false, code: 'not_found', message: 'Unknown method' }, { status: 404 });
+
+  if (!SHOW_CREW && PARKED_METHODS.includes(method)) return Response.json({ ok: false, code: 'forbidden', message: 'This part of WSTED is off for now' });
 
   try {
     const args = decodeArgs(body.args ?? []);

@@ -12,6 +12,7 @@ vi.mock('@/lib/server/PgDocDb', () => import('../helpers/memoryServer'));
 vi.mock('next/server', () => ({ after: () => {} }));
 vi.hoisted(() => {
   process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
+  process.env.NEXT_PUBLIC_SHOW_CREW = 'true'; // the crew side too; tests/data/parked.test.ts covers it switched off
   process.env.SUPABASE_URL = 'http://supabase.invalid';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only-key';
   process.env.POSTGRES_URL = 'postgresql://nobody@127.0.0.1:1/none';
@@ -161,7 +162,7 @@ describe('with the passcode', () => {
     expect(await access({ cookie })).toBe('locked');
     process.env.WSTED_TEAM_PASSCODE = CODE;
     expect(await access({ cookie })).toBe('unlocked');
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 12 * 3_600_000 + 1000 });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 4 * 3_600_000 + 1000 });
     expect(await access({ cookie })).toBe('locked');
   });
   it('clears the cookie when the phone is locked', async () => {

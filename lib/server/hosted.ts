@@ -9,6 +9,7 @@ import type { Profile } from '@/lib/data/types';
 import { DataError } from '@/lib/data/errors';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 import { DEMO_MODE } from '@/lib/ui/demo';
+import { SHOW_CREW } from '@/lib/ui/features';
 import { PgDocDb, type PhotoFiles } from './PgDocDb';
 
 export const PASSCODE_REQUIRED = 'Crew and admin views need the team passcode';
@@ -134,9 +135,8 @@ function systemStore() {
 }
 
 /**
- * Builds the store for one request. The caller is their own resident account, unless the tab has picked a
- * crew or admin demo account in the role switcher (demo mode only) and `team` says this phone has entered the
- * team passcode. Without it the caller is a resident, even if their own account was a volunteer before.
+ * Builds the store for one request. The caller is their own resident account, unless the tab has picked the admin
+ * account (or a crew demo account, see pickActor) and `team` says this phone has entered the team passcode. Without it the caller is a resident, even if their own account was a volunteer before.
  */
 export async function callerStore(deviceToken: string, actingAs: string | null, team: boolean): Promise<Caller> {
   const db = hostedDb();
@@ -162,16 +162,18 @@ export async function callerStore(deviceToken: string, actingAs: string | null, 
   const saved = await ensureOwnProfile(db, ownProfileId(deviceToken));
   const own: Profile = team ? saved : { ...saved, role: 'resident' };
   const other = actingAs && actingAs !== own.id ? await db.db.profiles.get(actingAs) : undefined;
-  actor = pickActor(own, other, DEMO_MODE, team).id;
+  actor = pickActor(own, other, DEMO_MODE && SHOW_CREW, team).id;
   return { store, own, changes };
 }
 
 /**
- * Who a request acts as: the phone's own account, or a generated crew or admin demo account the tab picked in
- * demo mode, and only on a phone that has entered the team passcode. Never another person's real account (live), whatever role it has.
+ * Who a request acts as: the phone's own account, or, on a phone that has entered the team passcode, the shared admin
+ * account. Crew and volunteer demo accounts need `crewDemo` as well: demo mode on and the crew side not parked.
+ * Never another person's real account (live), whatever role it has.
  */
-export function pickActor(own: Profile, requested: Profile | undefined, demoMode: boolean, team: boolean): Profile {
-  if (!requested || !demoMode || !team || requested.live || requested.role === 'resident') return own;
+export function pickActor(own: Profile, requested: Profile | undefined, crewDemo: boolean, team: boolean): Profile {
+  if (!requested || !team || requested.live || requested.role === 'resident') return own;
+  if (requested.role !== 'admin' && !crewDemo) return own;
   return requested;
 }
 
@@ -204,7 +206,7 @@ export async function checkPhoto(b: Blob): Promise<Blob> {
   return new Blob(parts as BlobPart[], { type: 'image/jpeg' });
 }
 
-/** signInAs in the shared build: crew and admin demo accounts in demo mode; anything resident means "me". */
+/** signInAs in the shared build: the admin account, crew demo accounts while they are on; anything resident means "me". */
 export async function resolveSignIn(caller: Caller, target: string, team: boolean): Promise<Profile> {
   if (target === DEMO_ACCOUNTS.resident || target === caller.own.id) return caller.own;
   if (!team) throw new DataError('passcode_required', PASSCODE_REQUIRED);
@@ -212,7 +214,7 @@ export async function resolveSignIn(caller: Caller, target: string, team: boolea
   if (!p) throw new DataError('not_found', 'No such account');
   if (p.role === 'resident') return caller.own;
   if (p.live) throw new DataError('forbidden', 'That is someone else’s account');
-  if (!DEMO_MODE) throw new DataError('forbidden', 'Demo accounts are off');
+  if (p.role !== 'admin' && !(DEMO_MODE && SHOW_CREW)) throw new DataError('forbidden', 'Crew accounts are off');
   return p;
 }
 
