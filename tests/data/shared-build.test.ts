@@ -103,6 +103,25 @@ describe.skipIf(!pg)('shared build', () => {
     expect(await pg!.getMeta('passcode_tries:x')).toBeNull();
   });
 
+  it('forgets tries once their window is over, and leaves the rest of the housekeeping rows alone', async () => {
+    await pg!.setMeta('report_tries:old', `3:${Date.now() - 3_700_000}`);
+    await pg!.setMeta('passcode_tries:new', `2:${Date.now()}`);
+    await pg!.setMeta('jobs_at', '1');
+    await pg!.forgetOldTries(3_600_000);
+    expect(await pg!.getMeta('report_tries:old')).toBeNull();
+    expect(await pg!.getMeta('passcode_tries:new')).toMatch(/^2:/);
+    expect(await pg!.getMeta('jobs_at')).toBe('1');
+  });
+
+  it('holds the hourly limit when one phone sends many reports at once', async () => {
+    await store().resetDemo();
+    await pg!.db.profiles.put({ id: 'res-real', role: 'resident', displayName: 'Real', reportCount: 0, live: true });
+    actor = 'res-real';
+    const sent = await Promise.allSettled(Array.from({ length: 25 }, () => store().createTag({ point: DEMO_SPOT })));
+    expect(sent.filter((r) => r.status === 'fulfilled')).toHaveLength(10);
+    expect(await pg!.db.tags.where('reporterId').equals('res-real').count()).toBe(10);
+  });
+
   it('keeps only the newest overdue alert per person and tag, and leaves other alerts alone', async () => {
     const n = (id: string, userId: string, type: string, tagId: string, at: string) => ({ id, userId, type, tagId, at });
     await pg!.db.notifications.bulkAdd([

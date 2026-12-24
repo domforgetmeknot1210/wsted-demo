@@ -18,6 +18,7 @@ export const REALTIME_TOPIC = 'wsted';
 /** Real street photos are kept this long, then deleted (the tag, time and place stay). */
 export const PHOTO_KEEP_MINUTES = 24 * 60;
 const JOBS_EVERY_MS = 2 * 60_000;
+const HOUR_MS = 60 * 60_000;
 
 // Names the Vercel Supabase integration sets, with the newer key names as fallbacks.
 const env = {
@@ -146,6 +147,7 @@ export async function callerStore(deviceToken: string, actingAs: string | null, 
     residentOnly: !team,
     // Previews share the live database, so nothing sent from one may count as real waste.
     testBuild: isTestBuild(process.env.VERCEL_ENV),
+    photoRequired: true,
   });
 
   if ((await db.db.profiles.count()) === 0) await store.resetDemo(); // first ever request: load the demo data
@@ -226,6 +228,7 @@ export async function runJobs(store: CoreStore) {
   if (!mine) return done;
   await job('overdue', async () => { done.overdueAlerts = await store.runOverdueScan(); });
   await job('claims', async () => { done.claimsReleased = await store.runClaimExpiry(); });
+  await job('tries', () => db.forgetOldTries(HOUR_MS));
   await job('repeats', () => db.dropRepeatedOverdueAlerts());
   return done;
 }

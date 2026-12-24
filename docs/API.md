@@ -25,9 +25,9 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 
 | Call | Who | Does | Errors | Stories |
 | --- | --- | --- | --- | --- |
-| `createTag(photo, point, size?, surface?)` | Resident | Strips EXIF, stores photo, saves tag with H3 index and zone, writes Reported event; moves to Open unless the reporter is new | `rate_limited`, `outside_area` | R1, R2 |
+| `createTag(photo, point, size?, surface?)` | Resident | Strips EXIF, stores photo, saves tag with H3 index and zone, writes Reported event; moves to Open unless the reporter is new. Unknown fields and values are dropped; the shared build needs a photo and also limits reports per network address | `rate_limited`, `outside_area`, `bad_photo` | R1, R2 |
 | `checkDuplicate(point)` | Resident | Active tags within 15 m from the last 24 h, as public records (no reporter, nothing awaiting moderation) | | R3 |
-| `confirmDuplicate(tagId)` | Resident | Adds 1 to `duplicateCount`; returns the public record, never the reporter | | R3 |
+| `confirmDuplicate(tagId)` | Resident | Adds 1 to `duplicateCount`, once per phone and never for its own report; returns the public record, never the reporter | `bad_transition` | R3 |
 | `listPublicMap(bounds)` | All | Tags and drop-offs in view; no photos, no reporter | | R4, R6 |
 | `listMyReports()` | Resident | Own tags with status and time to clean | | R5 |
 | `logDrop(dropoffId, point)` | Resident | 25 m check, writes a drop log | `too_far` | R6 |

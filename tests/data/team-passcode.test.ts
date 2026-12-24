@@ -22,6 +22,7 @@ import { POST } from '@/app/api/store/route';
 const CODE = 'test-only passcode';
 const PHONE = 'phone-one-0000000000';
 const OTHER = 'phone-two-0000000000';
+const PHOTO = { __blob: Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2]).toString('base64'), type: 'image/jpeg' };
 
 type Opts = { as?: string; device?: string; cookie?: string; ip?: string };
 async function call(method: string, args: unknown[] = [], { as, device = PHONE, cookie, ip = '203.0.113.1' }: Opts = {}) {
@@ -116,7 +117,7 @@ describe('without the passcode', () => {
   });
 
   it('still lets a resident report, follow the report and use drop-offs', async () => {
-    const r = await call('createTag', [{ point: DEMO_SPOT, size: 'small' }]);
+    const r = await call('createTag', [{ point: DEMO_SPOT, size: 'small', photo: PHOTO }]);
     expect(r).toMatchObject({ ok: true, result: { status: 'open' } });
     expect((await call('listMyReports')).result).toHaveLength(1);
     expect((await call('listPublicMap')).ok).toBe(true);

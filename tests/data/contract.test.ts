@@ -179,7 +179,10 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     await store.signInAs('res');
     const t = await store.createTag({ point: P });
     expect((await store.checkDuplicate(NEAR)).map((x) => x.id)).toContain(t.id);
+    expect((await store.confirmDuplicate(t.id)).duplicateCount).toBe(0); // their own report
+    await store.signInAs('newbie');
     expect((await store.confirmDuplicate(t.id)).duplicateCount).toBe(1);
+    expect((await store.confirmDuplicate(t.id)).duplicateCount).toBe(1); // once per phone
   });
 
   it('R4: the public map never carries a reporter or photo', async () => {

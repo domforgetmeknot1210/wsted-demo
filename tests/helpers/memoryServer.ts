@@ -40,6 +40,9 @@ export class PgDocDb {
     return next[0];
   }
   async forgetTries(key: string) { memory.meta.delete(key); }
+  async forgetOldTries(windowMs: number) {
+    for (const [k, v] of memory.meta) if (k.includes('_tries:') && Number(v.split(':')[1]) < Date.now() - windowMs) memory.meta.delete(k);
+  }
 }
 
 export async function emptyMemory() {

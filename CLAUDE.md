@@ -32,7 +32,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | New-reporter moderation | off (0): a report shows on the map right away; an admin checks each one and can reject it |
 | Waste levels on the resident map | spots within 400 m (a 5-minute walk): 0 clear, 1 to 3 mostly clean, 4 to 9 watch your step, 10 or more heavy |
 | Test spots | off everyone's map until an admin turns them on (Admin, More); never counted; a phone always sees its own |
-| Report rate limit | 10 per hour |
+| Report rate limit | 10 per hour from one phone; 60 per hour from one network address |
 | Feedback limit | 5 comments an hour from one phone |
 | Terms | shown once per phone, again when `TERMS_VERSION` changes (`lib/rules/terms.ts`, draft until a lawyer reads it) |
 

@@ -4,6 +4,7 @@
 import { after } from 'next/server';
 import { DataError } from '@/lib/data/errors';
 import { broadcast, callerStore, hostedConfigured, PASSCODE_REQUIRED, resolveSignIn, runJobs } from '@/lib/server/hosted';
+import { limitReportsByAddress } from '@/lib/server/addressLimit';
 import { clearTeamCookie, hasTeamPass, unlockTeam } from '@/lib/server/teamPass';
 import { decodeArgs, needsPasscode, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
 
@@ -28,6 +29,7 @@ export async function POST(req: Request) {
     if (method === 'lockTeam') return Response.json({ ok: true, result: null }, { headers: { 'Set-Cookie': clearTeamCookie() } });
     if (!team && (needsPasscode(method) || (method === 'setVolunteer' && args[0]))) throw new DataError('passcode_required', PASSCODE_REQUIRED);
 
+    if (method === 'createTag') await limitReportsByAddress(req);
     const caller = await callerStore(device, req.headers.get('x-wsted-as'), team);
     let result: unknown;
     if (method === 'signInAs') {

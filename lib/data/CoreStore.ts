@@ -14,6 +14,8 @@ import { withGreenpoint } from '@/lib/geo/neighborhood';
 import { distanceM, h3For, reportZone, withinOnSiteRadius } from '@/lib/rules/geo';
 import { cleanRating, isTest } from '@/lib/rules/spots';
 import { cleanFeedback } from '@/lib/rules/feedback';
+import { cleanDetails, cleanPoint } from '@/lib/rules/report';
+import { csvCell } from '@/lib/rules/csv';
 import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
 import { claimExpired, isOverdue, minutesToClean, needsRealert, visibleOnPublicMap } from '@/lib/rules/sla';
@@ -26,6 +28,8 @@ const inPeriod = (at: string, p: Period) => at >= p.from && at < p.to;
 const toPublic = ({ id, point, status, createdAt, cleanedAt, stillThereAt, size, cleaning, live, test }: Tag): PublicTag => ({
   id, point, status, createdAt, cleanedAt, stillThereAt, size, steerClear: cleaning === 'hard', test: isTest({ live, test }),
 });
+/** Who else confirmed a spot is not for the person who reported it, or for the crew. */
+const withoutConfirmers = (t: Tag): Tag => { const { confirmedBy: _c, ...rest } = t; void _c; return rest; };
 const capBags = (n: number, max: number) => Math.min(max, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
 const inBounds = (p: Point, b?: Bounds) => !b || (p.lat <= b.north && p.lat >= b.south && p.lng <= b.east && p.lng >= b.west);
 
@@ -52,6 +56,8 @@ export interface CoreDeps {
   residentOnly?: boolean;
   /** A preview of the app: every report made here is a test. */
   testBuild?: boolean;
+  /** Shared build: a report without a photo is refused, as the Log waste screen already does. */
+  photoRequired?: boolean;
 }
 
 export class CoreStore implements DataStore {
@@ -65,6 +71,7 @@ export class CoreStore implements DataStore {
   private storePhoto?: (photo: Photo) => Promise<Photo>;
   private residentOnly: boolean;
   private testBuild: boolean;
+  private photoRequired: boolean;
   private listeners = new Set<(m: ChangeMessage) => void>();
 
   constructor(deps: CoreDeps) {
@@ -80,6 +87,7 @@ export class CoreStore implements DataStore {
     this.storePhoto = deps.storePhoto;
     this.residentOnly = deps.residentOnly ?? false;
     this.testBuild = deps.testBuild ?? false;
+    this.photoRequired = deps.photoRequired ?? false;
   }
 
   private get actorId(): string | null { return this.session.get(); }
@@ -234,19 +242,21 @@ export class CoreStore implements DataStore {
   async createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean }) {
     const me = await this.need(['resident', 'volunteer', 'contractor', 'admin']);
     const now = this.now();
-    const lastHour = await this.db.tags.where('reporterId').equals(me.id).filter((t) => t.createdAt >= addMinutes(now, -60)).count();
-    if (lastHour >= RULES.reportRateLimitPerHour) throw new DataError('rate_limited', 'Too many reports in the last hour');
-    const zone = reportZone(input.point, await this.listZones());
+    await this.checkReportLimit(me.id, now);
+    const point = cleanPoint(input?.point);
+    const zone = point && reportZone(point, await this.listZones());
     if (!zone) throw new DataError('outside_area', 'Outside Williamsburg and Greenpoint');
+    if (this.photoRequired && !(input.photo instanceof Blob)) throw new DataError('bad_photo', 'A report needs a photo');
 
     const id = newId('tag');
-    const photo = await this.cleanPhoto('before', input.photo, input.point, { tagId: id });
+    const photo = await this.cleanPhoto('before', input.photo, point, { tagId: id });
     const { tag: draft, event } = reportTag({
-      id, point: input.point, h3: h3For(input.point), zoneId: zone.id, status: 'reported',
-      size: input.size, surface: input.surface, reporterId: me.id, createdAt: now, duplicateCount: 0, live: true,
+      id, point, h3: h3For(point), zoneId: zone.id, status: 'reported',
+      ...cleanDetails(input), reporterId: me.id, createdAt: now, duplicateCount: 0, live: true,
       ...(this.testBuild || input.test === true ? { test: true } : {}),
     }, me.id, now);
     await this.db.transaction('rw', [this.db.tags, this.db.events, this.db.profiles, this.db.photos], async () => {
+      await this.checkReportLimit(me.id, now); // again, now that other writers wait: reports sent at once all count
       await this.db.tags.add(draft);
       await this.db.events.add(event);
       if (photo) await this.db.photos.add(photo);
@@ -262,6 +272,11 @@ export class CoreStore implements DataStore {
     return open;
   }
 
+  private async checkReportLimit(reporterId: string, now: string) {
+    const lastHour = await this.db.tags.where('reporterId').equals(reporterId).filter((t) => t.createdAt >= addMinutes(now, -60)).count();
+    if (lastHour >= RULES.reportRateLimitPerHour) throw new DataError('rate_limited', 'Too many reports in the last hour');
+  }
+
   async checkDuplicate(point: Point) {
     // A test never stands in for a real report, so "Same one" can't be pressed on one. A preview compares its own tests.
     const active = (await this.db.tags.toArray()).filter((t) => ACTIVE_TAG_STATUSES.includes(t.status) && (!isTest(t) || (this.testBuild && this.ownTest(t))));
@@ -269,14 +284,19 @@ export class CoreStore implements DataStore {
   }
 
   async confirmDuplicate(tagId: string) {
-    await this.actor();
+    const me = await this.actor();
     let saved!: Tag;
+    let counted = false;
     await this.db.transaction('rw', this.db.tags, async () => {
-      const n = await this.db.tags.where('id').equals(tagId).modify((t) => { t.duplicateCount += 1; });
-      if (!n) throw new DataError('not_found', 'No such tag');
-      saved = (await this.db.tags.get(tagId))!;
+      saved = await this.getTagRecord(tagId);
+      if (!ACTIVE_TAG_STATUSES.includes(saved.status)) throw new DataError('bad_transition', `Tag is already ${saved.status}`);
+      // One phone counts once, and never for its own report. Pressing it again is not an error.
+      if (saved.reporterId === me.id || saved.confirmedBy?.includes(me.id)) return;
+      saved = { ...saved, duplicateCount: saved.duplicateCount + 1, confirmedBy: [...(saved.confirmedBy ?? []), me.id] };
+      await this.db.tags.put(saved);
+      counted = true;
     });
-    this.emit({ channel: 'tags', id: tagId });
+    if (counted) this.emit({ channel: 'tags', id: tagId });
     return { ...toPublic(saved), duplicateCount: saved.duplicateCount };
   }
 
@@ -301,7 +321,7 @@ export class CoreStore implements DataStore {
   async listMyReports(): Promise<MyReport[]> {
     const me = await this.actor();
     const mine = await this.db.tags.where('reporterId').equals(me.id).toArray();
-    return mine.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((tag) => ({ tag, minutesToClean: minutesToClean(tag) }));
+    return mine.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((tag) => ({ tag: withoutConfirmers(tag), minutesToClean: minutesToClean(tag) }));
   }
 
   async logDrop(dropoffId: string, point: Point, bags = 1) {
@@ -523,7 +543,7 @@ export class CoreStore implements DataStore {
     const me = await this.actor();
     const t = await this.getTagRecord(tagId);
     if (!this.canSeeTag(me, t)) throw new DataError('forbidden', 'Not your tag');
-    return t;
+    return me.role === 'admin' ? t : withoutConfirmers(t);
   }
 
   async listPhotos(ref: { tagId?: string; dropoffId?: string }) {
@@ -684,13 +704,12 @@ export class CoreStore implements DataStore {
 
   async exportCsv(period: Period) {
     await this.need(['admin']);
-    const esc = (v: unknown) => (v === undefined || v === null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
     const tags = (await this.db.tags.toArray()).filter((t) => inPeriod(t.createdAt, period));
     const logs = (await this.db.dropoffLogs.toArray()).filter((l) => inPeriod(l.at, period));
     const lines = [
       'record,id,zone_or_dropoff,status_or_kind,lat,lng,created_or_at,cleaned_at,minutes_to_clean,bags,size,cleaning,test',
-      ...tags.map((t) => ['tag', t.id, t.zoneId, t.status, t.point.lat, t.point.lng, t.createdAt, t.cleanedAt, minutesToClean(t)?.toFixed(0), '', t.size, t.cleaning, isTest(t) ? 'yes' : 'no'].map(esc).join(',')),
-      ...logs.map((l) => ['dropoff_log', l.id, l.dropoffId, l.kind, '', '', l.at, '', '', l.bags, '', '', ''].map(esc).join(',')),
+      ...tags.map((t) => ['tag', t.id, t.zoneId, t.status, t.point.lat, t.point.lng, t.createdAt, t.cleanedAt, minutesToClean(t)?.toFixed(0), '', t.size, t.cleaning, isTest(t) ? 'yes' : 'no'].map(csvCell).join(',')),
+      ...logs.map((l) => ['dropoff_log', l.id, l.dropoffId, l.kind, '', '', l.at, '', '', l.bags, '', '', ''].map(csvCell).join(',')),
     ];
     return lines.join('\n');
   }

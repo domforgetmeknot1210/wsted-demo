@@ -148,6 +148,13 @@ export class PgDocDb {
 
   async forgetTries(key: string) { await this.sql`delete from wsted_meta where key = ${key}`; }
 
+  /** Deletes tries whose window is over, so no trace of a network address stays longer than it is needed. */
+  async forgetOldTries(windowMs: number) {
+    // "case" so that only these rows, whose value is count:start, are ever read as numbers.
+    await this.sql`delete from wsted_meta where case when key like '%\\_tries:%'
+      then split_part(value, ':', 2)::bigint < ${Date.now() - windowMs} else false end`;
+  }
+
   /** Test helper: empty every table. */
   async truncateAll() {
     await this.sql.unsafe(`truncate ${Object.values(TABLES).join(', ')}, wsted_meta`);
