@@ -51,3 +51,5 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - `.github/workflows/checks.yml` runs lint, types, tests and the Postgres data tests on every pull request. Merge only when it is green.
 - Run `pnpm lint && pnpm test` before every commit; run `pnpm e2e` (the demo script) before every checkpoint.
 - Seed data is generated, never hand-edited: change `lib/seed/` and regenerate.
+- Every PR that changes what people see or do adds its line to the version marked "not live yet" at the top of `CHANGELOG.md` (New, Improved, Fixed or For admins). If there is none, start the next version there and in `package.json`. Plain words, no security details.
+- After a version goes live: date it in `CHANGELOG.md` and add a GitHub release with the same notes, tagged `v1.1.0` style on the live commit. Dom approves the notes first.

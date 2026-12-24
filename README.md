@@ -46,6 +46,7 @@ Open `/`, press Enter and agree to the terms. The browser-only build loads its s
 | [docs/API.md](docs/API.md) | Every `DataStore` action and query, mapped to PRD stories |
 | [docs/SEED-DATA.md](docs/SEED-DATA.md) | What the Williamsburg seed contains and why |
 | [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md) | Phases, checkpoints and Claude Code kickoff prompts |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes for each version |
 | [CLAUDE.md](CLAUDE.md) | Rules for Claude Code working in this repo |
 
 Product and system specs live in the studio's artifacts: the PRD, the system architecture doc and the key screen designs. Story IDs in code and tests (R1, C5, A3) refer to the PRD.
