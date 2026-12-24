@@ -66,6 +66,10 @@ export function errorMessage(e: unknown): string {
       return 'This account can’t do that. Refresh and try again.';
     case 'bad_photo':
       return 'We couldn’t use that photo. Retake it and send again.';
+    case 'offline':
+      return 'No connection. Check your signal, then try again.';
+    case 'server_error':
+      return 'Something went wrong on our side. Try again in a minute.';
     case 'not_implemented':
       return 'That isn’t available in this build yet.';
     default:
@@ -73,7 +77,10 @@ export function errorMessage(e: unknown): string {
   }
 }
 
-/** Runs fn; on a non-DataError failure (a weak connection) tries again, then gives up. DataErrors are answers, never retried. */
+/** The call may not have arrived, or its answer got lost: worth another try. Every other DataError is an answer. */
+export const lostCall = (e: unknown) => !isDataError(e) || e.code === 'offline' || e.code === 'server_error';
+
+/** Runs fn; when the call got lost (a weak connection) tries again, then gives up. Only for calls that are safe to send twice. */
 export async function withRetry<T>(
   fn: () => Promise<T>,
   opts: { retries?: number; delayMs?: number; onRetry?: () => void; sleep?: (ms: number) => Promise<void> } = {},
@@ -83,7 +90,7 @@ export async function withRetry<T>(
     try {
       return await fn();
     } catch (e) {
-      if (isDataError(e) || attempt >= retries) throw e;
+      if (!lostCall(e) || attempt >= retries) throw e;
       onRetry?.();
       await sleep(delayMs);
     }

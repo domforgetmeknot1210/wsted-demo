@@ -12,7 +12,7 @@ export const REMOTE_METHODS: RemoteMethod[] = [
   'serviceDropoff', 'listNotifications', 'markNotificationsRead',
   'getTag', 'listPhotos',
   'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'markTest', 'getTestSpots', 'setTestSpots', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
-  'setDropoffStatus', 'metrics', 'heatmap', 'exportCsv',
+  'setDropoffStatus', 'metrics', 'heatmap', 'heatmapReport', 'exportCsv',
   'runOverdueScan', 'runClaimExpiry', 'resetDemo', 'simulate',
 ];
 
@@ -25,6 +25,16 @@ export const PUBLIC_METHODS: RemoteMethod[] = [
   'createTag', 'checkDuplicate', 'confirmDuplicate', 'listPublicMap', 'listMyReports', 'logDrop', 'reportFull',
   'neighborhoodStats', 'setVolunteer', 'listNotifications', 'markNotificationsRead', 'getTag',
   'listDropoffs', 'listZones', 'acceptTerms', 'sendFeedback',
+];
+
+/**
+ * Only the crew, volunteer and drop-off screens use these. While those are parked (SHOW_CREW in lib/ui/features.ts),
+ * the server refuses them to everyone, so hiding a screen also closes what it could do.
+ */
+export const PARKED_METHODS: RemoteMethod[] = [
+  'logDrop', 'reportFull', 'neighborhoodStats', 'setVolunteer',
+  'setShift', 'listQueue', 'assignTag', 'claimTag', 'releaseTag', 'arrive', 'confirmClean', 'closeNotCleanable', 'serviceDropoff',
+  'listDropoffLogs', 'upsertDropoff', 'setDropoffStatus',
 ];
 
 export const needsPasscode = (method: RemoteMethod) => !PUBLIC_METHODS.includes(method);

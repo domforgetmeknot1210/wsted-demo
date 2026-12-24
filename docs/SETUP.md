@@ -12,7 +12,7 @@ cp .env.example .env.local     # leave NEXT_PUBLIC_DATA=local
 pnpm dev
 ```
 
-Open http://localhost:3000/admin and press **Reset demo** to load the Williamsburg seed. Open `/r` and `/op` in other tabs; they stay in sync through BroadcastChannel.
+Open http://localhost:3000. The first visit loads the Williamsburg seed by itself. Open `/r` and `/admin` in two tabs; they stay in sync through BroadcastChannel.
 
 To try the phone views on a real phone on the same Wi-Fi, run `pnpm dev --hostname 0.0.0.0` and open your laptop's local IP. Camera and GPS need HTTPS on most phones, so use the Vercel preview link for real phone tests.
 
@@ -36,13 +36,13 @@ pnpm test:pg               # the DataStore contract against Postgres
 
 Then put the local URL and keys from `npx supabase status` in `.env.local` with `NEXT_PUBLIC_DATA=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `POSTGRES_URL`.
 
-**Who is who:** each phone gets its own resident account from a random device id kept in the browser. The first 3 reports from a new account wait for admin approval (Moderation). In demo mode the role switcher lets a tab act as a crew or admin demo account, once that phone has entered the team passcode.
+**Who is who:** each phone gets its own resident account from a random device id kept in the browser. A report shows on the map right away, and an admin checks it after. The lock on the map opens the admin side, once that phone has entered the team passcode. Crew demo accounts work only with `NEXT_PUBLIC_SHOW_CREW=true` and demo mode on.
 
-**Team passcode:** set `WSTED_TEAM_PASSCODE` in Vercel (Production, marked Sensitive; at least 12 characters, not a word). Until it is set, crew, volunteer and admin views refuse everyone. A phone stays unlocked for 12 hours; **Lock this phone** in the role menu ends that sooner. Changing the passcode and redeploying locks every phone. Leave it unset for Preview while previews share the live database.
+**Team passcode:** set `WSTED_TEAM_PASSCODE` in Vercel (Production, marked Sensitive; at least 12 characters, not a word). Until it is set, crew, volunteer and admin views refuse everyone. A phone stays unlocked for 4 hours; **Lock this phone** in the role menu ends that sooner. Changing the passcode and redeploying locks every phone. Leave it unset for Preview while previews share the live database.
 
-**Scheduled jobs:** `vercel.json` has Vercel call `/api/jobs` every 15 minutes to delete photos older than a day, send overdue alerts and release expired claims. Set `CRON_SECRET` in Vercel (Production; at least 16 random characters) before deploying; without it the route refuses everyone. Runs start only on production, never on previews. Check them in Vercel under the project's schedules. A photo can stay up to about half an hour past its day.
+**Scheduled jobs:** `vercel.json` has Vercel call `/api/jobs` every 15 minutes to delete photos older than a day, send overdue alerts and release expired claims. Set `CRON_SECRET` in Vercel (Production; at least 16 random characters) before deploying; without it the route refuses everyone. Runs start only on production, never on previews. Check them in Vercel under the project's schedules. A photo can stay up to about half an hour past its day. The run also deletes any stored file past its day that no record points to, and a rejected report's photo goes as soon as an admin rejects it.
 
-Why Vercel Schedules (checked 2026-12-21): Vercel Cron runs only once a day on the free plan. Its replacement, Schedules, allows a run every 15 minutes and 5,000 a month; this uses about 3,000. It is in beta. Supabase `pg_cron` could run every minute, but deleting photo files needs the app's server, so it would mean a second copy of the secret in the database just to call this same route. If Schedules lets us down, `pg_cron` can take over calling `/api/jobs` with no change to the app.
+Why Vercel Schedules (checked 2026-12-21): Vercel Cron runs only once a day on the free plan. Its replacement, Schedules, allows a run every 15 minutes and 5,000 a month; this uses about 3,000. It is in beta. Supabase `pg_cron` could run every minute, but deleting photo files needs the app's server, so it would mean a second copy of the secret in the database just to call this same route. If the schedule has not run for 25 minutes, app traffic runs the jobs instead, so photos still go. If Schedules lets us down, `pg_cron` can take over calling `/api/jobs` with no change to the app.
 
 ## 3. Web push
 

@@ -1,28 +1,33 @@
 # Five-minute demo script
 
-Runs the same on one laptop (four tabs) or across phones and a laptop. The Playwright test `tests/e2e/demo-script.spec.ts` follows these steps exactly, so if the test passes, the demo works.
+A resident and an admin, side by side: two tabs on one laptop, or a phone and a laptop. The Playwright test `tests/e2e/demo-script.spec.ts` follows these steps, so if the test passes, the demo works.
 
-**Before you start:** on the live app, pick Admin and enter the team passcode (once per phone or laptop, lasts 12 hours). Then in the admin view, press **Reset demo** and confirm. Simulate off for steps 1 to 7; turn it on at the end if there are questions. Away from Williamsburg, use **Use demo location** on the resident and crew screens: it places the resident inside the demo contractor's zone and the crew within a few metres of the job.
+**Before you start:** rehearse on the browser-only build (`pnpm dev` with `NEXT_PUBLIC_DATA=local`). It loads its sample data by itself, asks for no passcode, and nothing leaves the laptop. In a new browser window the intro and the terms show again.
+
+**On the live app everything you log is real:** it goes on the public map and into the counts. Have the admin passcode ready (a phone stays open for 4 hours). To practise there, use **Use demo location** under Admin, More, where that control is on: a spot logged from it is a test, only that phone sees it, and it is never counted. Outside Williamsburg and Greenpoint, tap the map to place the pin.
 
 | # | Who | Do | Viewer sees | Stories |
 | --- | --- | --- | --- | --- |
-| 1 | Admin | Open Live, then Heat maps, last 7 days | Two weeks of Williamsburg; South Side below the 90% on-time target; two repeat hot spots | A1, A3, A4 |
-| 2 | Resident | Tap **Report waste**, take a photo, pick Large and Sidewalk, send | A pulsing WSTED mark lands on the map; the photo is never shown | R1, R2, R4 |
-| 3 | Resident | Report the same spot again | "Already reported nearby" card; tap **Same one** | R3 |
-| 4 | Contractor | Already on shift (check the toggle); alert arrives; **Accept**; **Navigate** | Tag moves to the top of the queue as Assigned; admin map updates | C1–C4, A1 |
-| 5 | Contractor | **Arrived**, take the after photo, **Confirm cleaned** | On-site check passes (within 25 m); tag turns Cleaned | C5 |
-| 6 | Resident | Open **My reports** | "Cleaned" with the time from report to clean | R5 |
-| 7 | Volunteer | Open **Nearby**; **Claim for 30 min**; clean and confirm | Same after-photo check; counts as cleaned by a neighbor | V1, V2, R7 |
-| 8 | Resident | At a drop-off: **Log a drop**, then **Report it full** | Bag count goes up; drop-off turns Full; contractor gets a drop-off alert | R6, C3 |
-| 9 | Contractor | Service the drop-off: photo and bag count | Drop-off back to Available | C7 |
-| 10 | Admin | Back to Live and Heat maps; **Export CSV** for the week | Counts and heat map include today's tags; CSV downloads | A3, A4, A8 |
+| 1 | Resident | **Enter**, tick the terms, **Continue** | The map, and "All clear near you" | R4 |
+| 2 | Resident | **Log waste**, take a photo, wait for "Place found", **Send** | "Spot logged" | R1 |
+| 3 | Resident | **Log another** at the same spot, tap **Same one**, **Back to the map** | "Already reported nearby", then "Counted". The map says 1 spot, not 2, and never shows the photo | R3, R4 |
+| 4 | Resident | Open **My spots** | The spot, marked Open | R5 |
+| 5 | Admin | Tap the lock on the map (passcode on the live app). In **To check**, pick **Large** and **Hard**, then **Approve** | The photo; the spot leaves the list; My spots now says Large | A5 |
+| 6 | Admin | **On the street**, then **Still there** | "Still there just now", on the resident's screen too | A1, R5 |
+| 7 | Admin | **Cleaned up** | The resident gets "One of your spots was cleaned"; the map is clear again | A1, R5 |
+| 8 | Admin | **More**, turn **Show test spots** on, then off | Dashed grey rings on every map; the count does not move | A1, R4 |
+| 9 | Both | Resident: **Feedback**, write one, **Send**. Admin: **More**, **Feedback**, **Mark done** | The comment arrives on the admin side | |
+| 10 | Admin | **More**, **Live log**; then **Heat maps** and **Export CSV** | 1 real report, 1 cleaned; one cell on the heat map; the CSV lists the spot with its rating | A1, A3, A4, A8 |
+
+Crew, volunteer and drop-off screens are parked (`NEXT_PUBLIC_SHOW_CREW`), so they are not in the demo.
 
 ## If something goes wrong
 
 | Problem | Fix |
 | --- | --- |
-| Phone shows the sign-in page | Open the magic link again on that phone |
-| No alert on iPhone | Check the app was added to the home screen; the in-app banner still shows |
-| GPS check fails indoors | Admin can override with a note, or use the browser build with a set location |
-| Demo URL won't load | Supabase project paused: open its dashboard, wait a minute, retry, or switch to the browser build on one laptop |
-| Data looks wrong | Press **Reset demo** |
+| "Location is off" or finding you takes long | Tap the map to place the pin |
+| "No connection" | The photo is kept. Press **Send** again when the signal is back; the spot is logged once |
+| "Already reported nearby" in step 2 | An earlier run left a spot there. Tap **It's a different one**, or clear it on the admin side |
+| Heat maps are empty | They count real reports only, so sample data and tests do not show |
+| The live app won't load | The Supabase project may be paused: open its dashboard, wait a minute, retry, or switch to the browser-only build |
+| Old spots in the browser-only build | Open a private window: it starts fresh |

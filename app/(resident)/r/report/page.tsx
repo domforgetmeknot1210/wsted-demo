@@ -9,11 +9,12 @@ import { RULES } from '@/lib/rules/config';
 import { PickMap } from '@/components/resident/PickMap';
 import { CameraIcon, PhotoButton } from '@/components/resident/PhotoButton';
 import { BTN_SECONDARY, BTN_PRIMARY, DuplicateCard, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
-import { errorMessage, isDataError, limitMessage, unresolvedDuplicates, withRetry } from '@/components/resident/helpers';
+import { errorMessage, isDataError, limitMessage, lostCall, unresolvedDuplicates, withRetry } from '@/components/resident/helpers';
 import { useLocation } from '@/components/resident/useLocation';
 import { useResident } from '@/components/resident/useResident';
 import type { Point } from '@/lib/data/types';
 import { nextReportAt } from '@/lib/rules/checks';
+import { requestedTagId } from '@/lib/rules/report';
 import { takeWaitingPhoto } from '@/lib/ui/pendingPhoto';
 
 const NEED_LOCATION = 'We need a location. Allow location access, or tap the map to drop a pin.';
@@ -26,12 +27,16 @@ export default function ReportPage() {
   const loc = useLocation({ perReport: true });
   const { startFresh, showMap } = loc;
   const [pin, setPin] = useState<Point | null>(null);
+  // One id per report, kept until it is sent, so trying again never logs the same spot twice. A new photo or a moved pin
+  // is a new report.
+  const request = useRef<{ for: string; id: string } | null>(null);
   // The file and its preview URL travel together, so a retake never shows (or leaks) the old URL.
   const [shot, setShot] = useState<{ file: File; url: string } | null>(null);
   const urlRef = useRef<string | null>(null);
   const photo = shot?.file ?? null;
   const preview = shot?.url ?? null;
   const setPhoto = useCallback((file: File | null) => {
+    request.current = null;
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     urlRef.current = file ? URL.createObjectURL(file) : null;
     setShot(file && urlRef.current ? { file, url: urlRef.current } : null);
@@ -83,10 +88,14 @@ export default function ReportPage() {
     setError(null); setNotice(null);
     if (!photo) { setError('Take a photo first. It never goes on the map.'); return; }
     if (!point) { showMap(); setError(NEED_LOCATION); return; }
+    const place = pin ? `${pin.lat},${pin.lng}` : 'phone';
+    if (request.current?.for !== place) request.current = { for: place, id: crypto.randomUUID() };
+    const requestId = request.current.id;
+    const onRetry = () => setNotice('Weak connection. Trying once more…');
     setBusy(true); sending.current = true;
     try {
       // Fresh check right before sending, in case someone reported it since the card was drawn.
-      const fresh = await store.checkDuplicate(point);
+      const fresh = await withRetry(() => store.checkDuplicate(point), { onRetry });
       setDups(fresh); setNow(new Date().toISOString());
       if (unresolvedDuplicates(fresh, dismissed).length) {
         setError('There’s already a report nearby. Choose “Same one” or “It’s a different one” above, then send.');
@@ -94,9 +103,7 @@ export default function ReportPage() {
       }
       // A demo location is a made-up place, so what is sent from it is a test.
       const test = loc.source === 'demo';
-      const sent = await withRetry(() => store.createTag({ photo, point, ...(test ? { test } : {}) }), {
-        onRetry: () => setNotice('Weak connection. Trying once more…'),
-      });
+      const sent = await withRetry(() => store.createTag({ photo, point, requestId, ...(test ? { test } : {}) }), { onRetry });
       setPhoto(null); // the raw photo is not shown again
       setDone(sent.test ? 'test' : 'sent');
     } catch (e) {
@@ -105,9 +112,12 @@ export default function ReportPage() {
         setError(`${limitMessage(nextReportAt(mine.map((r) => r.tag.createdAt), new Date().toISOString(), RULES.reportRateLimitPerHour))} Your photo is still here.`);
         return;
       }
-      setError(errorMessage(e) + (isDataError(e) ? '' : ' Your photo is still here.'));
+      const lost = lostCall(e);
+      // It may have arrived after all. Then it is this very report, not a neighbor's, so it must not ask "Same one?".
+      if (lost) setDismissed((d) => new Set([...d, requestedTagId(requestId)!]));
+      setError(errorMessage(e) + (lost ? ' Your photo is still here.' : ''));
     } finally { sending.current = false; setBusy(false); setNotice(null); }
-  }, [store, busy, photo, point, loc.source, dismissed, setPhoto, showMap]);
+  }, [store, busy, photo, point, pin, loc.source, dismissed, setPhoto, showMap]);
 
   async function sameOne() {
     if (!store || !pending.length) return;

@@ -17,6 +17,8 @@ export const RULES = {
   /** How many of a new reporter's first reports wait for an admin before they show. 0: every report shows right away, and an admin checks it after (Dom, Dec 22). */
   newReporterModeration: 0,
   reportRateLimitPerHour: 10,
+  /** Shared build: reports one network address can send in an hour, whatever phone ids it uses. Well above the limit for one phone, because phone carriers and shared Wi-Fi put many people behind one address. */
+  reportsPerAddressPerHour: 60,
   /** Comments one phone can send in an hour, to keep out spam. */
   feedbackPerHour: 5,
   feedbackMaxLength: 1000,
@@ -30,6 +32,8 @@ export const RULES = {
   wasteLevels: [1, 4, 10],
   minCleanupsForHexMedian: 3,
   repeatHotspotDays: 4,
+  /** Whose midnight starts a new day when days are counted. */
+  timeZone: 'America/New_York',
 } as const;
 
 export type Rules = typeof RULES;

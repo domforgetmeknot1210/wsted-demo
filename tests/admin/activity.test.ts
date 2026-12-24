@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityLine, type ActivityContext } from '@/lib/ui/activity';
+import { activityLine, realCounts, type ActivityContext } from '@/lib/ui/activity';
 import type { StatusEvent, Tag } from '@/lib/data/types';
 import { ZONES } from '@/lib/geo/williamsburg';
 
@@ -11,6 +11,24 @@ const ctx: ActivityContext = {
   zones: new Map(ZONES.map((z) => [z.id, z])),
 };
 const ev = (over: Partial<StatusEvent>): StatusEvent => ({ id: 'e', subject: 'tag', subjectId: 't1', actorId: 'r', from: null, to: 'reported', at: '2026-12-08T10:00:00.000Z', ...over });
+
+describe('Live log counts', () => {
+  const t = (id: string, over: Partial<Tag> = {}): Tag => ({ ...tag, id, status: 'open', ...over });
+  const lines = (tags: Tag[], events: StatusEvent[]) => { const c = { ...ctx, tags: new Map(tags.map((x) => [x.id, x])) }; return events.map((e) => activityLine(e, c)); };
+  const reported = (id: string) => ev({ id: `r-${id}`, subjectId: id });
+  const cleaned = (id: string) => ev({ id: `c-${id}`, subjectId: id, actorId: 'a', from: 'open', to: 'cleaned' });
+
+  it('counts real reports and real cleanups', () => {
+    expect(realCounts(lines([t('1'), t('2', { status: 'cleaned' })], [reported('1'), reported('2'), cleaned('2')]))).toEqual({ reports: 2, cleaned: 1 });
+  });
+  it('leaves out tests, samples and rejected reports', () => {
+    const tags = [t('test', { test: true, status: 'cleaned' }), t('sample', { live: undefined, status: 'cleaned' }), t('spam', { status: 'rejected' })];
+    expect(realCounts(lines(tags, [reported('test'), cleaned('test'), reported('sample'), cleaned('sample'), reported('spam')]))).toEqual({ reports: 0, cleaned: 0 });
+  });
+  it('says which lines are about a test sent from a phone', () => {
+    expect(lines([t('1'), t('2', { test: true })], [reported('1'), reported('2')]).map((l) => [l.live, l.real])).toEqual([[true, true], [true, false]]);
+  });
+});
 
 describe('Live log sentences', () => {
   it('reads as who did what, where', () => {

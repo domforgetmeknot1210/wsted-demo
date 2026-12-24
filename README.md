@@ -35,7 +35,7 @@ cp .env.example .env.local     # NEXT_PUBLIC_DATA=local needs nothing else
 pnpm dev                       # http://localhost:3000
 ```
 
-Open `/admin`, press **Reset demo**, then use the role switcher (top right) to move between views. It shows in `pnpm dev` by default; on a deployed demo set `NEXT_PUBLIC_DEMO_MODE=true`. Full setup, including Supabase: [docs/SETUP.md](docs/SETUP.md).
+Open `/`, press Enter and agree to the terms. The browser-only build loads its sample data on the first visit. The lock on the map opens the admin side. Full setup, including Supabase: [docs/SETUP.md](docs/SETUP.md).
 
 ## Docs
 
@@ -46,6 +46,7 @@ Open `/admin`, press **Reset demo**, then use the role switcher (top right) to m
 | [docs/API.md](docs/API.md) | Every `DataStore` action and query, mapped to PRD stories |
 | [docs/SEED-DATA.md](docs/SEED-DATA.md) | What the Williamsburg seed contains and why |
 | [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md) | Phases, checkpoints and Claude Code kickoff prompts |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes for each version |
 | [CLAUDE.md](CLAUDE.md) | Rules for Claude Code working in this repo |
 
 Product and system specs live in the studio's artifacts: the PRD, the system architecture doc and the key screen designs. Story IDs in code and tests (R1, C5, A3) refer to the PRD.

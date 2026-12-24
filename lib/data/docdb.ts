@@ -13,6 +13,8 @@ export interface DocCollection<T> {
 export interface DocWhere<T> {
   equals(value: string): DocCollection<T>;
   anyOf(...values: string[]): DocCollection<T>;
+  /** From `from` up to, not including, `to`. For text that sorts in order, like ISO times. */
+  between(from: string, to: string): DocCollection<T>;
 }
 
 export interface DocTable<T extends { id: string }> {

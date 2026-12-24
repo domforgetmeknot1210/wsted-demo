@@ -12,6 +12,7 @@ import type { Tag, TagRating, Zone } from '@/lib/data/types';
 import { adminLists } from '@/lib/rules/checks';
 import { isTest } from '@/lib/rules/spots';
 import { ratingWords } from '@/lib/ui/status';
+import { liveReload } from '@/lib/ui/liveReload';
 
 type Tab = 'check' | 'street';
 type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real';
@@ -50,9 +51,7 @@ export default function AdminSpots() {
 
   useEffect(() => {
     if (!store) return;
-    const first = setTimeout(load, 0);
-    const off = store.subscribe('tags', () => { load(); });
-    return () => { clearTimeout(first); off(); };
+    return liveReload(store, ['tags'], load);
   }, [store, load]);
 
   // Test spots leave the street with the switch under More. New ones still come up to check.

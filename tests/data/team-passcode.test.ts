@@ -12,6 +12,7 @@ vi.mock('@/lib/server/PgDocDb', () => import('../helpers/memoryServer'));
 vi.mock('next/server', () => ({ after: () => {} }));
 vi.hoisted(() => {
   process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
+  process.env.NEXT_PUBLIC_SHOW_CREW = 'true'; // the crew side too; tests/data/parked.test.ts covers it switched off
   process.env.SUPABASE_URL = 'http://supabase.invalid';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only-key';
   process.env.POSTGRES_URL = 'postgresql://nobody@127.0.0.1:1/none';
@@ -22,6 +23,7 @@ import { POST } from '@/app/api/store/route';
 const CODE = 'test-only passcode';
 const PHONE = 'phone-one-0000000000';
 const OTHER = 'phone-two-0000000000';
+const PHOTO = { __blob: Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2]).toString('base64'), type: 'image/jpeg' };
 
 type Opts = { as?: string; device?: string; cookie?: string; ip?: string };
 async function call(method: string, args: unknown[] = [], { as, device = PHONE, cookie, ip = '203.0.113.1' }: Opts = {}) {
@@ -65,6 +67,7 @@ const CLOSED: Partial<Record<RemoteMethod, (ids: { tag: string; dropoff: string 
   setDropoffStatus: ({ dropoff }) => [dropoff, 'out_of_service'],
   metrics: () => [week],
   heatmap: () => ['volume', week],
+  heatmapReport: () => ['volume', week],
   exportCsv: () => [week],
   runOverdueScan: () => [],
   runClaimExpiry: () => [],
@@ -116,7 +119,7 @@ describe('without the passcode', () => {
   });
 
   it('still lets a resident report, follow the report and use drop-offs', async () => {
-    const r = await call('createTag', [{ point: DEMO_SPOT, size: 'small' }]);
+    const r = await call('createTag', [{ point: DEMO_SPOT, size: 'small', photo: PHOTO }]);
     expect(r).toMatchObject({ ok: true, result: { status: 'open' } });
     expect((await call('listMyReports')).result).toHaveLength(1);
     expect((await call('listPublicMap')).ok).toBe(true);
@@ -160,7 +163,7 @@ describe('with the passcode', () => {
     expect(await access({ cookie })).toBe('locked');
     process.env.WSTED_TEAM_PASSCODE = CODE;
     expect(await access({ cookie })).toBe('unlocked');
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 12 * 3_600_000 + 1000 });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 4 * 3_600_000 + 1000 });
     expect(await access({ cookie })).toBe('locked');
   });
   it('clears the cookie when the phone is locked', async () => {

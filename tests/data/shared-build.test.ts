@@ -10,10 +10,12 @@ import { DEMO_SPOT } from '@/lib/seed/accounts';
 const URL = process.env.WSTED_TEST_PG_URL;
 const sql = URL ? postgres(URL, { max: 2, onnotice: () => {} }) : null;
 const files = new Map<string, Blob>();
+const storedAt = new Map<string, string>();
 const memory: PhotoFiles = {
-  put: async (p, b) => { files.set(p, b); },
+  put: async (p, b) => { files.set(p, b); storedAt.set(p, new Date().toISOString()); },
   signedUrl: async (p) => `memory://${p}`,
   remove: async (ps) => { ps.forEach((p) => files.delete(p)); },
+  storedBefore: async (cutoff, limit) => [...files.keys()].filter((p) => storedAt.get(p)! < cutoff).slice(0, limit),
 };
 const pg = sql ? new PgDocDb(sql, memory) : null;
 afterAll(async () => { await sql?.end(); });
@@ -23,6 +25,7 @@ describe.skipIf(!pg)('shared build', () => {
   let actor: string | null = null;
   const store = () => new CoreStore({
     db: pg!.db, now: () => clock.now, keepLiveOnReset: true, sanitizePhoto: async (b) => b, storePhoto: (p) => pg!.storePhoto(p),
+    removePhotoFiles: (ps) => pg!.removePhotoFiles(ps),
     seed: (now) => generateSeed({ now }), session: { get: () => actor, set: (id) => { actor = id; } },
   });
 
@@ -59,6 +62,42 @@ describe.skipIf(!pg)('shared build', () => {
     await s.signInAs('admin');
     expect(await s.listPhotos({ tagId: tag.id })).toHaveLength(0);
     expect((await s.getTag(tag.id)).id).toBe(tag.id);
+  });
+
+  it('leaves no photo behind when a report fails to save', async () => {
+    const s = store();
+    await s.resetDemo();
+    await pg!.db.profiles.put({ id: 'res-real', role: 'resident', displayName: 'Real', reportCount: 0, live: true });
+    await s.signInAs('res-real');
+    await sql!`alter table wsted_photos rename to wsted_photos_away`;
+    try {
+      await expect(s.createTag({ point: DEMO_SPOT, photo: new Blob(['jpg'], { type: 'image/jpeg' }) })).rejects.toThrow();
+    } finally { await sql!`alter table wsted_photos_away rename to wsted_photos`; }
+    expect(files.size).toBe(0);
+    expect(await pg!.db.tags.where('reporterId').equals('res-real').count()).toBe(0);
+  });
+
+  it('deletes the photo of a rejected report right away, and keeps an approved one', async () => {
+    const s = store();
+    await s.resetDemo();
+    await pg!.db.profiles.put({ id: 'res-real', role: 'resident', displayName: 'Real', reportCount: 0, live: true });
+    await s.signInAs('res-real');
+    const send = () => s.createTag({ point: DEMO_SPOT, photo: new Blob(['jpg'], { type: 'image/jpeg' }) });
+    const [bad, good] = [await send(), await send()];
+    await s.signInAs('admin');
+    await s.moderate(bad.id, 'reject');
+    await s.moderate(good.id, 'approve');
+    expect([...files.keys()].every((p) => p.startsWith(good.id))).toBe(true);
+    expect(files.size).toBe(1);
+    expect(await s.listPhotos({ tagId: bad.id })).toHaveLength(0);
+    expect(await s.listPhotos({ tagId: good.id })).toHaveLength(1);
+  });
+
+  it('takes old files in batches', async () => {
+    for (const p of ['a', 'b', 'c']) { files.set(p, new Blob(['x'])); storedAt.set(p, '2026-12-01T00:00:00.000Z'); }
+    expect(await pg!.deleteFilesBefore('2026-12-02T00:00:00.000Z', 2)).toBe(2);
+    expect(await pg!.deleteFilesBefore('2026-12-02T00:00:00.000Z', 2)).toBe(1);
+    expect(files.size).toBe(0);
   });
 
   it('marks everything sent from a preview as a test, and hides tests even before the settings table exists', async () => {
@@ -101,6 +140,25 @@ describe.skipIf(!pg)('shared build', () => {
     expect(await pg!.countTry('passcode_tries:x', 60_000)).toBe(1);
     await pg!.forgetTries('passcode_tries:x');
     expect(await pg!.getMeta('passcode_tries:x')).toBeNull();
+  });
+
+  it('forgets tries once their window is over, and leaves the rest of the housekeeping rows alone', async () => {
+    await pg!.setMeta('report_tries:old', `3:${Date.now() - 3_700_000}`);
+    await pg!.setMeta('passcode_tries:new', `2:${Date.now()}`);
+    await pg!.setMeta('jobs_at', '1');
+    await pg!.forgetOldTries(3_600_000);
+    expect(await pg!.getMeta('report_tries:old')).toBeNull();
+    expect(await pg!.getMeta('passcode_tries:new')).toMatch(/^2:/);
+    expect(await pg!.getMeta('jobs_at')).toBe('1');
+  });
+
+  it('holds the hourly limit when one phone sends many reports at once', async () => {
+    await store().resetDemo();
+    await pg!.db.profiles.put({ id: 'res-real', role: 'resident', displayName: 'Real', reportCount: 0, live: true });
+    actor = 'res-real';
+    const sent = await Promise.allSettled(Array.from({ length: 25 }, () => store().createTag({ point: DEMO_SPOT })));
+    expect(sent.filter((r) => r.status === 'fulfilled')).toHaveLength(10);
+    expect(await pg!.db.tags.where('reporterId').equals('res-real').count()).toBe(10);
   });
 
   it('keeps only the newest overdue alert per person and tag, and leaves other alerts alone', async () => {

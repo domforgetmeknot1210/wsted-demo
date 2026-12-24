@@ -7,6 +7,7 @@ import type { AppNotification } from '@/lib/data/types';
 import { CleanedBanners, ErrorNote, PageHeader, ReportRow, BTN_PRIMARY, FOCUS } from '@/components/resident/ui';
 import { cleanedBanners, errorMessage } from '@/components/resident/helpers';
 import { useResident } from '@/components/resident/useResident';
+import { liveReload } from '@/lib/ui/liveReload';
 
 export default function MyReportsPage() {
   const { store, me, ready } = useResident();
@@ -25,9 +26,7 @@ export default function MyReportsPage() {
 
   useEffect(() => {
     if (!store || !me) return;
-    const first = setTimeout(load, 0);
-    const off = store.subscribe('all', () => { load(); });
-    return () => { clearTimeout(first); off(); };
+    return liveReload(store, ['tags', 'notifications'], load);
   }, [store, me, load]);
 
   async function dismiss(id: string) {

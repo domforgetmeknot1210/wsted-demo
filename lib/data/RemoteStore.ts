@@ -11,6 +11,8 @@ const DEVICE_KEY = 'wsted.device';
 const ACTOR_KEY = 'wsted.actor';
 const TOPIC = 'wsted';
 const SIGNED_OUT = '-';
+/** Away for less than this, a phone normally keeps its live connection, so nothing was missed. */
+const AWAY_MS = 30_000;
 
 export interface RemoteStoreOptions {
   supabaseUrl: string;
@@ -54,9 +56,11 @@ export class RemoteStore {
     try {
       res = await fetch(this.opts.endpoint ?? '/api/store', { method: 'POST', headers, body });
     } catch {
-      throw new DataError('not_implemented', 'No connection. Check your signal and try again.');
+      throw new DataError('offline', 'No connection. Check your signal and try again.');
     }
-    const json = await res.json().catch(() => ({ ok: false, code: 'not_implemented', message: 'Server error' }));
+    // 503 is an answer (the database is not connected). Any other 5xx, or something that is not ours, is a failure.
+    const json = await res.json().catch(() => null);
+    if (!json || (res.status >= 500 && res.status !== 503)) throw new DataError('server_error', 'Something went wrong on our side. Try again in a moment.');
     if (!json.ok) throw new DataError((json.code ?? 'not_implemented') as DataErrorCode, json.message, json.detail);
     // Our own change: tell this tab right away (other screens hear it through Realtime).
     if (!/^(list|get|whoami|check|metrics|heatmap|export|neighborhood|team|unlock)/.test(method)) this.soon({ channel: 'tags' });
@@ -135,6 +139,23 @@ export class RemoteStore {
     this.realtime = client
       .channel(TOPIC)
       .on('broadcast', { event: 'change' }, ({ payload }) => this.soon(payload as ChangeMessage))
-      .subscribe();
+      .subscribe((status) => {
+        if (status !== 'SUBSCRIBED') { this.dropped = true; return; }
+        if (this.dropped) this.catchUp();
+        this.dropped = false;
+      });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { this.awaySince = Date.now(); return; }
+      if (this.awaySince !== null && Date.now() - this.awaySince >= AWAY_MS) this.catchUp();
+      this.awaySince = null;
+    });
+  }
+
+  // A sleeping phone or a lost signal misses live updates, and nobody sends them again.
+  private dropped = false;
+  private awaySince: number | null = null;
+  /** Tells every screen that what it shows may have changed. */
+  private catchUp() {
+    (['tags', 'dropoffs', 'zones', 'notifications', 'feedback'] as const).forEach((channel) => this.soon({ channel }));
   }
 }

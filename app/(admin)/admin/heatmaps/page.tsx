@@ -1,5 +1,5 @@
 'use client';
-// A3 heat maps, A4 metrics per zone, A8 export. Cells come from store.heatmap(); nothing is computed here.
+// A3 heat maps, A4 metrics per zone, A8 export. Cells and metrics come from store.heatmapReport(); nothing is computed here.
 import { useCallback, useEffect, useState } from 'react';
 import { cellToLatLng } from 'h3-js';
 import { HeatMap } from '@/components/admin/HeatMap';
@@ -11,6 +11,7 @@ import type { Metrics } from '@/lib/rules/metrics';
 import { reportZone } from '@/lib/rules/geo';
 import { RULES } from '@/lib/rules/config';
 import { zoneBelowTarget } from '@/lib/rules/sla';
+import { liveReload } from '@/lib/ui/liveReload';
 
 const LAYERS: { key: HeatmapLayer; label: string; more: string; fmt: (v: number) => string }[] = [
   { key: 'volume', label: 'Report volume', more: 'More reports', fmt: (v) => String(Math.round(v)) },
@@ -40,13 +41,8 @@ export default function HeatmapsPage() {
     if (!store) return;
     const period = periodFor(periodKey, new Date().toISOString());
     try {
-      const z = await store.listZones();
-      const [c, all, perZone] = await Promise.all([
-        store.heatmap(layer, period),
-        store.metrics(period),
-        Promise.all(z.map(async (zone) => ({ zone, m: await store.metrics(period, { zoneId: zone.id }) }))),
-      ]);
-      setZones(z); setCells(c); setOverall(all); setRows(perZone); setPicked(null); setError(null);
+      const r = await store.heatmapReport(layer, period);
+      setZones(r.byZone.map((x) => x.zone)); setCells(r.cells); setOverall(r.overall); setRows(r.byZone); setPicked(null); setError(null);
     } catch (e) {
       setError(errorText(e, COMMON_ERRORS, 'Could not load the heat map. Try again.'));
     }
@@ -54,9 +50,7 @@ export default function HeatmapsPage() {
 
   useEffect(() => {
     if (!store) return;
-    const first = setTimeout(load, 0);
-    const off = store.subscribe('all', () => { load(); });
-    return () => { clearTimeout(first); off(); };
+    return liveReload(store, ['tags', 'zones'], load, 10_000);
   }, [store, load]);
 
   const RANGE_ERRORS = { missing: 'Pick both dates, or clear them to use the period above.', order: 'The end date is before the start date.', future: 'The start date is in the future.' } as const;
@@ -179,7 +173,7 @@ export default function HeatmapsPage() {
                 return (
                   <li key={h.h3} className="flex flex-wrap justify-between gap-2">
                     <span>{reportZone({ lat, lng }, zones)?.name ?? 'Outside zones'} · <span className="font-mono text-xs">{lat.toFixed(4)}, {lng.toFixed(4)}</span></span>
-                    <span className="label">{h.days} of {days} days</span>
+                    <span className="label">{Math.min(h.days, days)} of {days} days</span>
                   </li>
                 );
               })}
@@ -212,7 +206,7 @@ export default function HeatmapsPage() {
               <div><dt className="label">Not cleanable</dt><dd className="font-mono tabular-nums">{pct(overall.notCleanableRate)}</dd></div>
             </dl>
           )}
-          <p className="mt-auto text-[13px] leading-snug text-quiet">Demo data: all figures come from the generated Williamsburg seed, not real reports.</p>
+          <p className="mt-auto text-[13px] leading-snug text-quiet">Real reports only. Tests and sample data are left out.</p>
         </aside>
       </div>
     </main>

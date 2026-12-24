@@ -16,6 +16,7 @@ import { DOG_PARKS } from '@/lib/geo/dogParks';
 import { inNeighborhood } from '@/lib/geo/neighborhood';
 import { countWaste } from '@/lib/rules/spots';
 import { leavePhoto } from '@/lib/ui/pendingPhoto';
+import { liveReload } from '@/lib/ui/liveReload';
 
 export default function ResidentHome() {
   const router = useRouter();
@@ -37,9 +38,7 @@ export default function ResidentHome() {
 
   useEffect(() => {
     if (!store) return;
-    const first = setTimeout(load, 0);
-    const off = store.subscribe('all', () => { load(); });
-    return () => { clearTimeout(first); off(); };
+    return liveReload(store, ['tags'], load);
   }, [store, load]);
 
   // The card for the mark that was tapped. A spot that has left the map takes its card along.

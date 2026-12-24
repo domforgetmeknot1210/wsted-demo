@@ -63,6 +63,7 @@ const memoryFiles = (): PhotoFiles => {
     put: async (path, blob) => { files.set(path, blob); },
     signedUrl: async (path) => `memory://${path}`,
     remove: async (paths) => { paths.forEach((x) => files.delete(x)); },
+    storedBefore: async () => [],
   };
 };
 // Same connection settings as the hosted build (the Supabase pooler does not allow prepared statements).
@@ -179,7 +180,10 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     await store.signInAs('res');
     const t = await store.createTag({ point: P });
     expect((await store.checkDuplicate(NEAR)).map((x) => x.id)).toContain(t.id);
+    expect((await store.confirmDuplicate(t.id)).duplicateCount).toBe(0); // their own report
+    await store.signInAs('newbie');
     expect((await store.confirmDuplicate(t.id)).duplicateCount).toBe(1);
+    expect((await store.confirmDuplicate(t.id)).duplicateCount).toBe(1); // once per phone
   });
 
   it('R4: the public map never carries a reporter or photo', async () => {
@@ -285,6 +289,67 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect(logs.find((l) => l.kind === 'serviced')?.bags).toBe(6);
     const stats = await store.neighborhoodStats({ from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' });
     expect(stats.bagsDroppedOff).toBe(2);
+  });
+
+  it('the Heat maps report is the same as asking for each part', async () => {
+    await store.signInAs('res');
+    await store.createTag({ point: P });
+    await store.signInAs('admin');
+    const period = { from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' };
+    const r = await store.heatmapReport('volume', period);
+    expect(r.cells).toEqual(await store.heatmap('volume', period));
+    expect(r.overall).toEqual(await store.metrics(period));
+    expect(r.byZone.map((x) => x.zone.id)).toEqual((await store.listZones()).map((z) => z.id));
+    for (const { zone, m } of r.byZone) expect(m).toEqual(await store.metrics(period, { zoneId: zone.id }));
+    await store.signInAs('res');
+    expect(await code(store.heatmapReport('volume', period))).toBe('forbidden');
+  });
+
+  it('reads by period and by id: the start counts, the end does not, and no ids means no rows', async () => {
+    await store.signInAs('res');
+    clock.now = '2026-12-07T13:00:00.000Z';
+    const a = await store.createTag({ point: P });
+    clock.now = '2026-12-07T14:00:00.000Z';
+    const b = await store.createTag({ point: P });
+    await store.signInAs('admin');
+    const hour = { from: '2026-12-07T13:00:00.000Z', to: '2026-12-07T14:00:00.000Z' };
+    expect(new Set((await store.listEvents(hour)).map((e) => e.subjectId))).toEqual(new Set([a.id]));
+    expect((await store.exportCsv(hour)).split('\n').filter((l) => l.startsWith('tag,'))).toHaveLength(1);
+    expect((await store.listTags({ ids: [b.id, 'nope'] })).map((t) => t.id)).toEqual([b.id]);
+    expect(await store.listTags({ ids: [] })).toEqual([]);
+    expect(await store.listTags({ statuses: [] })).toEqual([]);
+    expect((await store.listProfiles(undefined, ['res', 'nope'])).map((p) => p.id)).toEqual(['res']);
+  });
+
+  it('the map keeps a cleaned spot for a day', async () => {
+    await store.signInAs('res');
+    const t = await store.createTag({ point: P });
+    await store.signInAs('admin');
+    await store.markCleaned(t.id);
+    const onMap = async () => (await store.listPublicMap()).tags.some((x) => x.id === t.id);
+    clock.now = '2026-12-08T11:59:00.000Z';
+    await store.signInAs('res');
+    expect(await onMap()).toBe(true);
+    clock.now = '2026-12-08T12:01:00.000Z';
+    expect(await onMap()).toBe(false);
+  });
+
+  it('the same report sent twice is one tag: a retry, two at once, or after the hourly limit', async () => {
+    const requestId = '3f2b1c4d-0000-4000-8000-00000000000a';
+    await store.signInAs('res');
+    const [a, b] = await Promise.all([store.createTag({ point: P, requestId }), store.createTag({ point: P, requestId })]);
+    expect(b.id).toBe(a.id);
+    const again = await store.createTag({ point: FAR, requestId });
+    expect(again).toMatchObject({ id: a.id, status: 'open', point: P });
+    expect((await store.whoami())?.reportCount).toBe(6);
+    for (let i = 0; i < 9; i++) await store.createTag({ point: P });
+    expect(await code(store.createTag({ point: P }))).toBe('rate_limited');
+    expect((await store.createTag({ point: P, requestId })).id).toBe(a.id);
+    await store.signInAs('newbie');
+    expect(await code(store.createTag({ point: P, requestId }))).toBe('conflict'); // nobody gets someone else's report back
+    expect((await store.createTag({ point: P, requestId: 'not a uuid' })).id).not.toContain('uuid');
+    await store.signInAs('admin');
+    expect((await store.listEvents()).filter((e) => e.subjectId === a.id).map((e) => e.to).sort()).toEqual(['open', 'reported']);
   });
 
   it('A3, A4, A8: metrics, heat map and CSV come from the same records', async () => {

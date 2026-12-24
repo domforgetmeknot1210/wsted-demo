@@ -1,12 +1,13 @@
 // Server only. The team passcode: a phone has to enter it once before the server lets it act as crew or admin.
 // The passcode lives in WSTED_TEAM_PASSCODE (Vercel, never in the repo). If it is not set, nobody gets in.
 // A phone that enters it gets a signed cookie: page scripts cannot read it, it works for that phone only, runs out
-// after 12 hours, and stops working as soon as the passcode is changed.
+// after 4 hours, and stops working as soon as the passcode is changed.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { DataError } from '@/lib/data/errors';
+import { addressKey } from './addressLimit';
 import { hostedDb } from './hosted';
 
-const HOURS = 12;
+const HOURS = 4;
 const MAX_TRIES = 10;
 const TRY_WINDOW_MS = 15 * 60_000;
 
@@ -41,9 +42,7 @@ export function hasTeamPass(req: Request, device: string): boolean {
 export async function unlockTeam(req: Request, device: string, typed: unknown): Promise<string> {
   const code = passcode();
   if (!code || !serverKey()) throw new DataError('passcode_required', 'No team passcode is set on the server, so crew and admin views are off.');
-  // Vercel sets x-real-ip itself, so a caller cannot fake it. Only a scrambled form is stored.
-  const from = req.headers.get('x-real-ip') ?? 'unknown';
-  const key = `passcode_tries:${createHmac('sha256', serverKey()).update(from).digest('hex').slice(0, 24)}`;
+  const key = addressKey('passcode_tries', req, serverKey());
   const db = hostedDb();
   // Counted before checking, so many guesses sent at once cannot slip past the limit.
   if (await db.countTry(key, TRY_WINDOW_MS) > MAX_TRIES) throw new DataError('rate_limited', 'Too many tries. Wait 15 minutes, then try again.');

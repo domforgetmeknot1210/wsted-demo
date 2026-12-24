@@ -9,6 +9,7 @@ import type { Profile } from '@/lib/data/types';
 import { DataError } from '@/lib/data/errors';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 import { DEMO_MODE } from '@/lib/ui/demo';
+import { SHOW_CREW } from '@/lib/ui/features';
 import { PgDocDb, type PhotoFiles } from './PgDocDb';
 
 export const PASSCODE_REQUIRED = 'Crew and admin views need the team passcode';
@@ -18,6 +19,10 @@ export const REALTIME_TOPIC = 'wsted';
 /** Real street photos are kept this long, then deleted (the tag, time and place stay). */
 export const PHOTO_KEEP_MINUTES = 24 * 60;
 const JOBS_EVERY_MS = 2 * 60_000;
+const HOUR_MS = 60 * 60_000;
+/** The schedule runs every 15 minutes. If it has not run for this long, app traffic does the jobs instead. */
+const SCHEDULE_LATE_MS = 25 * 60_000;
+const LOOK_EVERY_MS = 5 * 60_000;
 
 // Names the Vercel Supabase integration sets, with the newer key names as fallbacks.
 const env = {
@@ -62,6 +67,12 @@ function storageFiles(): PhotoFiles {
       if (!paths.length) return;
       const { error } = await supa().storage.from(PHOTO_BUCKET).remove(paths);
       if (error) throw new Error(`Photo delete failed: ${error.message}`);
+    },
+    async storedBefore(cutoff, limit) {
+      // Reading Supabase's own list of files is fine; files are only ever deleted through its storage service, above.
+      const rows = await pool!<{ name: string }[]>`
+        select name from storage.objects where bucket_id = ${PHOTO_BUCKET} and created_at < ${cutoff} order by created_at limit ${limit}`;
+      return rows.map((r) => r.name);
     },
   };
 }
@@ -127,9 +138,8 @@ function systemStore() {
 }
 
 /**
- * Builds the store for one request. The caller is their own resident account, unless the tab has picked a
- * crew or admin demo account in the role switcher (demo mode only) and `team` says this phone has entered the
- * team passcode. Without it the caller is a resident, even if their own account was a volunteer before.
+ * Builds the store for one request. The caller is their own resident account, unless the tab has picked the admin
+ * account (or a crew demo account, see pickActor) and `team` says this phone has entered the team passcode. Without it the caller is a resident, even if their own account was a volunteer before.
  */
 export async function callerStore(deviceToken: string, actingAs: string | null, team: boolean): Promise<Caller> {
   const db = hostedDb();
@@ -143,26 +153,32 @@ export async function callerStore(deviceToken: string, actingAs: string | null, 
     // Phones strip EXIF and resize before upload; the server checks, so a modified phone cannot send location.
     sanitizePhoto: checkPhoto,
     storePhoto: (p) => db.storePhoto(p),
+    removePhotoFiles: (ps) => db.removePhotoFiles(ps),
     residentOnly: !team,
     // Previews share the live database, so nothing sent from one may count as real waste.
     testBuild: isTestBuild(process.env.VERCEL_ENV),
+    photoRequired: true,
   });
 
-  if ((await db.db.profiles.count()) === 0) await store.resetDemo(); // first ever request: load the demo data
-
-  const saved = await ensureOwnProfile(db, ownProfileId(deviceToken));
+  const id = ownProfileId(deviceToken);
+  const known = await db.db.profiles.get(id);
+  // Only a phone we have not seen can be the first ever request, the one that loads the demo data.
+  if (!known && (await db.db.profiles.count()) === 0) await store.resetDemo();
+  const saved = known ?? await ensureOwnProfile(db, id);
   const own: Profile = team ? saved : { ...saved, role: 'resident' };
   const other = actingAs && actingAs !== own.id ? await db.db.profiles.get(actingAs) : undefined;
-  actor = pickActor(own, other, DEMO_MODE, team).id;
+  actor = pickActor(own, other, DEMO_MODE && SHOW_CREW, team).id;
   return { store, own, changes };
 }
 
 /**
- * Who a request acts as: the phone's own account, or a generated crew or admin demo account the tab picked in
- * demo mode, and only on a phone that has entered the team passcode. Never another person's real account (live), whatever role it has.
+ * Who a request acts as: the phone's own account, or, on a phone that has entered the team passcode, the shared admin
+ * account. Crew and volunteer demo accounts need `crewDemo` as well: demo mode on and the crew side not parked.
+ * Never another person's real account (live), whatever role it has.
  */
-export function pickActor(own: Profile, requested: Profile | undefined, demoMode: boolean, team: boolean): Profile {
-  if (!requested || !demoMode || !team || requested.live || requested.role === 'resident') return own;
+export function pickActor(own: Profile, requested: Profile | undefined, crewDemo: boolean, team: boolean): Profile {
+  if (!requested || !team || requested.live || requested.role === 'resident') return own;
+  if (requested.role !== 'admin' && !crewDemo) return own;
   return requested;
 }
 
@@ -195,7 +211,7 @@ export async function checkPhoto(b: Blob): Promise<Blob> {
   return new Blob(parts as BlobPart[], { type: 'image/jpeg' });
 }
 
-/** signInAs in the shared build: crew and admin demo accounts in demo mode; anything resident means "me". */
+/** signInAs in the shared build: the admin account, crew demo accounts while they are on; anything resident means "me". */
 export async function resolveSignIn(caller: Caller, target: string, team: boolean): Promise<Profile> {
   if (target === DEMO_ACCOUNTS.resident || target === caller.own.id) return caller.own;
   if (!team) throw new DataError('passcode_required', PASSCODE_REQUIRED);
@@ -203,31 +219,46 @@ export async function resolveSignIn(caller: Caller, target: string, team: boolea
   if (!p) throw new DataError('not_found', 'No such account');
   if (p.role === 'resident') return caller.own;
   if (p.live) throw new DataError('forbidden', 'That is someone else’s account');
-  if (!DEMO_MODE) throw new DataError('forbidden', 'Demo accounts are off');
+  if (p.role !== 'admin' && !(DEMO_MODE && SHOW_CREW)) throw new DataError('forbidden', 'Crew accounts are off');
   return p;
 }
 
 /**
- * The background jobs: 1-day photo clean-up, overdue alerts, expired claims. Two things start them: the schedule in
- * vercel.json (app/api/jobs, every 15 minutes, whether or not anyone is using the app) and, in between, app traffic.
- * One job failing never stops the others; `failed` names the ones that did.
+ * The background jobs: 1-day photo clean-up, overdue alerts, expired claims. The schedule in vercel.json starts them
+ * (app/api/jobs, every 15 minutes, whether or not anyone is using the app); see runLateJobs for when it does not.
+ * One job failing never stops the others; `failed` names the ones that did. `claimed`: the caller holds the slot already.
  */
-export async function runJobs(store: CoreStore) {
+export async function runJobs(store: CoreStore, claimed = false) {
   const db = hostedDb();
-  const done = { photosDeleted: 0, overdueAlerts: 0, claimsReleased: 0, failed: [] as string[] };
+  const cutoff = new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString();
+  const done = { photosDeleted: 0, strayFilesDeleted: 0, overdueAlerts: 0, claimsReleased: 0, failed: [] as string[] };
   const job = async (name: string, fn: () => Promise<void>) => {
     try { await fn(); } catch (e) { done.failed.push(name); console.error(`[wsted] job failed: ${name}`, e); }
   };
   // Photos first and every time: deleting twice is harmless, and the 1-day promise should not wait on the other jobs.
-  await job('photos', async () => { done.photosDeleted = await db.deletePhotosBefore(new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString()); });
+  await job('photos', async () => { done.photosDeleted = await db.deletePhotosBefore(cutoff); });
   // The rest at most every couple of minutes, one caller at a time, so nobody is alerted twice.
-  let mine = false;
-  await job('slot', async () => { mine = await db.claimJobSlot('jobs_at', JOBS_EVERY_MS); });
+  let mine = claimed;
+  if (!claimed) await job('slot', async () => { mine = await db.claimJobSlot('jobs_at', JOBS_EVERY_MS); });
   if (!mine) return done;
+  // Then any file that is past its day but has no row, so the line above could not know about it.
+  await job('files', async () => { done.strayFilesDeleted = await db.deleteFilesBefore(cutoff); });
   await job('overdue', async () => { done.overdueAlerts = await store.runOverdueScan(); });
   await job('claims', async () => { done.claimsReleased = await store.runClaimExpiry(); });
+  await job('tries', () => db.forgetOldTries(HOUR_MS));
   await job('repeats', () => db.dropRepeatedOverdueAlerts());
   return done;
+}
+
+let nextLook = 0;
+/**
+ * The safety net behind the schedule: photos must go within a day even if it stops. Asks the database at most every
+ * few minutes from each running server, and does nothing while the schedule is on time.
+ */
+export async function runLateJobs(store: CoreStore) {
+  if (Date.now() < nextLook) return;
+  nextLook = Date.now() + LOOK_EVERY_MS;
+  if (await hostedDb().claimJobSlot('jobs_at', SCHEDULE_LATE_MS)) await runJobs(store, true);
 }
 
 /** The scheduled run: nobody is signed in, and changes still go out to every open screen. */

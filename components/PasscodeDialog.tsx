@@ -30,7 +30,7 @@ export function PasscodeDialog({ store, onUnlocked, onClose }: { store: DataStor
     <dialog ref={dialog} onClose={onClose} aria-labelledby="passcode-title" className="m-auto w-[min(24rem,calc(100vw-2.5rem))] rounded-xl border border-ink bg-card p-5 text-left text-ink backdrop:bg-ink/50">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <h2 id="passcode-title" className="text-lg font-semibold">Admin passcode</h2>
-        <p className="text-sm text-quiet">Logging waste never needs one. This phone then stays open for 12 hours.</p>
+        <p className="text-sm text-quiet">Logging waste never needs one. This phone then stays open for 4 hours.</p>
         <label htmlFor="team-passcode" className="text-sm font-semibold">Passcode</label>
         <input id="team-passcode" type="password" autoComplete="off" autoFocus value={value} onChange={(e) => setValue(e.target.value)}
           aria-invalid={!!error} aria-describedby={error ? 'passcode-error' : undefined}

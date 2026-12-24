@@ -88,6 +88,8 @@ export interface Tag {
   closedReason?: ClosedReason;
   closedNote?: string;
   duplicateCount: number;
+  /** The accounts that pressed "Same one", so each counts once. Only admins get this field. */
+  confirmedBy?: string[];
   /** When an admin looked at the report and approved it. */
   checkedAt?: string;
   /** The last time an admin looked and the waste was still there. */

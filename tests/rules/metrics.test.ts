@@ -39,7 +39,7 @@ const PERIOD = { from: D7('00:00'), to: '2026-12-08T00:00:00.000Z' };
 const NOW = D7('20:00');
 
 const tag = (id: string, zoneId: string, h3: string, status: TagStatus, createdAt: string, cleanedAt?: string): Tag => ({
-  id, point: { lat: 0, lng: 0 }, h3, zoneId, status, reporterId: 'r', createdAt, cleanedAt, duplicateCount: 0,
+  id, point: { lat: 0, lng: 0 }, h3, zoneId, status, reporterId: 'r', createdAt, cleanedAt, duplicateCount: 0, live: true,
 });
 
 /** A trail of events for one tag: [status, at, actor?] steps, from 'reported'. */
@@ -202,8 +202,38 @@ describe('repeat hot spots', () => {
     expect(RULES.repeatHotspotDays).toBe(4);
     expect(run('2026-12-01T00:00:00.000Z').repeatHotspots).toEqual([{ h3: 'hz', days: 5 }, { h3: 'hx', days: 4 }]);
   });
+  it('counts New York days: 6 PM and 8 PM on one winter evening are one day', () => {
+    // 23:00Z and 01:00Z the next day are the same evening in New York (UTC-5 in December).
+    const evenings = ['01', '02'].flatMap((d) => [`2026-12-${d}T23:00:00.000Z`, `2026-12-0${Number(d) + 1}T01:00:00.000Z`]);
+    const t = evenings.map((at, i) => tag(`n${i}`, 'z1', 'hn', 'open', at));
+    const e = evenings.flatMap((at, i) => trail(`n${i}`, [['reported', at, 'r']]));
+    const more = ['04', '05'].map((d) => `2026-12-${d}T17:00:00.000Z`);
+    const spots = (ats: string[]) => computeMetrics({ zones, profiles, period: { from: '2026-12-01T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' }, now: NOW,
+      tags: [...t, ...ats.map((at, i) => tag(`m${i}`, 'z1', 'hn', 'open', at))], events: [...e, ...ats.flatMap((at, i) => trail(`m${i}`, [['reported', at, 'r']]))] }).repeatHotspots;
+    expect(spots(more.slice(0, 1))).toEqual([]); // 1, 2 and 4 Dec; in UTC it would look like four days
+    expect(spots(more)).toEqual([{ h3: 'hn', days: 4 }]);
+  });
   it('counts only days inside the period', () => {
     expect(run('2026-12-02T00:00:00.000Z').repeatHotspots).toEqual([{ h3: 'hz', days: 4 }]);
+  });
+});
+
+describe('tests and samples are never counted', () => {
+  const layers = ['volume', 'cleanups', 'median_minutes'] as const;
+  const zero = { openNow: 0, overdueNow: 0, reports: 0, cleaned: 0, medianMinutesToClean: null, slaMet: null, notCleanableRate: null, repeatHotspots: [] };
+  it.each([['a report marked as a test', { live: true, test: true }], ['a generated sample', { live: undefined }]])('leaves out %s', (_name, over) => {
+    const off = tags.map((t) => ({ ...t, ...over }));
+    expect(computeMetrics({ ...base, tags: off })).toMatchObject(zero);
+    for (const l of layers) expect(computeHeatmap(l, { tags: off, events, period: PERIOD })).toEqual([]);
+  });
+  it('a test next to real reports moves no number', () => {
+    const extra = { ...tag('t', 'z1', 'h1', 'cleaned', D7('08:00'), D7('08:10')), test: true };
+    const evs = [...events, ...trail('t', [['reported', D7('08:00'), 'r'], ['open', D7('08:01')], ['cleaned', D7('08:10'), 'admin']])];
+    expect(computeMetrics({ ...base, tags: [...tags, extra], events: evs })).toEqual(computeMetrics(base));
+    for (const l of layers) expect(computeHeatmap(l, { tags: [...tags, extra], events: evs, period: PERIOD })).toEqual(computeHeatmap(l, { tags, events, period: PERIOD }));
+  });
+  it('a sample an admin marked as real does count', () => {
+    expect(computeMetrics({ ...base, tags: tags.map((t) => ({ ...t, live: undefined, test: false })) })).toEqual(computeMetrics(base));
   });
 });
 
@@ -242,7 +272,8 @@ describe('computeHeatmap', () => {
 });
 
 describe('on the demo seed', () => {
-  const seed = generateSeed({ now: DEMO_NOW });
+  const samples = generateSeed({ now: DEMO_NOW });
+  const seed = { ...samples, tags: samples.tags.map((t) => ({ ...t, live: true })) }; // as if real: samples are never counted
   const period = { from: new Date(Date.parse(DEMO_NOW) - 14 * 86_400_000).toISOString(), to: DEMO_NOW };
   const run = (zoneId?: string) => computeMetrics({ ...seed, period, now: DEMO_NOW, zoneId });
 

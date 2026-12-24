@@ -23,6 +23,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     timeout: 240_000,
     reuseExistingServer: false,
-    env: { ...NO_DATABASE, NEXT_PUBLIC_DATA: 'local', NEXT_PUBLIC_DEMO_MODE: 'true' },
+    env: { ...NO_DATABASE, NEXT_PUBLIC_DATA: 'local', NEXT_PUBLIC_DEMO_MODE: 'true', NEXT_PUBLIC_SHOW_CREW: 'false' },
   },
 });

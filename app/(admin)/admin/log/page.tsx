@@ -6,7 +6,8 @@ import { useStore } from '@/components/useStore';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { StatusEvent } from '@/lib/data/types';
 import { DATA_KIND } from '@/lib/data';
-import { activityLine, type ActivityContext, type ActivityLine } from '@/lib/ui/activity';
+import { activityLine, realCounts, type ActivityContext, type ActivityLine } from '@/lib/ui/activity';
+import { liveReload } from '@/lib/ui/liveReload';
 
 const WINDOW_HOURS = 24;
 const SHOW = 150;
@@ -53,8 +54,10 @@ export default function LiveLogPage() {
     try {
       const to = new Date(Date.now() + 60_000).toISOString();
       const from = new Date(Date.now() - WINDOW_HOURS * 3_600_000).toISOString();
-      const [ev, tags, dropoffs, people, zones] = await Promise.all([
-        store.listEvents({ from, to }), store.listTags(), store.listDropoffs(), store.listProfiles(), store.listZones(),
+      const ev = await store.listEvents({ from, to });
+      const ids = (of: (e: StatusEvent) => string) => [...new Set(ev.map(of))];
+      const [tags, dropoffs, people, zones] = await Promise.all([
+        store.listTags({ ids: ids((e) => e.subjectId) }), store.listDropoffs(), store.listProfiles(undefined, ids((e) => e.actorId)), store.listZones(),
       ]);
       const sorted = [...ev].sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
       if (firstIds.current === null) firstIds.current = new Set(sorted.map((e) => e.id));
@@ -71,17 +74,12 @@ export default function LiveLogPage() {
 
   useEffect(() => {
     if (!store) return;
-    const first = setTimeout(load, 0);
-    // One reload per burst of changes.
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const off = store.subscribe('all', () => { if (t) clearTimeout(t); t = setTimeout(load, 300); });
-    return () => { clearTimeout(first); if (t) clearTimeout(t); off(); };
+    return liveReload(store, ['tags', 'dropoffs'], load);
   }, [store, load]);
 
   const lines: ActivityLine[] = useMemo(() => (ctx ? events.map((e) => activityLine(e, ctx)) : []), [events, ctx]);
-  const shown = (realOnly ? lines.filter((l) => l.live) : lines).slice(0, SHOW);
-  const realReports = lines.filter((l) => l.live && l.isReport).length;
-  const realCleaned = lines.filter((l) => l.live && l.what.startsWith('cleaned')).length;
+  const shown = (realOnly ? lines.filter((l) => l.real) : lines).slice(0, SHOW);
+  const { reports: realReports, cleaned: realCleaned } = realCounts(lines);
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-4 py-6 md:px-8">
@@ -89,7 +87,7 @@ export default function LiveLogPage() {
         <h1 className="text-3xl font-bold">Live log</h1>
         <span className="label">{DATA_KIND === 'supabase' ? 'Shared database · updates live' : 'This browser only'}</span>
       </div>
-      <p className="text-quiet">Every report, acceptance and cleanup from the last {WINDOW_HOURS} hours, newest first. Rows marked LIVE come from real phones; the rest is generated demo data.</p>
+      <p className="text-quiet">Every report, acceptance and cleanup from the last {WINDOW_HOURS} hours, newest first. Rows marked LIVE come from real phones; the rest is generated demo data. Tests and rejected reports are not in the counts.</p>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <div className="rounded-xl border border-rule bg-card p-4"><p className="label">Real reports · 24 h</p><p className="font-mono text-3xl tabular-nums">{realReports}</p></div>

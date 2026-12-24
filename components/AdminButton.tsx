@@ -6,7 +6,7 @@ import { DataError } from '@/lib/data/errors';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 import { PasscodeDialog } from './PasscodeDialog';
 
-/** The small lock on the map: the only way to the admin side. The server asks for the passcode, once per phone for 12 hours. */
+/** The small lock on the map: the only way to the admin side. The server asks for the passcode, once per phone for 4 hours. */
 export function AdminButton({ store }: { store: DataStore | null }) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);

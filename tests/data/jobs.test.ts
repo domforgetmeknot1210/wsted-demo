@@ -15,6 +15,8 @@ vi.hoisted(() => {
 });
 
 import { GET } from '@/app/api/jobs/route';
+import { CoreStore } from '@/lib/data/CoreStore';
+import { runLateJobs } from '@/lib/server/hosted';
 
 const SECRET = 'test-only-cron-secret';
 const run = async (auth?: string) => {
@@ -51,12 +53,20 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); delete process.en
 describe('a scheduled run', () => {
   it('deletes day-old photos and their files, marks overdue tags, alerts, and releases expired claims', async () => {
     const r = await run(`Bearer ${SECRET}`);
-    expect(r).toEqual({ status: 200, body: { ok: true, photosDeleted: 1, overdueAlerts: 1, claimsReleased: 1, failed: [] } });
+    expect(r).toEqual({ status: 200, body: { ok: true, photosDeleted: 1, strayFilesDeleted: 0, overdueAlerts: 1, claimsReleased: 1, failed: [] } });
     expect((await memory.dexie.photos.toArray()).map((p) => p.id)).toEqual(['new']);
     expect([...memory.files.keys()]).toEqual(['fresh/new.jpg']);
     expect(Object.fromEntries((await memory.dexie.tags.toArray()).map((t) => [t.id, t.status]))).toEqual({ fresh: 'open', late: 'overdue', expired: 'open', held: 'assigned' });
     expect(await memory.dexie.notifications.where('tagId').equals('late').count()).toBeGreaterThan(0);
     expect(fetch).toHaveBeenCalled(); // open screens are told
+  });
+  it('deletes a file past its day even when no record points to it, and leaves a newer one', async () => {
+    for (const [path, min] of [['gone/a.jpg', 24 * 60 + 1], ['recent/b.jpg', 60]] as const) {
+      memory.files.set(path, new Blob(['x']));
+      memory.storedAt.set(path, ago(min));
+    }
+    expect((await run(`Bearer ${SECRET}`)).body).toMatchObject({ ok: true, strayFilesDeleted: 1 });
+    expect([...memory.files.keys()].sort()).toEqual(['fresh/new.jpg', 'recent/b.jpg']);
   });
   it('alerts nobody twice when the same run arrives again', async () => {
     await run(`Bearer ${SECRET}`);
@@ -70,6 +80,27 @@ describe('a scheduled run', () => {
     const r = await run(`Bearer ${SECRET}`);
     expect(r).toMatchObject({ status: 500, body: { ok: false, failed: ['photos'], overdueAlerts: 1, claimsReleased: 1 } });
     expect(JSON.stringify(r.body)).not.toContain('secret detail');
+  });
+});
+
+describe('app traffic', () => {
+  it('does the jobs only when the schedule is late, and looks only every few minutes', async () => {
+    const start = Date.now();
+    vi.useFakeTimers({ toFake: ['Date'], now: start });
+    const store = () => new CoreStore({ db: new PgDocDb().db, session: { get: () => null, set: () => {} } });
+    try {
+      await run(`Bearer ${SECRET}`);
+      await addPhoto('old2', ago(25 * 60));
+      await runLateJobs(store()); // the schedule ran a moment ago
+      expect(await memory.dexie.photos.get('old2')).toBeDefined();
+      vi.setSystemTime(start + 26 * 60_000);
+      await runLateJobs(store());
+      expect(await memory.dexie.photos.get('old2')).toBeUndefined();
+      await addPhoto('old3', ago(25 * 60));
+      memory.meta.clear();
+      await runLateJobs(store()); // looked a moment ago, so it does not ask again
+      expect(await memory.dexie.photos.get('old3')).toBeDefined();
+    } finally { vi.useRealTimers(); }
   });
 });
 

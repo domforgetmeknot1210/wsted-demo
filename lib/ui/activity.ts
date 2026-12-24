@@ -1,5 +1,6 @@
 // Plain sentences for the admin Live log: one per status change, in the words people use.
 import type { Dropoff, Profile, StatusEvent, Tag, Zone } from '@/lib/data/types';
+import { isTest } from '@/lib/rules/spots';
 import { CLOSED_REASON_WORDS, REJECT_REASON_WORDS, tagDetails } from './status';
 
 export interface ActivityContext {
@@ -21,6 +22,10 @@ export interface ActivityLine {
   tagId?: string;
   /** A real report made through the app (not generated demo data). */
   live: boolean;
+  /** Real waste reported from a phone: live, and not a test. */
+  real: boolean;
+  /** What this row adds to the counts at the top. A test, a sample or a rejected report adds nothing. */
+  counts?: 'report' | 'cleanup';
   /** Shown in orange (overdue only). */
   overdue: boolean;
   /** The report itself: the row that can carry the resident's photo. */
@@ -32,7 +37,20 @@ export interface ActivityLine {
 const minutes = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 60_000);
 const duration = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`);
 
+/** Real reports and real cleanups among these rows. */
+export const realCounts = (lines: Pick<ActivityLine, 'counts'>[]) => ({
+  reports: lines.filter((l) => l.counts === 'report').length,
+  cleaned: lines.filter((l) => l.counts === 'cleanup').length,
+});
+
 export function activityLine(e: StatusEvent, ctx: ActivityContext): ActivityLine {
+  const t = e.subject === 'tag' ? ctx.tags.get(e.subjectId) : undefined;
+  const real = !!t?.live && !isTest(t);
+  const counts = !real || t?.status === 'rejected' ? undefined : e.to === 'reported' ? 'report' : e.to === 'cleaned' ? 'cleanup' : undefined;
+  return { ...describe(e, ctx), real, counts };
+}
+
+function describe(e: StatusEvent, ctx: ActivityContext): Omit<ActivityLine, 'real' | 'counts'> {
   const person = ctx.people.get(e.actorId);
   const who = e.actorId === 'system' ? 'System' : person?.displayName ?? 'Someone';
   const base = { id: e.id, at: e.at, who, overdue: false, isReport: false, checkLocation: e.meta?.locationDisputed === true };

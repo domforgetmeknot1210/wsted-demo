@@ -15,6 +15,8 @@ export interface PhotoFiles {
   put(path: string, blob: Blob): Promise<void>;
   signedUrl(path: string): Promise<string>;
   remove(paths: string[]): Promise<void>;
+  /** Paths of files stored before `cutoff` (ISO time), oldest first, up to `limit`. */
+  storedBefore(cutoff: string, limit: number): Promise<string[]>;
 }
 
 const TABLES = {
@@ -89,6 +91,22 @@ export class PgDocDb {
     return { ...rest, path } as Photo;
   }
 
+  /** Deletes the stored files of these photos; their rows are the caller's. */
+  async removePhotoFiles(photos: Photo[]) {
+    const paths = photos.map((p) => (p as Photo & { path?: string }).path).filter((p): p is string => !!p);
+    if (paths.length) await this.files.remove(paths);
+  }
+
+  /**
+   * Files older than `cutoff`, whether or not a row points to them: a report that failed halfway can leave one behind.
+   * A run takes at most `limit`, and the next run takes the rest.
+   */
+  async deleteFilesBefore(cutoff: string, limit = 500): Promise<number> {
+    const paths = await this.files.storedBefore(cutoff, limit);
+    if (paths.length) await this.files.remove(paths);
+    return paths.length;
+  }
+
   /** Photos older than `cutoff` (ISO time): their files and rows are deleted; tags and events stay. */
   async deletePhotosBefore(cutoff: string): Promise<number> {
     const old = await this.sql<{ id: string; path: string | null }[]>`
@@ -147,6 +165,13 @@ export class PgDocDb {
   }
 
   async forgetTries(key: string) { await this.sql`delete from wsted_meta where key = ${key}`; }
+
+  /** Deletes tries whose window is over, so no trace of a network address stays longer than it is needed. */
+  async forgetOldTries(windowMs: number) {
+    // "case" so that only these rows, whose value is count:start, are ever read as numbers.
+    await this.sql`delete from wsted_meta where case when key like '%\\_tries:%'
+      then split_part(value, ':', 2)::bigint < ${Date.now() - windowMs} else false end`;
+  }
 
   /** Test helper: empty every table. */
   async truncateAll() {
@@ -263,26 +288,32 @@ class PgTable<T extends Row> implements DocTable<T> {
 
   where(field: string): DocWhere<T> {
     return {
-      equals: (value) => new PgCollection<T>(this.owner, this.name, field, [value], this.hooks),
-      anyOf: (...values) => new PgCollection<T>(this.owner, this.name, field, values, this.hooks),
+      equals: (value) => new PgCollection<T>(this.owner, this.name, field, { in: [value] }, this.hooks),
+      anyOf: (...values) => new PgCollection<T>(this.owner, this.name, field, { in: values }, this.hooks),
+      between: (from, to) => new PgCollection<T>(this.owner, this.name, field, { from, to }, this.hooks),
     };
   }
 }
 
+type Match = { in: string[] } | { from: string; to: string };
+
 class PgCollection<T extends Row> implements DocCollection<T> {
   constructor(
-    private owner: PgDocDb, private name: string, private field: string, private values: string[],
+    private owner: PgDocDb, private name: string, private field: string, private match: Match,
     private hooks: Hooks<T>, private filters: ((row: T) => boolean)[] = [],
   ) {}
 
   filter(fn: (row: T) => boolean): DocCollection<T> {
-    return new PgCollection<T>(this.owner, this.name, this.field, this.values, this.hooks, [...this.filters, fn]);
+    return new PgCollection<T>(this.owner, this.name, this.field, this.match, this.hooks, [...this.filters, fn]);
   }
 
   private async rows(lock = false): Promise<T[]> {
+    const m = this.match;
+    if ('in' in m && !m.in.length) return []; // "in ()" is not valid SQL
     const sql = this.owner.q();
     const rows = await sql<{ data: T }[]>`
-      select data from ${sql(this.name)} where data->>${this.field} in ${sql(this.values)} order by id
+      select data from ${sql(this.name)}
+      where ${'in' in m ? sql`data->>${this.field} in ${sql(m.in)}` : sql`data->>${this.field} >= ${m.from} and data->>${this.field} < ${m.to}`} order by id
       ${lock ? sql`for update` : sql``}`;
     return rows.map((r) => r.data).filter((r) => this.filters.every((f) => f(r)));
   }

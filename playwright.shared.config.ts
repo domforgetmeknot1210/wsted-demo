@@ -1,4 +1,4 @@
-// pnpm e2e:shared: the team passcode in a real browser, on the shared build with a database on this computer.
+// pnpm e2e:shared: the admin passcode and a lost signal in a real browser, on the shared build with a database on this computer.
 //   WSTED_TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres pnpm e2e:shared
 // It resets that database, so it refuses any address that is not this computer. Supabase itself is not needed.
 import { defineConfig, devices } from '@playwright/test';
@@ -25,7 +25,7 @@ export default defineConfig({
     env: {
       POSTGRES_URL: db, POSTGRES_URL_NON_POOLING: db, SUPABASE_URL: SUPABASE, NEXT_PUBLIC_SUPABASE_URL: SUPABASE,
       SUPABASE_SERVICE_ROLE_KEY: 'local-test-only', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'local-test-only', CRON_SECRET: '',
-      NEXT_PUBLIC_DATA: 'supabase', NEXT_PUBLIC_DEMO_MODE: 'true', WSTED_TEAM_PASSCODE: process.env.WSTED_E2E_PASSCODE,
+      NEXT_PUBLIC_DATA: 'supabase', NEXT_PUBLIC_DEMO_MODE: 'true', NEXT_PUBLIC_SHOW_CREW: 'false', WSTED_TEAM_PASSCODE: process.env.WSTED_E2E_PASSCODE,
     },
   },
 });

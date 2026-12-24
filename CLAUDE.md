@@ -14,7 +14,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - Screens never touch storage. They call `lib/data/DataStore.ts`. The logic lives once in `lib/data/CoreStore.ts`; `LocalStore` (browser) and the shared build (server, over Postgres) must both pass the contract tests in `tests/data/` (`pnpm test:pg` for Postgres).
 - All business rules live in `lib/rules/` (dedupe, distance, state machine, cleanup times, metrics) as pure functions with unit tests. Defaults come from `lib/rules/config.ts`, never hard-coded in screens.
 - Tag and drop-off status changes go through `lib/rules/stateMachine.ts`. Every change writes an `events` row. Metrics read events only.
-- In the shared build, phones never write to the database: they call `app/api/store`, which runs the rules (distance checks, status transitions) on the server. Tables have row level security on with no policies, so a modified client cannot skip a rule.
+- In the shared build, phones never write to the database: they call `app/api/store`, which runs the rules (distance checks, status transitions) on the server. Tables have row level security on with no policies, so a modified client cannot skip a rule. A call only parked screens use belongs in `PARKED_METHODS` (`lib/data/wire.ts`).
 - Raw photos never appear in public views (resident map, community counter). Strip EXIF on the client before upload.
 
 ## Rule defaults (lib/rules/config.ts)
@@ -32,7 +32,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | New-reporter moderation | off (0): a report shows on the map right away; an admin checks each one and can reject it |
 | Waste levels on the resident map | spots within 400 m (a 5-minute walk): 0 clear, 1 to 3 mostly clean, 4 to 9 watch your step, 10 or more heavy |
 | Test spots | off everyone's map until an admin turns them on (Admin, More); never counted; a phone always sees its own |
-| Report rate limit | 10 per hour |
+| Report rate limit | 10 per hour from one phone; 60 per hour from one network address |
 | Feedback limit | 5 comments an hour from one phone |
 | Terms | shown once per phone, again when `TERMS_VERSION` changes (`lib/rules/terms.ts`, draft until a lawyer reads it) |
 
@@ -48,5 +48,8 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 
 - Small PRs, one role or one rules module at a time.
 - Tests first for anything in `lib/rules/`.
+- `.github/workflows/checks.yml` runs lint, types, tests and the Postgres data tests on every pull request. Merge only when it is green.
 - Run `pnpm lint && pnpm test` before every commit; run `pnpm e2e` (the demo script) before every checkpoint.
 - Seed data is generated, never hand-edited: change `lib/seed/` and regenerate.
+- Every PR that changes what people see or do adds its line to the version marked "not live yet" at the top of `CHANGELOG.md` (New, Improved, Fixed or For admins). If there is none, start the next version there and in `package.json`. Plain words, no security details.
+- After a version goes live: date it in `CHANGELOG.md` and add a GitHub release with the same notes, tagged `v1.1.0` style on the live commit. Dom approves the notes first.

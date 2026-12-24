@@ -3,9 +3,11 @@
 // resident's own needs the team passcode, checked here on every call before the database is touched.
 import { after } from 'next/server';
 import { DataError } from '@/lib/data/errors';
-import { broadcast, callerStore, hostedConfigured, PASSCODE_REQUIRED, resolveSignIn, runJobs } from '@/lib/server/hosted';
+import { broadcast, callerStore, hostedConfigured, PASSCODE_REQUIRED, resolveSignIn, runLateJobs } from '@/lib/server/hosted';
+import { limitReportsByAddress } from '@/lib/server/addressLimit';
 import { clearTeamCookie, hasTeamPass, unlockTeam } from '@/lib/server/teamPass';
-import { decodeArgs, needsPasscode, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
+import { decodeArgs, needsPasscode, PARKED_METHODS, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
+import { SHOW_CREW } from '@/lib/ui/features';
 
 export const maxDuration = 30;
 
@@ -20,6 +22,8 @@ export async function POST(req: Request) {
   if (body.args !== undefined && !Array.isArray(body.args)) return Response.json({ ok: false, code: 'not_found', message: 'Bad request' }, { status: 400 });
   if (!REMOTE_METHODS.includes(method)) return Response.json({ ok: false, code: 'not_found', message: 'Unknown method' }, { status: 404 });
 
+  if (!SHOW_CREW && PARKED_METHODS.includes(method)) return Response.json({ ok: false, code: 'forbidden', message: 'This part of WSTED is off for now' });
+
   try {
     const args = decodeArgs(body.args ?? []);
     const team = hasTeamPass(req, device);
@@ -28,6 +32,7 @@ export async function POST(req: Request) {
     if (method === 'lockTeam') return Response.json({ ok: true, result: null }, { headers: { 'Set-Cookie': clearTeamCookie() } });
     if (!team && (needsPasscode(method) || (method === 'setVolunteer' && args[0]))) throw new DataError('passcode_required', PASSCODE_REQUIRED);
 
+    if (method === 'createTag') await limitReportsByAddress(req);
     const caller = await callerStore(device, req.headers.get('x-wsted-as'), team);
     let result: unknown;
     if (method === 'signInAs') {
@@ -41,7 +46,7 @@ export async function POST(req: Request) {
     caller.changes.length = 0;
     await broadcast(changes);
     after(async () => {
-      try { await runJobs(caller.store); await broadcast(caller.changes); } catch { /* next request retries */ }
+      try { await runLateJobs(caller.store); await broadcast(caller.changes); } catch { /* next request retries */ }
     });
     return Response.json({ ok: true, result: result ?? null });
   } catch (e) {

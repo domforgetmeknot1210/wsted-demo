@@ -13,6 +13,10 @@ export type DataErrorCode =
   /** Crew and admin calls in the shared build, until the team passcode has been entered on this phone. */
   | 'passcode_required'
   | 'passcode_wrong'
+  /** The phone could not reach the server. */
+  | 'offline'
+  /** The server was reached but could not answer. */
+  | 'server_error'
   | 'not_implemented';
 
 export class DataError extends Error {
