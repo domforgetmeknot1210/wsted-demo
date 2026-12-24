@@ -14,7 +14,7 @@ import { withGreenpoint } from '@/lib/geo/neighborhood';
 import { distanceM, h3For, reportZone, withinOnSiteRadius } from '@/lib/rules/geo';
 import { cleanRating, isTest } from '@/lib/rules/spots';
 import { cleanFeedback } from '@/lib/rules/feedback';
-import { cleanDetails, cleanPoint } from '@/lib/rules/report';
+import { cleanDetails, cleanPoint, requestedTagId } from '@/lib/rules/report';
 import { csvCell } from '@/lib/rules/csv';
 import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
@@ -253,37 +253,60 @@ export class CoreStore implements DataStore {
 
   // ---------- resident ----------
 
-  async createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean }) {
+  async createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean; requestId?: string }) {
     const me = await this.need(['resident', 'volunteer', 'contractor', 'admin']);
     const now = this.now();
+    const id = requestedTagId(input?.requestId) ?? newId('tag');
+    const before = await this.db.tags.get(id);
+    if (before) return this.sentBefore(before, me); // ahead of the limit: a retry is not another report
     await this.checkReportLimit(me.id, now);
     const point = cleanPoint(input?.point);
     const zone = point && reportZone(point, await this.listZones());
     if (!zone) throw new DataError('outside_area', 'Outside Williamsburg and Greenpoint');
     if (this.photoRequired && !(input.photo instanceof Blob)) throw new DataError('bad_photo', 'A report needs a photo');
 
-    const id = newId('tag');
     const photo = await this.cleanPhoto('before', input.photo, point, { tagId: id });
     const { tag: draft, event } = reportTag({
       id, point, h3: h3For(point), zoneId: zone.id, status: 'reported',
       ...cleanDetails(input), reporterId: me.id, createdAt: now, duplicateCount: 0, live: true,
       ...(this.testBuild || input.test === true ? { test: true } : {}),
     }, me.id, now);
-    await this.keepingPhoto(photo, () => this.db.transaction('rw', [this.db.tags, this.db.events, this.db.profiles, this.db.photos], async () => {
+    let twin: Tag | undefined; // the same report, saved by a call that was still on its way
+    const save = () => this.db.transaction('rw', [this.db.tags, this.db.events, this.db.profiles, this.db.photos], async () => {
+      twin = await this.db.tags.get(id);
+      if (twin) throw new DataError('conflict', 'Already reported');
       await this.checkReportLimit(me.id, now); // again, now that other writers wait: reports sent at once all count
       await this.db.tags.add(draft);
       await this.db.events.add(event);
       if (photo) await this.db.photos.add(photo);
       await this.db.profiles.where('id').equals(me.id).modify((p) => { p.reportCount += 1; });
-    }));
+    });
+    try { await this.keepingPhoto(photo, save); } catch (e) {
+      if (twin) return this.sentBefore(twin, me);
+      throw e;
+    }
 
     if (me.reportCount < RULES.newReporterModeration) {
       this.emit({ channel: 'tags', id: draft.id });
       return draft; // stays Reported until an admin approves it (off while newReporterModeration is 0)
     }
+    return this.openReport(draft, me);
+  }
+
+  private async openReport(draft: Tag, me: Profile) {
     const open = await this.moveTag(draft.id, 'open', me.id);
-    await this.notify(await this.onShiftIn(zone.id), 'new_tag', { tagId: open.id });
+    await this.notify(await this.onShiftIn(open.zoneId), 'new_tag', { tagId: open.id });
     return open;
+  }
+
+  /** The phone sent this report again because it never heard back. Finishes what the first call may have left undone. */
+  private async sentBefore(t: Tag, me: Profile): Promise<Tag> {
+    if (t.reporterId !== me.id) throw new DataError('conflict', 'That report id is taken');
+    if (t.status !== 'reported' || me.reportCount <= RULES.newReporterModeration) return t;
+    try { return await this.openReport(t, me); } catch (e) {
+      if (e instanceof DataError && e.code === 'bad_transition') return this.getTagRecord(t.id); // the first call just did
+      throw e;
+    }
   }
 
   private async checkReportLimit(reporterId: string, now: string) {

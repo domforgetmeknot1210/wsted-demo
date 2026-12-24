@@ -6,6 +6,7 @@ import { Activity, createElement, type ActivityProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Point, SeedData } from '@/lib/data/types';
+import { DataError } from '@/lib/data/errors';
 import { LocalStore } from '@/lib/data/LocalStore';
 import { ZONES } from '@/lib/geo/williamsburg';
 import { RULES } from '@/lib/rules/config';
@@ -81,6 +82,8 @@ async function open() {
   const page = createElement(ReportPage);
   show = (mode) => { const props: ActivityProps = { mode, children: page }; root.render(createElement(Activity, props)); };
   show('visible');
+  // The page starts looking for a place a moment after it opens. Without this wait a test could count that search as its own.
+  await until(() => gps.options.length > 0);
 }
 
 beforeEach(() => {
@@ -195,6 +198,28 @@ describe('one photo, then the next', () => {
     await photo('Log another'); await until(() => /Already reported nearby/.test(text()));
     await press('It’s a different one'); await press('Send'); await until(logged);
     expect(await saved()).toHaveLength(2);
+  });
+});
+
+describe('a weak connection', () => {
+  /** The report is saved, but its answer never reaches the phone. */
+  function loseAnswers(times: number) {
+    const real = store.createTag.bind(store);
+    store.createTag = async (input) => { const t = await real(input); if (times-- > 0) throw new DataError('offline'); return t; };
+  }
+  it('tries again by itself, and the spot is logged once', async () => {
+    await open(); loseAnswers(1);
+    await photo(); await until(found); await press('Send'); await until(logged);
+    expect(await saved()).toEqual([A]);
+  });
+  it('says so when that fails too, keeps the photo, and Send does not ask about its own report', async () => {
+    await open(); loseAnswers(2);
+    await photo(); await until(found); await press('Send');
+    await until(() => /No connection\. Check your signal, then try again\. Your photo is still here/.test(text()));
+    expect(document.querySelector('img')).not.toBeNull();
+    await press('Send'); await until(logged);
+    expect(text()).not.toMatch(/Already reported nearby/);
+    expect(await saved()).toEqual([A]);
   });
 });
 

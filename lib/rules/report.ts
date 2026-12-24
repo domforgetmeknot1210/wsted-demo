@@ -5,6 +5,10 @@ import { SIZES } from './spots';
 
 export const SURFACES: TagSurface[] = ['sidewalk', 'tree_pit', 'grass', 'curb'];
 
+/** The tag id for a phone's own report id, so the same report sent twice is one tag. Null when it is not a UUID. */
+export const requestedTagId = (requestId: unknown): string | null =>
+  typeof requestId === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId) ? `tag_${requestId.toLowerCase()}` : null;
+
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** The place and the phone's own accuracy, and nothing else. Null when it is not a place on Earth. */

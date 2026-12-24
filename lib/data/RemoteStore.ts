@@ -54,7 +54,7 @@ export class RemoteStore {
     try {
       res = await fetch(this.opts.endpoint ?? '/api/store', { method: 'POST', headers, body });
     } catch {
-      throw new DataError('not_implemented', 'No connection. Check your signal and try again.');
+      throw new DataError('offline', 'No connection. Check your signal and try again.');
     }
     const json = await res.json().catch(() => ({ ok: false, code: 'not_implemented', message: 'Server error' }));
     if (!json.ok) throw new DataError((json.code ?? 'not_implemented') as DataErrorCode, json.message, json.detail);

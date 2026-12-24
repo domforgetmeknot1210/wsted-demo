@@ -334,6 +334,24 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect(await onMap()).toBe(false);
   });
 
+  it('the same report sent twice is one tag: a retry, two at once, or after the hourly limit', async () => {
+    const requestId = '3f2b1c4d-0000-4000-8000-00000000000a';
+    await store.signInAs('res');
+    const [a, b] = await Promise.all([store.createTag({ point: P, requestId }), store.createTag({ point: P, requestId })]);
+    expect(b.id).toBe(a.id);
+    const again = await store.createTag({ point: FAR, requestId });
+    expect(again).toMatchObject({ id: a.id, status: 'open', point: P });
+    expect((await store.whoami())?.reportCount).toBe(6);
+    for (let i = 0; i < 9; i++) await store.createTag({ point: P });
+    expect(await code(store.createTag({ point: P }))).toBe('rate_limited');
+    expect((await store.createTag({ point: P, requestId })).id).toBe(a.id);
+    await store.signInAs('newbie');
+    expect(await code(store.createTag({ point: P, requestId }))).toBe('conflict'); // nobody gets someone else's report back
+    expect((await store.createTag({ point: P, requestId: 'not a uuid' })).id).not.toContain('uuid');
+    await store.signInAs('admin');
+    expect((await store.listEvents()).filter((e) => e.subjectId === a.id).map((e) => e.to).sort()).toEqual(['open', 'reported']);
+  });
+
   it('A3, A4, A8: metrics, heat map and CSV come from the same records', async () => {
     const period = { from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' };
     await store.signInAs('res');

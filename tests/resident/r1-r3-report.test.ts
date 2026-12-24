@@ -37,18 +37,25 @@ describe('R1 report with a photo', () => {
     expect(fn).toHaveBeenCalledTimes(2);
     expect(onRetry).toHaveBeenCalledOnce();
   });
+  it.each(['offline', 'server_error'] as const)('retries %s from the shared build once', async (code) => {
+    const fn = vi.fn().mockRejectedValueOnce(new DataError(code)).mockResolvedValue('ok');
+    const onRetry = vi.fn();
+    await expect(withRetry(fn, { onRetry, sleep: async () => {} })).resolves.toBe('ok');
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(errorMessage(new DataError('offline'))).toMatch(/connection/i);
+  });
   it('gives up after one retry', async () => {
     const fn = vi.fn().mockRejectedValue(new TypeError('network'));
     await expect(withRetry(fn, { sleep: async () => {} })).rejects.toThrow('network');
     expect(fn).toHaveBeenCalledTimes(2);
   });
-  it('never retries a DataError: it is an answer, not a dropped connection', async () => {
+  it('never retries an answer from the server such as a limit: it is not a dropped connection', async () => {
     const fn = vi.fn().mockRejectedValue(new DataError('rate_limited'));
     await expect(withRetry(fn, { sleep: async () => {} })).rejects.toBeInstanceOf(DataError);
     expect(fn).toHaveBeenCalledTimes(1);
   });
   it('has a plain message for every error code, and none leaks the raw code', () => {
-    const codes: DataErrorCode[] = ['rate_limited', 'outside_area', 'too_far', 'bad_transition', 'already_claimed', 'not_found', 'forbidden', 'not_implemented'];
+    const codes: DataErrorCode[] = ['rate_limited', 'outside_area', 'too_far', 'bad_transition', 'already_claimed', 'not_found', 'forbidden', 'not_implemented', 'offline', 'server_error'];
     const seen = new Set(codes.map((c) => errorMessage(new DataError(c))));
     expect(seen.size).toBe(codes.length);
     for (const m of seen) expect(m).not.toMatch(/_/);

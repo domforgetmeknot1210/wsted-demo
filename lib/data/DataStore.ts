@@ -50,7 +50,8 @@ export interface DataStore {
   listProfiles(role?: Profile['role'], ids?: string[]): Promise<Profile[]>;
 
   // Resident (R1–R8)
-  createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean }): Promise<Tag>;
+  /** `requestId`: a UUID the phone makes for one report. Sending the same one again returns the first report, never a second. */
+  createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean; requestId?: string }): Promise<Tag>;
   /** Active tags nearby, as public records: no reporter, nothing awaiting moderation. */
   checkDuplicate(point: Point): Promise<PublicTag[]>;
   /** Returns the public record: whoever confirms never learns who reported it. */
