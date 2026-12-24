@@ -8,18 +8,22 @@ export const STUDIO = 'https://itsthewaterboys.com';
 const RING = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-card';
 const BAR = `flex h-[60px] w-full shrink-0 items-center justify-center rounded-full bg-card text-lg font-semibold text-ink disabled:opacity-45 ${RING}`;
 
+// Shared with About, so the two never say different things.
+export const PROJECT = {
+  title: 'A community waste management project for cleaner streets',
+  text: [
+    'WSTED is a community app and service for pet waste management. It’s for all of us: neighbors, and anyone who cares about our community and wants to turn a small action into a large impact.',
+    'Each log puts a spot on our shared map. Together, those spots show where pet waste builds up, and can help make it a bigger priority for the city. The map also shows local drop-off points, where you and your neighbors can dispose of pet waste. This is a prototype, and we’re testing it together in Williamsburg and Greenpoint.',
+  ],
+};
 export const STEPS = [
-  'Take a photo of the waste.',
-  'Check the spot and send it.',
-  'It goes on the public map right away, and our team checks it.',
+  'Take a photo of the waste in the app and send it.',
+  'It goes on the public map right away so neighbors know about it, and our team checks it. Sorting spots and sending out clean-ups are coming soon.',
+  'Repeat, and help keep our community clean.',
 ];
-// "Personal" matters: the places and times of waste are public, and may later go to 311 or a waste company.
-export const WONT = [
-  'Track where you go. We only save the spots you log.',
-  'Sell your personal data.',
-  'Make your photo public. Only our team can see it.',
-  'Ask for your name or email.',
-];
+// "Your data" means what is about a person. The places and times of waste are public, and may later go to 311 or a waste
+// company; the FAQ (Faq.tsx) says so.
+export const WONT = ['Sell your data.', 'Track where you go.', 'Make your photos public.'];
 
 /** Full-screen black, like the opening screen before it. The phone's own top bar goes black with it. */
 function Dark({ children }: { children: ReactNode }) {
@@ -65,8 +69,8 @@ export function Intro({ onAgree }: { onAgree: () => void }) {
   return (
     <Dark>
       <span role="img" aria-label="WSTED" className="wsted-mark h-[60px] w-[62px]" />
-      <h1 className="mt-4 text-[28px] font-semibold leading-[1.12] tracking-tight">A community project for cleaner streets</h1>
-      <p className="mt-3">WSTED is a community app and service for dog waste. It’s for neighbors, and anyone who cares about their community and wants to turn a small action into a large impact. Together, we can make pet waste a bigger priority for the city. It’s a prototype from the WaterBoys.</p>
+      <h1 className="mt-4 text-[28px] font-semibold leading-[1.12] tracking-tight">{PROJECT.title}</h1>
+      {PROJECT.text.map((t) => <p key={t} className="mt-3">{t}</p>)}
 
       <h2 className="mt-5 font-semibold">How it works</h2>
       <ol className="mt-1.5 flex list-decimal flex-col gap-1.5 pl-5 text-[15px] leading-snug marker:font-semibold">
