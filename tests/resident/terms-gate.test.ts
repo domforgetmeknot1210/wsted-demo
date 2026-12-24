@@ -41,18 +41,19 @@ afterEach(async () => { close(); await store.destroy(); });
 describe('the intro page', () => {
   it('comes before any resident screen, with an empty box and Continue off', async () => {
     await open();
-    await until(() => text().includes('A community project for cleaner streets'));
+    await until(() => text().includes('A community waste management project for cleaner streets'));
     expect(text()).not.toContain('THE MAP');
     expect(box()!.checked).toBe(false);
     expect(button('Continue')!.disabled).toBe(true);
     expect((await store.whoami())!.termsVersion).toBeUndefined();
   });
-  it('says who it is for, how it works and what it will not do, with no line about clean-ups', async () => {
+  it('says who it is for, how it works and what it will not do, and only calls clean-ups coming soon', async () => {
     await open();
     await until(box);
     expect(text()).toContain('turn a small action into a large impact');
     expect([...document.querySelectorAll('ol li')]).toHaveLength(3);
-    expect([...document.querySelectorAll('ul li')]).toHaveLength(4);
+    expect([...document.querySelectorAll('ul li')]).toHaveLength(3);
+    expect(text()).toContain('clean-ups are coming soon');
     expect(text()).not.toMatch(/gets? cleaned/);
   });
   it('lets someone in once they tick the box, and records it on the phone and the account', async () => {
