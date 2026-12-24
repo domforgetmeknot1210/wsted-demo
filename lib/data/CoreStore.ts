@@ -6,7 +6,7 @@ import type {
   Point, Profile, PublicTag, SeedData, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type {
-  Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, MetricsFilters, MyReport, NeighborhoodStats, QueueItem, TeamAccess,
+  Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, HeatmapReport, MetricsFilters, MyReport, NeighborhoodStats, QueueItem, TeamAccess,
 } from './DataStore';
 import { DataError } from './errors';
 import { RULES } from '@/lib/rules/config';
@@ -246,7 +246,8 @@ export class CoreStore implements DataStore {
   async unlockTeam(passcode: string): Promise<void> { void passcode; }
   async lockTeam(): Promise<void> {}
 
-  async listProfiles(role?: Profile['role']) {
+  async listProfiles(role?: Profile['role'], ids?: string[]) {
+    if (ids) return (await this.db.profiles.where('id').anyOf(...ids).toArray()).filter((p) => !role || p.role === role);
     return role ? this.db.profiles.where('role').equals(role).toArray() : this.db.profiles.toArray();
   }
 
@@ -292,7 +293,7 @@ export class CoreStore implements DataStore {
 
   async checkDuplicate(point: Point) {
     // A test never stands in for a real report, so "Same one" can't be pressed on one. A preview compares its own tests.
-    const active = (await this.db.tags.toArray()).filter((t) => ACTIVE_TAG_STATUSES.includes(t.status) && (!isTest(t) || (this.testBuild && this.ownTest(t))));
+    const active = (await this.db.tags.where('status').anyOf(...ACTIVE_TAG_STATUSES).toArray()).filter((t) => (!isTest(t) || (this.testBuild && this.ownTest(t))));
     return findDuplicates(point, active, this.now()).map(toPublic);
   }
 
@@ -321,11 +322,20 @@ export class CoreStore implements DataStore {
   /** A test this account sent itself. Samples belong to nobody. */
   private ownTest(t: Tag) { return !!t.live && t.reporterId === this.actorId; }
 
+  /** The spots a map can show: active ones, and those cleaned within the fade. Older ones stay in the database. */
+  private async tagsOnMap(now: string): Promise<Tag[]> {
+    const [active, cleaned] = await Promise.all([
+      this.db.tags.where('status').anyOf(...ACTIVE_TAG_STATUSES).toArray(),
+      this.db.tags.where('cleanedAt').between(addMinutes(now, -RULES.cleanedFadeMinutes), '9999').toArray(),
+    ]);
+    return [...active, ...cleaned.filter((t) => t.status === 'cleaned')].filter((t) => visibleOnPublicMap(t, now));
+  }
+
   async listPublicMap(bounds?: Bounds) {
     const now = this.now();
     const showTests = await this.testsShown();
-    const tags: PublicTag[] = (await this.db.tags.toArray())
-      .filter((t) => visibleOnPublicMap(t, now) && inBounds(t.point, bounds) && (!isTest(t) || showTests || this.ownTest(t)))
+    const tags: PublicTag[] = (await this.tagsOnMap(now))
+      .filter((t) => inBounds(t.point, bounds) && (!isTest(t) || showTests || this.ownTest(t)))
       .map(toPublic);
     const dropoffs = (await this.db.dropoffs.toArray()).filter((d) => inBounds(d.point, bounds));
     return { tags, dropoffs };
@@ -578,10 +588,11 @@ export class CoreStore implements DataStore {
 
   // ---------- admin ----------
 
-  async listTags(filter?: { statuses?: Tag['status'][] }) {
+  async listTags(filter?: { statuses?: Tag['status'][]; ids?: string[] }) {
     await this.need(['admin']);
-    const all = await this.db.tags.toArray();
-    return filter?.statuses ? all.filter((t) => filter.statuses!.includes(t.status)) : all;
+    const { statuses, ids } = filter ?? {};
+    if (ids) return (await this.db.tags.where('id').anyOf(...ids).toArray()).filter((t) => !statuses || statuses.includes(t.status));
+    return statuses ? this.db.tags.where('status').anyOf(...statuses).toArray() : this.db.tags.toArray();
   }
 
   async listDropoffs() { return this.db.dropoffs.toArray(); }
@@ -597,8 +608,8 @@ export class CoreStore implements DataStore {
 
   async listEvents(period?: Period) {
     await this.need(['admin']);
-    const all = await this.db.events.orderBy('at').toArray();
-    return period ? all.filter((e) => inPeriod(e.at, period)) : all;
+    if (!period) return this.db.events.orderBy('at').toArray();
+    return (await this.db.events.where('at').between(period.from, period.to).toArray()).sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
   }
 
   async moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate', rating?: TagRating) {
@@ -649,8 +660,8 @@ export class CoreStore implements DataStore {
   async getTestSpots(): Promise<TestSpots> {
     await this.need(['admin']);
     const now = this.now();
-    const [shown, tags] = await Promise.all([this.testsShown(), this.db.tags.toArray()]);
-    return { shown, count: tags.filter((t) => isTest(t) && visibleOnPublicMap(t, now)).length };
+    const [shown, tags] = await Promise.all([this.testsShown(), this.tagsOnMap(now)]);
+    return { shown, count: tags.filter(isTest).length };
   }
 
   async setTestSpots(shown: boolean) {
@@ -674,7 +685,8 @@ export class CoreStore implements DataStore {
 
   async listFeedback(): Promise<FeedbackRow[]> {
     await this.need(['admin']);
-    const [rows, people] = await Promise.all([this.db.feedback.toArray(), this.db.profiles.toArray()]);
+    const rows = await this.db.feedback.toArray();
+    const people = await this.db.profiles.where('id').anyOf(...new Set(rows.map((f) => f.userId))).toArray();
     const names = new Map(people.map((p) => [p.id, p.displayName]));
     return rows.sort((a, b) => b.at.localeCompare(a.at)).map((f) => ({ ...f, from: names.get(f.userId) ?? 'Unknown phone' }));
   }
@@ -731,10 +743,20 @@ export class CoreStore implements DataStore {
     return computeHeatmap(layer, { tags, events, period });
   }
 
+  async heatmapReport(layer: HeatmapLayer, period: Period): Promise<HeatmapReport> {
+    await this.need(['admin']);
+    const [tags, events, zones, profiles] = await Promise.all([
+      this.db.tags.toArray(), this.db.events.toArray(), this.listZones(), this.db.profiles.toArray(),
+    ]);
+    const now = this.now();
+    const forZone = (zoneId?: string) => computeMetrics({ tags, events, zones, profiles, period, now, zoneId });
+    return { cells: computeHeatmap(layer, { tags, events, period }), overall: forZone(), byZone: zones.map((zone) => ({ zone, m: forZone(zone.id) })) };
+  }
+
   async exportCsv(period: Period) {
     await this.need(['admin']);
-    const tags = (await this.db.tags.toArray()).filter((t) => inPeriod(t.createdAt, period));
-    const logs = (await this.db.dropoffLogs.toArray()).filter((l) => inPeriod(l.at, period));
+    const tags = await this.db.tags.where('createdAt').between(period.from, period.to).toArray();
+    const logs = await this.db.dropoffLogs.where('at').between(period.from, period.to).toArray();
     const lines = [
       'record,id,zone_or_dropoff,status_or_kind,lat,lng,created_or_at,cleaned_at,minutes_to_clean,bags,size,cleaning,test',
       ...tags.map((t) => ['tag', t.id, t.zoneId, t.status, t.point.lat, t.point.lng, t.createdAt, t.cleanedAt, minutesToClean(t)?.toFixed(0), '', t.size, t.cleaning, isTest(t) ? 'yes' : 'no'].map(csvCell).join(',')),
@@ -749,7 +771,8 @@ export class CoreStore implements DataStore {
     const now = this.now();
     const zones = new Map((await this.listZones()).map((z) => [z.id, z]));
     const tags = await this.db.tags.where('status').anyOf('open', 'overdue').toArray();
-    const alerts = await this.db.notifications.where('type').equals('tag_overdue').toArray();
+    const late = tags.filter((t) => t.status === 'overdue').map((t) => t.id);
+    const alerts = (await this.db.notifications.where('tagId').anyOf(...late).toArray()).filter((a) => a.type === 'tag_overdue');
     let n = 0;
     for (const t of tags) {
       if (isOverdue(t, zones.get(t.zoneId), now)) {

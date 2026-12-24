@@ -32,6 +32,7 @@ export class WstedDB extends Dexie {
     });
     this.version(2).stores({ feedback: 'id, userId, at' });
     this.version(3).stores({ settings: 'id' });
+    this.version(4).stores({ tags: 'id, status, zoneId, reporterId, assigneeId, createdAt, cleanedAt, h3' });
   }
 }
 

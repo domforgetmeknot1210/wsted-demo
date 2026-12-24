@@ -15,6 +15,8 @@ vi.hoisted(() => {
 });
 
 import { GET } from '@/app/api/jobs/route';
+import { CoreStore } from '@/lib/data/CoreStore';
+import { runLateJobs } from '@/lib/server/hosted';
 
 const SECRET = 'test-only-cron-secret';
 const run = async (auth?: string) => {
@@ -78,6 +80,27 @@ describe('a scheduled run', () => {
     const r = await run(`Bearer ${SECRET}`);
     expect(r).toMatchObject({ status: 500, body: { ok: false, failed: ['photos'], overdueAlerts: 1, claimsReleased: 1 } });
     expect(JSON.stringify(r.body)).not.toContain('secret detail');
+  });
+});
+
+describe('app traffic', () => {
+  it('does the jobs only when the schedule is late, and looks only every few minutes', async () => {
+    const start = Date.now();
+    vi.useFakeTimers({ toFake: ['Date'], now: start });
+    const store = () => new CoreStore({ db: new PgDocDb().db, session: { get: () => null, set: () => {} } });
+    try {
+      await run(`Bearer ${SECRET}`);
+      await addPhoto('old2', ago(25 * 60));
+      await runLateJobs(store()); // the schedule ran a moment ago
+      expect(await memory.dexie.photos.get('old2')).toBeDefined();
+      vi.setSystemTime(start + 26 * 60_000);
+      await runLateJobs(store());
+      expect(await memory.dexie.photos.get('old2')).toBeUndefined();
+      await addPhoto('old3', ago(25 * 60));
+      memory.meta.clear();
+      await runLateJobs(store()); // looked a moment ago, so it does not ask again
+      expect(await memory.dexie.photos.get('old3')).toBeDefined();
+    } finally { vi.useRealTimers(); }
   });
 });
 

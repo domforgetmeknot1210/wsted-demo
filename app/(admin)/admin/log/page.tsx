@@ -7,6 +7,7 @@ import type { DataStore } from '@/lib/data/DataStore';
 import type { StatusEvent } from '@/lib/data/types';
 import { DATA_KIND } from '@/lib/data';
 import { activityLine, type ActivityContext, type ActivityLine } from '@/lib/ui/activity';
+import { liveReload } from '@/lib/ui/liveReload';
 
 const WINDOW_HOURS = 24;
 const SHOW = 150;
@@ -53,8 +54,10 @@ export default function LiveLogPage() {
     try {
       const to = new Date(Date.now() + 60_000).toISOString();
       const from = new Date(Date.now() - WINDOW_HOURS * 3_600_000).toISOString();
-      const [ev, tags, dropoffs, people, zones] = await Promise.all([
-        store.listEvents({ from, to }), store.listTags(), store.listDropoffs(), store.listProfiles(), store.listZones(),
+      const ev = await store.listEvents({ from, to });
+      const ids = (of: (e: StatusEvent) => string) => [...new Set(ev.map(of))];
+      const [tags, dropoffs, people, zones] = await Promise.all([
+        store.listTags({ ids: ids((e) => e.subjectId) }), store.listDropoffs(), store.listProfiles(undefined, ids((e) => e.actorId)), store.listZones(),
       ]);
       const sorted = [...ev].sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
       if (firstIds.current === null) firstIds.current = new Set(sorted.map((e) => e.id));
@@ -71,11 +74,7 @@ export default function LiveLogPage() {
 
   useEffect(() => {
     if (!store) return;
-    const first = setTimeout(load, 0);
-    // One reload per burst of changes.
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const off = store.subscribe('all', () => { if (t) clearTimeout(t); t = setTimeout(load, 300); });
-    return () => { clearTimeout(first); if (t) clearTimeout(t); off(); };
+    return liveReload(store, ['tags', 'dropoffs'], load);
   }, [store, load]);
 
   const lines: ActivityLine[] = useMemo(() => (ctx ? events.map((e) => activityLine(e, ctx)) : []), [events, ctx]);

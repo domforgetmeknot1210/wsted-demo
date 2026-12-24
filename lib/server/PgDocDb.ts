@@ -288,26 +288,32 @@ class PgTable<T extends Row> implements DocTable<T> {
 
   where(field: string): DocWhere<T> {
     return {
-      equals: (value) => new PgCollection<T>(this.owner, this.name, field, [value], this.hooks),
-      anyOf: (...values) => new PgCollection<T>(this.owner, this.name, field, values, this.hooks),
+      equals: (value) => new PgCollection<T>(this.owner, this.name, field, { in: [value] }, this.hooks),
+      anyOf: (...values) => new PgCollection<T>(this.owner, this.name, field, { in: values }, this.hooks),
+      between: (from, to) => new PgCollection<T>(this.owner, this.name, field, { from, to }, this.hooks),
     };
   }
 }
 
+type Match = { in: string[] } | { from: string; to: string };
+
 class PgCollection<T extends Row> implements DocCollection<T> {
   constructor(
-    private owner: PgDocDb, private name: string, private field: string, private values: string[],
+    private owner: PgDocDb, private name: string, private field: string, private match: Match,
     private hooks: Hooks<T>, private filters: ((row: T) => boolean)[] = [],
   ) {}
 
   filter(fn: (row: T) => boolean): DocCollection<T> {
-    return new PgCollection<T>(this.owner, this.name, this.field, this.values, this.hooks, [...this.filters, fn]);
+    return new PgCollection<T>(this.owner, this.name, this.field, this.match, this.hooks, [...this.filters, fn]);
   }
 
   private async rows(lock = false): Promise<T[]> {
+    const m = this.match;
+    if ('in' in m && !m.in.length) return []; // "in ()" is not valid SQL
     const sql = this.owner.q();
     const rows = await sql<{ data: T }[]>`
-      select data from ${sql(this.name)} where data->>${this.field} in ${sql(this.values)} order by id
+      select data from ${sql(this.name)}
+      where ${'in' in m ? sql`data->>${this.field} in ${sql(m.in)}` : sql`data->>${this.field} >= ${m.from} and data->>${this.field} < ${m.to}`} order by id
       ${lock ? sql`for update` : sql``}`;
     return rows.map((r) => r.data).filter((r) => this.filters.every((f) => f(r)));
   }

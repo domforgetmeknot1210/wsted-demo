@@ -42,7 +42,7 @@ Then put the local URL and keys from `npx supabase status` in `.env.local` with 
 
 **Scheduled jobs:** `vercel.json` has Vercel call `/api/jobs` every 15 minutes to delete photos older than a day, send overdue alerts and release expired claims. Set `CRON_SECRET` in Vercel (Production; at least 16 random characters) before deploying; without it the route refuses everyone. Runs start only on production, never on previews. Check them in Vercel under the project's schedules. A photo can stay up to about half an hour past its day. The run also deletes any stored file past its day that no record points to, and a rejected report's photo goes as soon as an admin rejects it.
 
-Why Vercel Schedules (checked 2026-12-21): Vercel Cron runs only once a day on the free plan. Its replacement, Schedules, allows a run every 15 minutes and 5,000 a month; this uses about 3,000. It is in beta. Supabase `pg_cron` could run every minute, but deleting photo files needs the app's server, so it would mean a second copy of the secret in the database just to call this same route. If Schedules lets us down, `pg_cron` can take over calling `/api/jobs` with no change to the app.
+Why Vercel Schedules (checked 2026-12-21): Vercel Cron runs only once a day on the free plan. Its replacement, Schedules, allows a run every 15 minutes and 5,000 a month; this uses about 3,000. It is in beta. Supabase `pg_cron` could run every minute, but deleting photo files needs the app's server, so it would mean a second copy of the secret in the database just to call this same route. If the schedule has not run for 25 minutes, app traffic runs the jobs instead, so photos still go. If Schedules lets us down, `pg_cron` can take over calling `/api/jobs` with no change to the app.
 
 ## 3. Web push
 

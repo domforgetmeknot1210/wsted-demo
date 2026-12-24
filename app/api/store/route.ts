@@ -3,7 +3,7 @@
 // resident's own needs the team passcode, checked here on every call before the database is touched.
 import { after } from 'next/server';
 import { DataError } from '@/lib/data/errors';
-import { broadcast, callerStore, hostedConfigured, PASSCODE_REQUIRED, resolveSignIn, runJobs } from '@/lib/server/hosted';
+import { broadcast, callerStore, hostedConfigured, PASSCODE_REQUIRED, resolveSignIn, runLateJobs } from '@/lib/server/hosted';
 import { limitReportsByAddress } from '@/lib/server/addressLimit';
 import { clearTeamCookie, hasTeamPass, unlockTeam } from '@/lib/server/teamPass';
 import { decodeArgs, needsPasscode, PARKED_METHODS, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     caller.changes.length = 0;
     await broadcast(changes);
     after(async () => {
-      try { await runJobs(caller.store); await broadcast(caller.changes); } catch { /* next request retries */ }
+      try { await runLateJobs(caller.store); await broadcast(caller.changes); } catch { /* next request retries */ }
     });
     return Response.json({ ok: true, result: result ?? null });
   } catch (e) {

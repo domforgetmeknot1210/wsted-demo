@@ -67,6 +67,7 @@ const CLOSED: Partial<Record<RemoteMethod, (ids: { tag: string; dropoff: string 
   setDropoffStatus: ({ dropoff }) => [dropoff, 'out_of_service'],
   metrics: () => [week],
   heatmap: () => ['volume', week],
+  heatmapReport: () => ['volume', week],
   exportCsv: () => [week],
   runOverdueScan: () => [],
   runClaimExpiry: () => [],

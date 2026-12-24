@@ -9,6 +9,9 @@ import type { Metrics } from '@/lib/rules/metrics';
 export type HeatmapLayer = 'volume' | 'cleanups' | 'median_minutes';
 export interface HeatCell { h3: string; value: number }
 
+/** All the Heat maps page shows, worked out from one read of the history. */
+export interface HeatmapReport { cells: HeatCell[]; overall: Metrics; byZone: { zone: Zone; m: Metrics }[] }
+
 export interface NeighborhoodStats {
   cleaned: number;
   cleanedByNeighbors: number;
@@ -43,7 +46,8 @@ export interface DataStore {
   unlockTeam(passcode: string): Promise<void>;
   /** Forgets the passcode on this phone, e.g. before handing it back. */
   lockTeam(): Promise<void>;
-  listProfiles(role?: Profile['role']): Promise<Profile[]>;
+  /** Everyone, one role, or just the accounts named in `ids`. */
+  listProfiles(role?: Profile['role'], ids?: string[]): Promise<Profile[]>;
 
   // Resident (R1–R8)
   createTag(input: { photo?: Blob; point: Point; size?: TagSize; surface?: TagSurface; test?: boolean }): Promise<Tag>;
@@ -87,7 +91,7 @@ export interface DataStore {
   listPhotos(ref: { tagId?: string; dropoffId?: string }): Promise<Photo[]>;
 
   // Admin (A1–A8)
-  listTags(filter?: { statuses?: Tag['status'][] }): Promise<Tag[]>;
+  listTags(filter?: { statuses?: Tag['status'][]; ids?: string[] }): Promise<Tag[]>;
   listDropoffs(): Promise<Dropoff[]>;
   /** Drops, full reports and services, newest first (A7 bag totals and service history). */
   listDropoffLogs(filter?: { dropoffId?: string; period?: Period }): Promise<DropoffLog[]>;
@@ -115,6 +119,7 @@ export interface DataStore {
   setDropoffStatus(dropoffId: string, status: DropoffStatus): Promise<Dropoff>;
   metrics(period: Period, filters?: MetricsFilters): Promise<Metrics>;
   heatmap(layer: HeatmapLayer, period: Period): Promise<HeatCell[]>;
+  heatmapReport(layer: HeatmapLayer, period: Period): Promise<HeatmapReport>;
   exportCsv(period: Period): Promise<string>;
 
   // Jobs (on a schedule in the shared build, app/api/jobs; by the admin tab in the browser build)

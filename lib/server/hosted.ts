@@ -20,6 +20,9 @@ export const REALTIME_TOPIC = 'wsted';
 export const PHOTO_KEEP_MINUTES = 24 * 60;
 const JOBS_EVERY_MS = 2 * 60_000;
 const HOUR_MS = 60 * 60_000;
+/** The schedule runs every 15 minutes. If it has not run for this long, app traffic does the jobs instead. */
+const SCHEDULE_LATE_MS = 25 * 60_000;
+const LOOK_EVERY_MS = 5 * 60_000;
 
 // Names the Vercel Supabase integration sets, with the newer key names as fallbacks.
 const env = {
@@ -157,9 +160,11 @@ export async function callerStore(deviceToken: string, actingAs: string | null, 
     photoRequired: true,
   });
 
-  if ((await db.db.profiles.count()) === 0) await store.resetDemo(); // first ever request: load the demo data
-
-  const saved = await ensureOwnProfile(db, ownProfileId(deviceToken));
+  const id = ownProfileId(deviceToken);
+  const known = await db.db.profiles.get(id);
+  // Only a phone we have not seen can be the first ever request, the one that loads the demo data.
+  if (!known && (await db.db.profiles.count()) === 0) await store.resetDemo();
+  const saved = known ?? await ensureOwnProfile(db, id);
   const own: Profile = team ? saved : { ...saved, role: 'resident' };
   const other = actingAs && actingAs !== own.id ? await db.db.profiles.get(actingAs) : undefined;
   actor = pickActor(own, other, DEMO_MODE && SHOW_CREW, team).id;
@@ -219,11 +224,11 @@ export async function resolveSignIn(caller: Caller, target: string, team: boolea
 }
 
 /**
- * The background jobs: 1-day photo clean-up, overdue alerts, expired claims. Two things start them: the schedule in
- * vercel.json (app/api/jobs, every 15 minutes, whether or not anyone is using the app) and, in between, app traffic.
- * One job failing never stops the others; `failed` names the ones that did.
+ * The background jobs: 1-day photo clean-up, overdue alerts, expired claims. The schedule in vercel.json starts them
+ * (app/api/jobs, every 15 minutes, whether or not anyone is using the app); see runLateJobs for when it does not.
+ * One job failing never stops the others; `failed` names the ones that did. `claimed`: the caller holds the slot already.
  */
-export async function runJobs(store: CoreStore) {
+export async function runJobs(store: CoreStore, claimed = false) {
   const db = hostedDb();
   const cutoff = new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString();
   const done = { photosDeleted: 0, strayFilesDeleted: 0, overdueAlerts: 0, claimsReleased: 0, failed: [] as string[] };
@@ -233,8 +238,8 @@ export async function runJobs(store: CoreStore) {
   // Photos first and every time: deleting twice is harmless, and the 1-day promise should not wait on the other jobs.
   await job('photos', async () => { done.photosDeleted = await db.deletePhotosBefore(cutoff); });
   // The rest at most every couple of minutes, one caller at a time, so nobody is alerted twice.
-  let mine = false;
-  await job('slot', async () => { mine = await db.claimJobSlot('jobs_at', JOBS_EVERY_MS); });
+  let mine = claimed;
+  if (!claimed) await job('slot', async () => { mine = await db.claimJobSlot('jobs_at', JOBS_EVERY_MS); });
   if (!mine) return done;
   // Then any file that is past its day but has no row, so the line above could not know about it.
   await job('files', async () => { done.strayFilesDeleted = await db.deleteFilesBefore(cutoff); });
@@ -243,6 +248,17 @@ export async function runJobs(store: CoreStore) {
   await job('tries', () => db.forgetOldTries(HOUR_MS));
   await job('repeats', () => db.dropRepeatedOverdueAlerts());
   return done;
+}
+
+let nextLook = 0;
+/**
+ * The safety net behind the schedule: photos must go within a day even if it stops. Asks the database at most every
+ * few minutes from each running server, and does nothing while the schedule is on time.
+ */
+export async function runLateJobs(store: CoreStore) {
+  if (Date.now() < nextLook) return;
+  nextLook = Date.now() + LOOK_EVERY_MS;
+  if (await hostedDb().claimJobSlot('jobs_at', SCHEDULE_LATE_MS)) await runJobs(store, true);
 }
 
 /** The scheduled run: nobody is signed in, and changes still go out to every open screen. */
