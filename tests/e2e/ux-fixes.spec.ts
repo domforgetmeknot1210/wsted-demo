@@ -1,63 +1,78 @@
-// Fixes from the December 2026 UX review: what happens when something goes wrong.
-import { expect, test, type Page } from '@playwright/test';
-import { stubMap, takePhoto, viewAs } from './browser';
+// What happens when something goes wrong, or is not the usual case.
+import { expect, test } from '@playwright/test';
+import { admin, agreeToTerms, CORNER, figure, onScreen, resident, stubMap } from './browser';
 
 test.beforeEach(({ context }) => stubMap(context));
 
-async function reset(page: Page) {
-  await page.goto('/admin');
-  await page.getByRole('button', { name: 'Reset demo' }).click();
-  await page.getByRole('dialog', { name: 'Reset the demo?' }).getByRole('button', { name: 'Reset demo' }).click();
-  await expect(page.getByText('4 zones')).toBeVisible();
-}
-
-test('Reset demo asks first, and Cancel or Enter changes nothing', async ({ page }) => {
-  await page.goto('/admin');
-  await page.getByRole('button', { name: 'Reset demo' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Reset the demo?' });
-  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Admin screens need an admin account.')).toBeVisible(); // still no data
+test('nothing opens before the terms are agreed to, and a phone is asked once', async ({ page }) => {
+  await page.goto('/r/reports');
+  await expect(page.getByRole('heading', { name: 'My spots' })).toHaveCount(0);
+  await agreeToTerms(page);
+  await expect(page.getByRole('heading', { name: 'My spots' })).toBeVisible(); // the page they came for
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'My spots' })).toBeVisible();
 });
 
-test('Admin: a failed load says so and recovers, and never suggests a reset', async ({ page }) => {
-  await reset(page);
+test('location refused: a tap on the map places the pin', async ({ page }) => {
+  await page.goto('/r');
+  await agreeToTerms(page);
+  await resident.takePhoto(page, 'Log waste');
+  await expect(onScreen(page, 'Location is off')).toBeVisible();
+  await resident.send(page);
+  await expect(onScreen(page, /We need a location/)).toBeVisible();
+  await page.getByRole('region', { name: 'Map. Tap where the waste is to drop a pin.' }).click();
+  await expect(onScreen(page, 'Pin placed')).toBeVisible();
+  await resident.send(page);
+  await expect(page.getByRole('heading', { name: 'Spot logged' })).toBeVisible();
+});
+
+test('a test and a rejected report never count', async ({ context, page }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation(CORNER);
+  await page.goto('/r');
+  await agreeToTerms(page);
+  await resident.takePhoto(page, 'Log waste');
+  await resident.placeFound(page);
+  await resident.send(page);
+  await context.setGeolocation({ ...CORNER, latitude: CORNER.latitude - 0.001 });
+  await resident.takePhoto(page, 'Log another');
+  await resident.placeFound(page);
+  await resident.send(page);
+  await resident.backToMap(page);
+  await expect(resident.wasteCard(page)).toContainText('2 spots');
+  await admin.open(page);
+  await expect(admin.spots(page)).toHaveCount(2);
+  await admin.press(page, 'Mark as test');
+  await expect(admin.spots(page)).toHaveCount(1);
+  await admin.press(page, 'Reject');
+  await expect(admin.spots(page)).toHaveCount(0);
+  await admin.goTo(page, 'Live log');
+  await expect(figure(page, 'Real reports · 24 h')).toHaveText('0');
+  await admin.goTo(page, 'Heat maps');
+  await expect(onScreen(page, 'No cells in this period')).toBeVisible();
+  await admin.backToMap(page);
+  await expect(resident.wasteCard(page)).toContainText('No spots');
+});
+
+test('Admin: a failed load says so and recovers', async ({ page }) => {
+  await page.goto('/r');
+  await agreeToTerms(page);
+  await admin.open(page);
+  await expect(admin.tab(page, 'To check')).toHaveText(/\d$/);
   await page.addInitScript(() => {
     const real = IDBObjectStore.prototype.getAll;
     IDBObjectStore.prototype.getAll = function (...a) { if ((window as { broken?: boolean }).broken !== false && this.name === 'zones') throw new Error('offline'); return real.apply(this, a); };
   });
   await page.reload();
   await expect(page.getByRole('alert').filter({ hasText: 'The data didn’t load.' })).toBeVisible();
-  await expect(page.getByText(/No demo data yet/)).toHaveCount(0);
   await page.evaluate(() => { (window as { broken?: boolean }).broken = false; });
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByText('4 zones')).toBeVisible();
+  await expect(admin.tab(page, 'To check')).toHaveText(/\d$/);
 });
 
-test('Crew: a wrong phone location is refused once, then can be overridden and is flagged', async ({ context, page }) => {
-  await reset(page);
-  await context.grantPermissions(['geolocation']);
-  const crew = await context.newPage();
-  await crew.goto('/op');
-  await viewAs(crew, 'Contractor');
-  await crew.locator('a[href^="/op/job/"]').first().click();
-  await crew.waitForURL('**/op/job/*');
-  const accept = crew.getByRole('button', { name: 'Accept' });
-  const arrived = crew.getByRole('button', { name: 'Arrived' });
-  await expect(accept.or(arrived)).toBeVisible();
-  if (await accept.isVisible()) await accept.click();
-  const [lat, lng] = (await crew.getByRole('link', { name: /Navigate in/ }).getAttribute('href'))!.match(/-?\d+\.\d+/g)!.map(Number);
-  await context.setGeolocation({ latitude: lat + 0.001, longitude: lng, accuracy: 10 });
-  await expect(crew.getByRole('button', { name: 'I’m here, my location is wrong' })).toHaveCount(0);
-  await arrived.click();
-  await expect(crew.locator('main').getByRole('alert')).toContainText(/You are \d+ m away/);
-  await crew.getByRole('button', { name: 'I’m here, my location is wrong' }).click();
-  await expect(crew.getByText('FLAGGED')).toBeVisible();
-  await takePhoto(crew);
-  await crew.getByRole('button', { name: 'Confirm cleaned' }).click();
-  await expect(crew.getByRole('status').filter({ hasText: 'location flagged for an admin' })).toBeVisible();
-  await page.getByRole('link', { name: 'Live log' }).click();
-  await expect(page.getByText(/arrived on site, though their phone said \d+ m away/)).toBeVisible();
-  await expect(page.getByText('Check location').first()).toBeVisible();
+test('the parked crew screens stay closed', async ({ page }) => {
+  for (const url of ['/op', '/admin/crew', '/admin/moderation', '/admin/dropoffs']) {
+    await page.goto(url);
+    await expect(page.getByText(/Your queue|Williamsburg, live|Moderation/)).toHaveCount(0);
+  }
 });
