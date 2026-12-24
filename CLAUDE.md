@@ -14,7 +14,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - Screens never touch storage. They call `lib/data/DataStore.ts`. The logic lives once in `lib/data/CoreStore.ts`; `LocalStore` (browser) and the shared build (server, over Postgres) must both pass the contract tests in `tests/data/` (`pnpm test:pg` for Postgres).
 - All business rules live in `lib/rules/` (dedupe, distance, state machine, cleanup times, metrics) as pure functions with unit tests. Defaults come from `lib/rules/config.ts`, never hard-coded in screens.
 - Tag and drop-off status changes go through `lib/rules/stateMachine.ts`. Every change writes an `events` row. Metrics read events only.
-- In the shared build, phones never write to the database: they call `app/api/store`, which runs the rules (distance checks, status transitions) on the server. Tables have row level security on with no policies, so a modified client cannot skip a rule.
+- In the shared build, phones never write to the database: they call `app/api/store`, which runs the rules (distance checks, status transitions) on the server. Tables have row level security on with no policies, so a modified client cannot skip a rule. A call only parked screens use belongs in `PARKED_METHODS` (`lib/data/wire.ts`).
 - Raw photos never appear in public views (resident map, community counter). Strip EXIF on the client before upload.
 
 ## Rule defaults (lib/rules/config.ts)
@@ -48,5 +48,6 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 
 - Small PRs, one role or one rules module at a time.
 - Tests first for anything in `lib/rules/`.
+- `.github/workflows/checks.yml` runs lint, types, tests and the Postgres data tests on every pull request. Merge only when it is green.
 - Run `pnpm lint && pnpm test` before every commit; run `pnpm e2e` (the demo script) before every checkpoint.
 - Seed data is generated, never hand-edited: change `lib/seed/` and regenerate.
