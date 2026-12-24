@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // About and its FAQ: the promises, the way between the two, and links that open beside the app.
+import { existsSync } from 'node:fs';
 import { createElement, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { About } from '@/components/resident/About';
 import { Faq } from '@/components/resident/Faq';
-import { WONT } from '@/components/resident/Intro';
+import { STEPS, WONT } from '@/components/resident/Intro';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/components/useStore', () => ({ useStore: () => null }));
@@ -26,6 +27,16 @@ describe('About', () => {
     expect(document.querySelector('h1')!.textContent).toBe('Getting our sh*t together');
     for (const t of WONT) expect(text()).toContain(t);
     expect(document.querySelector('a[href="/r/about/faq"]')).not.toBeNull();
+  });
+  it('shows a described picture of the app for each step, and only loads it when it is near', async () => {
+    await open(About);
+    const pictures = [...document.querySelectorAll('img')].filter((i) => i.src.includes('/about/'));
+    expect(pictures).toHaveLength(STEPS.length);
+    for (const p of pictures) {
+      expect(p.alt).not.toBe('');
+      expect(p.getAttribute('loading')).toBe('lazy');
+      expect(existsSync(`public${new URL(p.src).pathname}`)).toBe(true);
+    }
   });
 });
 

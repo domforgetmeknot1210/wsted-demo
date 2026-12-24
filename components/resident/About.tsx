@@ -2,6 +2,7 @@
 // About, opened from the top right of every resident screen. It ends with the terms and the way in for the team.
 // The project, the steps and the promises come from the intro page, so the two never say different things.
 import { useState, type ReactNode } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { AdminButton } from '@/components/AdminButton';
 import { useStore } from '@/components/useStore';
@@ -27,6 +28,13 @@ const ROADMAP = [
   ['Request.', 'Send 311 requests to the City.'],
   ['Clean.', 'Start a community volunteer cleaning service, with dispatch.'],
   ['Share.', 'Give private and municipal waste companies data and analytics for clean-up.'],
+] as const;
+
+/** One picture of the app for each of the STEPS, taken with made-up spots, a drawn photo and a plain street grid. Take them again when these screens change. */
+const SCREENS = [
+  ['log', 'The Log waste screen: your photo, the place on a map, and a Send button.'],
+  ['map', 'The map with 4 sample spots nearby and one that was cleaned.'],
+  ['again', 'Spot logged, with a Log another button.'],
 ] as const;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -66,7 +74,16 @@ export function About() {
         <p>Let’s be honest: there’s too much pet waste on our sidewalks, and it’s disgusting. It’s a growing problem in Williamsburg and Greenpoint. Our neighbors made <Out href="https://data.cityofnewyork.us/d/erm2-nwe9">68 dog waste complaints to 311</Out> in 2026, as of December 22. That’s more than in any of the three years before.</p>
         <p>We want to help keep our community clean, and set an example that other New York neighborhoods can use. We’re the WaterBoys, a local design studio, and we’re putting what we know about innovation and design to work on this local problem. Or at least we’re going to try.</p>
         <Section title={PROJECT.title}>{PROJECT.text.map((t) => <p key={t}>{t}</p>)}</Section>
-        <Section title="How it works"><Numbered items={STEPS.map((t) => ({ key: t, text: t }))} /></Section>
+        <Section title="How it works">
+          <ol className="flex flex-col gap-5 pt-1">
+            {STEPS.map((t, i) => (
+              <li key={t} className="flex items-center gap-4">
+                <Image src={`/about/${SCREENS[i][0]}.webp`} alt={SCREENS[i][1]} width={390} height={844} unoptimized className="h-auto w-[42%] max-w-44 shrink-0 rounded-[20px] border border-rule" />
+                <div><span aria-hidden="true" className="mb-1 block text-2xl font-bold leading-none text-quiet">{i + 1}</span>{t}</div>
+              </li>
+            ))}
+          </ol>
+        </Section>
         <Section title="Research and education">
           <p>Research on pet waste in cities keeps shaping the app: its design, its features and the impact we want it to have. If you’re curious, start here.</p>
           <ul>{READING.map(([title, href]) => <li key={href}><Out href={href} className="flex min-h-11 items-center">{title}</Out></li>)}</ul>
