@@ -15,7 +15,8 @@ A new look: black on white, with bigger words and more room for the map.
 - A bar at the bottom takes you between Map, My spots and Feedback.
 - Tap a spot to see where it is, how big it is and when it was logged.
 - My spots counts what's still on the street and what's been cleaned.
-- About has a page of its own, at the top right.
+- About has a page of its own, at the top right. It says why we started WSTED, shows how the app works in pictures, and covers what you can do to help, who we are and what comes next.
+- A new FAQ, inside About, answers questions about your data, the app and why pet waste matters.
 
 ### Improved
 
