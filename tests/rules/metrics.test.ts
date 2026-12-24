@@ -202,6 +202,17 @@ describe('repeat hot spots', () => {
     expect(RULES.repeatHotspotDays).toBe(4);
     expect(run('2026-12-01T00:00:00.000Z').repeatHotspots).toEqual([{ h3: 'hz', days: 5 }, { h3: 'hx', days: 4 }]);
   });
+  it('counts New York days: 6 PM and 8 PM on one winter evening are one day', () => {
+    // 23:00Z and 01:00Z the next day are the same evening in New York (UTC-5 in December).
+    const evenings = ['01', '02'].flatMap((d) => [`2026-12-${d}T23:00:00.000Z`, `2026-12-0${Number(d) + 1}T01:00:00.000Z`]);
+    const t = evenings.map((at, i) => tag(`n${i}`, 'z1', 'hn', 'open', at));
+    const e = evenings.flatMap((at, i) => trail(`n${i}`, [['reported', at, 'r']]));
+    const more = ['04', '05'].map((d) => `2026-12-${d}T17:00:00.000Z`);
+    const spots = (ats: string[]) => computeMetrics({ zones, profiles, period: { from: '2026-12-01T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' }, now: NOW,
+      tags: [...t, ...ats.map((at, i) => tag(`m${i}`, 'z1', 'hn', 'open', at))], events: [...e, ...ats.flatMap((at, i) => trail(`m${i}`, [['reported', at, 'r']]))] }).repeatHotspots;
+    expect(spots(more.slice(0, 1))).toEqual([]); // 1, 2 and 4 Dec; in UTC it would look like four days
+    expect(spots(more)).toEqual([{ h3: 'hn', days: 4 }]);
+  });
   it('counts only days inside the period', () => {
     expect(run('2026-12-02T00:00:00.000Z').repeatHotspots).toEqual([{ h3: 'hz', days: 4 }]);
   });

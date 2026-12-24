@@ -32,6 +32,8 @@ export const RULES = {
   wasteLevels: [1, 4, 10],
   minCleanupsForHexMedian: 3,
   repeatHotspotDays: 4,
+  /** Whose midnight starts a new day when days are counted. */
+  timeZone: 'America/New_York',
 } as const;
 
 export type Rules = typeof RULES;

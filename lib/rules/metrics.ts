@@ -145,12 +145,14 @@ export function computeMetrics(input: {
   };
 }
 
-/** Distinct report days (UTC date of the 'reported' event) per hex, at least RULES.repeatHotspotDays. */
+const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: RULES.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Distinct report days (New York date of the 'reported' event) per hex, at least RULES.repeatHotspotDays. */
 function repeatHotspots(reported: { h: TagHistory; event: StatusEvent }[]) {
   const days = new Map<string, Set<string>>();
   for (const { h, event } of reported) {
     const set = days.get(h.h3) ?? new Set<string>();
-    set.add(event.at.slice(0, 10));
+    set.add(localDay.format(new Date(event.at)));
     days.set(h.h3, set);
   }
   return [...days]
