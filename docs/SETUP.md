@@ -26,6 +26,8 @@ The shared build keeps one database for every phone: tags, the event log, people
 
 **Hosted (Vercel):** add Supabase from the Vercel Marketplace (project → Storage → Create Database → Supabase, Free plan) and connect it to all environments. Vercel stores the keys. Each build runs `scripts/migrate.mjs`, which applies `supabase/migrations/*.sql` once each. On first use the app loads the Williamsburg demo data by itself. Set `NEXT_PUBLIC_DATA=supabase` (or remove `NEXT_PUBLIC_DATA`; the app picks the shared build when Supabase keys are present).
 
+**Live updates** use a private Supabase Realtime channel: phones can listen, and only the server can send. The rule is in `supabase/migrations/20261224000001_live_channel.sql`. Once that version is live, turn off **Allow public access to channels** in Supabase (Realtime, then Settings), so nobody can use the project's open channels either. Saving there disconnects every open screen for a moment; they reconnect by themselves. Previews get live updates only after the migration has run on production.
+
 **Local:** needs Docker.
 
 ```bash

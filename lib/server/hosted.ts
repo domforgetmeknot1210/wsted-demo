@@ -87,7 +87,8 @@ export function hostedDb(): PgDocDb {
   return docs;
 }
 
-/** Sends changes to every open screen through Supabase Realtime (broadcast; no data, just "this changed"). */
+/** Sends changes to every open screen through Supabase Realtime (broadcast; no data, just "this changed").
+ * The channel is private: phones may listen, and only this server's key may send (migration 20261224000001). */
 export async function broadcast(messages: ChangeMessage[]) {
   if (!messages.length) return;
   const unique = [...new Map(messages.map((m) => [`${m.channel}:${m.id ?? ''}`, m])).values()];
@@ -95,7 +96,7 @@ export async function broadcast(messages: ChangeMessage[]) {
     const res = await fetch(`${env.url}/realtime/v1/api/broadcast`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: env.secret!, Authorization: `Bearer ${env.secret}` },
-      body: JSON.stringify({ messages: unique.map((payload) => ({ topic: REALTIME_TOPIC, event: 'change', payload, private: false })) }),
+      body: JSON.stringify({ messages: unique.map((payload) => ({ topic: REALTIME_TOPIC, event: 'change', payload, private: true })) }),
     });
     if (!res.ok) console.error('[wsted] live update failed', res.status);
   } catch {

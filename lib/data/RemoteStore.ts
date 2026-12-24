@@ -137,7 +137,7 @@ export class RemoteStore {
     if (this.realtime) return;
     const client = createClient(this.opts.supabaseUrl, this.opts.supabaseKey, { auth: { persistSession: false } });
     this.realtime = client
-      .channel(TOPIC)
+      .channel(TOPIC, { config: { private: true } }) // only the server can send on it
       .on('broadcast', { event: 'change' }, ({ payload }) => this.soon(payload as ChangeMessage))
       .subscribe((status) => {
         if (status !== 'SUBSCRIBED') { this.dropped = true; return; }

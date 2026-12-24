@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChangeMessage } from '@/lib/data/DataStore';
 import type { DataError } from '@/lib/data/errors';
 
-const live = vi.hoisted(() => ({ status: (() => {}) as (s: string) => void, change: (() => {}) as (m: { payload: unknown }) => void }));
+const live = vi.hoisted(() => ({ status: (() => {}) as (s: string) => void, change: (() => {}) as (m: { payload: unknown }) => void, joined: [] as unknown[] }));
 vi.mock('@supabase/supabase-js', () => {
   const channel = {
     on: (_t: string, _f: unknown, cb: typeof live.change) => { live.change = cb; return channel; },
     subscribe: (cb?: typeof live.status) => { live.status = cb ?? (() => {}); return channel; },
   };
-  return { createClient: () => ({ channel: () => channel }) };
+  return { createClient: () => ({ channel: (...args: unknown[]) => { live.joined = args; return channel; } }) };
 });
 const { RemoteStore } = await import('@/lib/data/RemoteStore');
 
@@ -36,6 +36,11 @@ describe('when a call fails', () => {
     answer({ ok: false, code: 'too_far', message: 'You are 62 m away', detail: { distanceM: 62 } });
     expect(await problem(make().createTag({ point }))).toMatchObject({ code: 'too_far', detail: { distanceM: 62 } });
   });
+});
+
+it('listens on the private channel, where only the server can send', () => {
+  make().subscribe('all', () => {});
+  expect(live.joined).toEqual(['wsted', { config: { private: true } }]);
 });
 
 describe('catching up', () => {
