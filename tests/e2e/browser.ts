@@ -59,12 +59,11 @@ export const admin = {
   },
   backToMap: (page: Page) => button(page, 'Map').click(),
   tab: (page: Page, name: 'To check' | 'On the street') => button(page, new RegExp(`^${name}`)),
-  /** Real spots only. The sample data has a few still waiting to be checked, and those say they are tests. */
+  /** Real spots only, and in To check just the one that is up. The sample data has a few still waiting to be checked, and those say they are tests. */
   spots: (page: Page) => page.getByRole('main').getByRole('listitem').filter({ hasText: /Logged/, hasNotText: 'Test spot', visible: true }),
   press: (page: Page, name: 'Large' | 'Hard' | 'Approve' | 'Reject' | 'Still there' | 'Cleaned up' | 'Mark as test') => admin.spots(page).first().getByRole('button', { name, exact: true }).click(),
   more: (page: Page) => button(page, /^More/).click(),
-  async goTo(page: Page, name: 'Spots' | 'Feedback' | 'Live log' | 'Heat maps' | 'Settings') {
-    await admin.more(page);
+  async goTo(page: Page, name: 'Spots' | 'Feedback' | 'Live log' | 'Heat maps') {
     await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: new RegExp(`^${name}`) }).click();
   },
   testSpots: (page: Page) => page.getByRole('switch', { name: 'Show test spots' }),

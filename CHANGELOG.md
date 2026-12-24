@@ -25,6 +25,9 @@ A new look: black on white, with bigger words and more room for the map.
 ### For admins
 
 - Admin opens from Team sign-in, at the foot of About. The passcode is the same.
+- Admin has the new look too, with a bar for Spots, Feedback, Live log and Heat maps. Settings is under More.
+- To check shows one spot at a time, real ones first. Skip moves on to the next, and Where shows it on the map.
+- On a computer, the map fills the window.
 
 ## 1.1 (not live yet)
 

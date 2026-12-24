@@ -9,15 +9,15 @@ export function DemoLocation({ label = DEMO_LOCATION_LABEL, target, active, onUs
 }) {
   if (!DEMO_MODE) return null;
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-quiet px-3 py-2">
+    <div className="flex items-center justify-between gap-3 rounded-3xl bg-ground px-4 py-3">
       <span className="flex flex-col">
         <span className="label">Demo only</span>
         <span className="text-xs text-quiet">{DEMO_LOCATION_NOTE}</span>
       </span>
       {active ? (
-        <button type="button" onClick={onClear} className={`h-11 shrink-0 rounded-lg border border-ink px-3 text-sm font-semibold ${FOCUS}`}>Use real location</button>
+        <button type="button" onClick={onClear} className={`h-11 shrink-0 rounded-full border border-ink bg-card px-4 text-sm font-semibold ${FOCUS}`}>Use real location</button>
       ) : (
-        <button type="button" onClick={() => onUse(target)} className={`h-11 shrink-0 rounded-lg border border-ink px-3 text-sm font-semibold ${FOCUS}`}>{label}</button>
+        <button type="button" onClick={() => onUse(target)} className={`h-11 shrink-0 rounded-full border border-ink bg-card px-4 text-sm font-semibold ${FOCUS}`}>{label}</button>
       )}
     </div>
   );

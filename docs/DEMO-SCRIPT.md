@@ -16,8 +16,8 @@ A resident and an admin, side by side: two tabs on one laptop, or a phone and a 
 | 6 | Admin | **On the street**, then **Still there** | "Still there just now", on the resident's screen too | A1, R5 |
 | 7 | Admin | **Cleaned up** | The resident gets "One of your spots was cleaned"; the map is clear again | A1, R5 |
 | 8 | Both | Resident: open the **?** on the map. Admin: **More**, turn **Show test spots** on, then off | Dashed grey rings on every map, and a line for them in the key; the count does not move | A1, R4 |
-| 9 | Both | Resident: **Feedback**, write one, **Send**. Admin: **More**, **Feedback**, **Mark done** | The comment arrives on the admin side | |
-| 10 | Admin | **More**, **Live log**; then **Heat maps** and **Export CSV** | 1 real report, 1 cleaned; one cell on the heat map; the CSV lists the spot with its rating | A1, A3, A4, A8 |
+| 9 | Both | Resident: **Feedback**, write one, **Send**. Admin: **Feedback**, **Mark done** | The comment arrives on the admin side | |
+| 10 | Admin | **Live log**; then **Heat maps** and **Export CSV** | 1 real report, 1 cleaned; one cell on the heat map; the CSV lists the spot with its rating | A1, A3, A4, A8 |
 
 Crew, volunteer and drop-off screens are parked (`NEXT_PUBLIC_SHOW_CREW`), so they are not in the demo.
 

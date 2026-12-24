@@ -88,6 +88,19 @@ describe('admin lists', () => {
     await press('On the street 1'); await until(() => /Test spot, not in the count/.test(text()));
   });
 
+  it('shows one spot at a time, and Skip moves on to the next', async () => {
+    const { default: Page } = await import('@/app/(admin)/admin/page');
+    show(createElement(Page));
+    await until(() => button('Skip'));
+    const [oldest, next] = (await store.listTags()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    expect(document.querySelectorAll('li')).toHaveLength(1);
+    await press('Skip'); await press('Approve'); await until(() => button('To check 1'));
+    const after = await store.listTags();
+    expect(after.find((t) => t.id === next.id)!.checkedAt).toBeTruthy();
+    expect(after.find((t) => t.id === oldest.id)!.checkedAt).toBeFalsy();
+    expect(button('Skip')).toBeUndefined(); // nothing to skip to
+  });
+
   it('says so when someone else closed the spot first', async () => {
     const { default: Page } = await import('@/app/(admin)/admin/page');
     show(createElement(Page));

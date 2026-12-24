@@ -41,8 +41,11 @@ test('a test and a rejected report never count', async ({ context, page }) => {
   await resident.backToMap(page);
   await expect(resident.waste(page)).toContainText('2 spots');
   await admin.open(page);
-  await expect(admin.spots(page)).toHaveCount(2);
+  await expect(admin.spots(page)).toHaveCount(1); // one at a time
+  const left = async () => Number((await admin.tab(page, 'To check').textContent())!.match(/\d+/)![0]);
+  const before = await left();
   await admin.press(page, 'Mark as test');
+  await expect.poll(left).toBe(before - 1);
   await expect(admin.spots(page)).toHaveCount(1);
   await admin.press(page, 'Reject');
   await expect(admin.spots(page)).toHaveCount(0);

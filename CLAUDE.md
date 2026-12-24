@@ -38,13 +38,13 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 
 ## Design rules
 
-- Resident screens (Dom, Dec 24): white and black, clean and layered. The colors are on `.resident` in `app/globals.css`: ground `#F4F4F6`, white cards with 28 px corners and a soft shadow, black round-ended primary buttons, grey `#5E5E63` for second lines. Yellow `#FDBD3F` appears on the cleaned mark only. No orange: what needs care says so in words, with a `!`.
-- Resident headings are large (`.display`): a black line, then a grey one. The map fills its screen, and everything else floats on it. Map, My spots and Feedback carry the frosted bar at the bottom (`NavBar`); About is top right; Team sign-in is the last row of About.
-- Admin screens keep the older look until their own PR: ground `#F2F2F0`, yellow with a black edge for primary actions and active states, orange `#C2410C` only for what needs care. Everywhere: never white on yellow, never yellow text.
-- Instrument Sans for all text on resident screens. Admin labels are 12px semibold uppercase, with Space Mono for counts and timestamps.
-- On the resident map (`lib/ui/spots.ts`): waste is a black dot that grows with the admin's size rating, a spot rated hard to clean is a white disc with a black ring and a `!`, a cleaned one is the WB monogram in black on a yellow disc (never recolour the monogram), a test is a dashed grey ring, a drop-off is a square. The key opens from the `?`.
+- White and black, clean and layered (Dom, Dec 24), on resident and admin screens alike. Colors are in `app/globals.css` and `lib/ui/tokens.ts`: ground `#F4F4F6`, white cards with 28 px corners and a soft shadow, black round-ended primary buttons, grey `#5E5E63` for second lines. Yellow `#FDBD3F` appears on the cleaned mark only, never as text. No orange: what needs care says so in words, with a `!`. The parked crew screens have not been redrawn.
+- Headings are large (`.display`): a black line, then a grey one. Maps fill their screen or a rounded card, and everything else floats on them. A frosted bar at the bottom (`Bar` in `components/resident/ui.tsx`) holds the main pages: Map, My spots and Feedback for residents; Spots, Feedback, Live log and Heat maps for admins. About is top right for residents, and Team sign-in is its last row.
+- Admin, Spots: one spot to check at a time, real ones before tests. From 1024 px wide the map fills the window and the list is a panel on it.
+- Instrument Sans for all text, with tabular figures for times and counts in tables.
+- On the resident and admin maps (`lib/ui/spots.ts`): waste is a black dot that grows with the admin's size rating, a spot rated hard to clean is a white disc with a black ring and a `!`, a cleaned one is the WB monogram in black on a yellow disc (never recolour the monogram), a test is a dashed grey ring, a drop-off is a square. The key opens from the `?`.
 - Touch targets at least 44 px. Text contrast WCAG AA. Status never shown by color alone.
-- The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits top left on the main resident screens.
+- The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits top left on the main screens.
 
 ## Working style
 

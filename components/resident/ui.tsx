@@ -54,29 +54,42 @@ export function BigTitle({ children, second }: { children: ReactNode; second?: R
   return <h1 className="display">{children}{second && <span className="block text-quiet"> {second}</span>}</h1>;
 }
 
+export interface BarItem { id: string; href: string; label: string; icon: (on: boolean) => ReactNode; badge?: number }
+
+export const PIN_ICON = (on: boolean) => <><path d="M12 21.2C8.2 17.3 5 14 5 10a7 7 0 0 1 14 0c0 4-3.2 7.3-7 11.2z" /><circle cx="12" cy="10" r="2.3" className={on ? 'fill-card stroke-card' : ''} /></>;
+export const FEEDBACK_ICON = <path d="M12 4c5 0 9 3.2 9 7.3s-4 7.3-9 7.3c-1 0-2-.1-2.9-.4L4.6 20l1-3.6C4 15.1 3 13.3 3 11.3 3 7.2 7 4 12 4z" />;
+
 const NAV = [
-  { id: 'map', href: '/r', label: 'Map', icon: (on: boolean) => <><path d="M12 21.2C8.2 17.3 5 14 5 10a7 7 0 0 1 14 0c0 4-3.2 7.3-7 11.200z" /><circle cx="12" cy="10" r="2.3" className={on ? 'fill-card stroke-card' : ''} /></> },
+  { id: 'map', href: '/r', label: 'Map', icon: PIN_ICON },
   { id: 'spots', href: '/r/reports', label: 'My spots', icon: (on: boolean) => <><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="M8.2 12.3l2.7 2.7 5-5.6" className={on ? 'fill-none stroke-card' : ''} /></> },
-  { id: 'feedback', href: '/r/feedback', label: 'Feedback', icon: () => <path d="M12 4c5 0 9 3.2 9 7.300s-4 7.3-9 7.300c-1 0-2-.1-2.9-.4L4.6 20l1-3.600C4 15.1 3 13.3 3 11.3 3 7.2 7 4 12 4z" /> },
-] as const;
+  { id: 'feedback', href: '/r/feedback', label: 'Feedback', icon: () => FEEDBACK_ICON },
+] as const satisfies readonly BarItem[];
 export type NavItem = (typeof NAV)[number]['id'];
+
+/** The frosted bar itself, for residents here and for admins in AdminShell. */
+export function Bar({ items, current, label, className = '' }: { items: readonly BarItem[]; current?: string; label: string; className?: string }) {
+  return (
+    <nav aria-label={label} className={`frost grid auto-cols-fr grid-flow-col rounded-full p-[5px] ${className}`}>
+      {items.map(({ id, href, label: name, icon, badge = 0 }) => {
+        const on = id === current;
+        return (
+          <Link key={id} href={href} aria-current={on ? 'page' : undefined} className={`relative flex h-[58px] flex-col items-center justify-center gap-0.5 rounded-full text-xs/[14px] tracking-tight ${FOCUS} ${on ? 'bg-ink/10 font-bold text-ink' : 'font-medium text-[#4A4A4F]'}`}>
+            <svg width="25" height="25" {...stroke} fill={on ? 'currentColor' : 'none'}>{icon(on)}</svg>
+            {name}
+            {badge > 0 && <span className="absolute left-1/2 top-1 ml-1.5 inline-flex h-[18px] min-w-[18px] justify-center rounded-full bg-ink px-1 text-[12px]/[18px] font-bold text-card"><span className="sr-only">, new: </span>{badge}</span>}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
 /** The bar at the bottom of the three main screens. `children` sit just above it, such as Log waste. */
 export function NavBar({ current, children }: { current: NavItem; children?: ReactNode }) {
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-md flex-col gap-3 px-5 pb-[max(1.125rem,env(safe-area-inset-bottom))] *:pointer-events-auto">
       {children}
-      <nav aria-label="Main" className="frost grid grid-cols-3 rounded-full p-[5px]">
-        {NAV.map(({ id, href, label, icon }) => {
-          const on = id === current;
-          return (
-            <Link key={id} href={href} aria-current={on ? 'page' : undefined} className={`flex h-[58px] flex-col items-center justify-center gap-0.5 rounded-full text-xs/[14px] ${FOCUS} ${on ? 'bg-ink/10 font-bold text-ink' : 'font-medium text-[#4A4A4F]'}`}>
-              <svg width="25" height="25" {...stroke} fill={on ? 'currentColor' : 'none'}>{icon(on)}</svg>
-              {label}
-            </Link>
-          );
-        })}
-      </nav>
+      <Bar items={NAV} current={current} label="Main" />
     </div>
   );
 }

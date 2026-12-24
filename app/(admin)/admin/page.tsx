@@ -1,5 +1,5 @@
 'use client';
-// The admin's two jobs: check that a new spot is real, then mark whether it is still there or cleaned up.
+// The admin's two jobs: check that a new spot is real, one at a time, then mark whether it is still there or cleaned up.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminMap } from '@/components/admin/AdminMap';
 import { BeforePhoto } from '@/components/admin/BeforePhoto';
@@ -7,11 +7,14 @@ import { LoadFailed } from '@/components/admin/LoadFailed';
 import { RatingPicker } from '@/components/admin/RatingPicker';
 import { ageMinutes, COMMON_ERRORS, errorText } from '@/components/admin/helpers';
 import { formatAgo } from '@/components/resident/helpers';
+import { CARD, FOCUS, NAV_SPACE, SpotIcon } from '@/components/resident/ui';
 import { useStore } from '@/components/useStore';
 import type { Tag, TagRating, Zone } from '@/lib/data/types';
 import { adminLists } from '@/lib/rules/checks';
 import { isTest } from '@/lib/rules/spots';
 import { ratingWords } from '@/lib/ui/status';
+import { spotMark } from '@/lib/ui/spots';
+import { useWide } from '@/lib/ui/useWide';
 import { liveReload } from '@/lib/ui/liveReload';
 
 type Tab = 'check' | 'street';
@@ -19,8 +22,13 @@ type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real';
 
 const PAGE = 20;
 const DAY_MIN = 24 * 60;
-const YES = 'h-12 flex-1 rounded-[10px] border-2 border-action-edge bg-action px-3 font-semibold text-on-action disabled:opacity-40';
-const NO = 'h-12 flex-1 rounded-[10px] border border-ink bg-card px-3 font-semibold disabled:opacity-40';
+const YES = `h-[52px] flex-1 rounded-full bg-ink px-3 text-[17px] font-semibold tracking-tight text-card shadow-[0_8px_22px_rgba(0,0,0,0.22)] disabled:opacity-40 ${FOCUS}`;
+const NO = `h-[52px] flex-1 rounded-full bg-[#E6E6EA] px-3 text-[17px] font-semibold tracking-tight disabled:opacity-40 ${FOCUS}`;
+const SMALL = `h-11 shrink-0 rounded-full px-1.5 text-sm font-semibold sm:px-2 disabled:opacity-40 ${FOCUS}`;
+/** On a large screen the list scrolls inside the panel, under the headings. */
+const SCROLL = 'lg:-mx-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-5 lg:pb-5';
+/** The photo of a spot to check, or the map in its place. Short enough that Approve fits on most phones. */
+const MEDIA = 'h-[clamp(190px,calc(100dvh-474px),304px)]';
 const DONE: Record<Act, string> = { approve: 'Approved.', reject: 'Rejected. It’s off the map.', still: 'Marked still there.', cleaned: 'Marked cleaned up.', test: 'Marked as a test. It’s out of the count.', real: 'Marked as real.' };
 const NO_ZONES: Zone[] = [];
 
@@ -38,8 +46,12 @@ export default function AdminSpots() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [where, setWhere] = useState(false); // on a phone, the map in place of the photo
   const [shown, setShown] = useState(PAGE);
+  const wide = useWide();
   const mapBox = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
 
   const load = useCallback(async () => {
     if (!store) return;
@@ -57,12 +69,18 @@ export default function AdminSpots() {
   // Test spots leave the street with the switch under More. New ones still come up to check.
   const { toCheck, street } = useMemo(() => { const l = adminLists(tags); return { ...l, street: l.street.filter((t) => showTests || !isTest(t)) }; }, [tags, showTests]);
   // Crew stages mean nothing here while the crew side is parked, so every spot on this map looks open.
-  const onMap = useMemo(() => street.map((t) => ({ ...t, status: 'open' as const })), [street]);
-  // The spot picked on the map comes first.
-  const rows = useMemo(() => (tab === 'check' ? toCheck : [...street].sort((a, b) => Number(b.id === chosen) - Number(a.id === chosen))), [tab, toCheck, street, chosen]);
+  // Skipped spots go to the back, the last one skipped at the very end. The spot picked on the map comes first.
+  const rows = useMemo(() => (tab === 'check'
+    ? [...toCheck].sort((a, b) => skipped.indexOf(a.id) - skipped.indexOf(b.id))
+    : [...street].sort((a, b) => Number(b.id === chosen) - Number(a.id === chosen))), [tab, toCheck, street, chosen, skipped]);
+  const first: Tag | undefined = rows[0];
 
   /** Starts on Small and Easy, so a simple spot takes one tap. */
   const ratingOf = (t: Tag): TagRating => ratings[t.id] ?? { size: t.size ?? 'small', cleaning: t.cleaning ?? 'easy' };
+
+  // The spot being checked is drawn as it is rated so far.
+  const onMap = (tab === 'check' ? (first ? [{ ...first, ...ratingOf(first) }] : []) : street).map((t) => ({ ...t, status: 'open' as const }));
+  const details = (t: Tag) => `${ratingWords(t) ? `${ratingWords(t)}. ` : ''}Logged ${formatAgo(t.createdAt, now)}.`;
 
   async function act(t: Tag, what: Act) {
     if (!store) return;
@@ -75,7 +93,7 @@ export default function AdminSpots() {
       else if (what === 'test' || what === 'real') await store.markTest(id, what === 'test');
       else if (what === 'still') await store.markStillThere(id);
       else await store.markCleaned(id);
-      setNote(DONE[what]);
+      setNote(DONE[what]); setWhere(false);
       await load();
     } catch (e) {
       setErrors((x) => ({ ...x, [id]: errorText(e, { ...COMMON_ERRORS, bad_transition: 'Someone already closed this one.' }, 'Couldn’t save. Check your signal, then try again.') }));
@@ -85,67 +103,95 @@ export default function AdminSpots() {
 
   const zoneName = (id: string) => zones.find((z) => z.id === id)?.name ?? 'Unknown area';
   const tabs: [Tab, string, number][] = [['check', 'To check', toCheck.length], ['street', 'On the street', street.length]];
+  const showMap = loaded && rows.length > 0 && (wide || tab === 'street' || where);
 
-  if (failed && !loaded) return <main className="mx-auto w-full max-w-md px-4 py-6"><LoadFailed onRetry={load} /></main>;
+  if (failed && !loaded) return <main className="mx-auto w-full max-w-md px-5 py-6"><LoadFailed onRetry={load} /></main>;
 
+  // On a phone everything runs down the page. On a large screen the map fills the window and the rest sits in a panel on it.
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3 px-4 py-4">
-      <div role="group" aria-label="Lists" className="grid grid-cols-2 gap-1 rounded-full border border-ink bg-card p-1">
-        {tabs.map(([key, label, count]) => (
-          <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); setShown(PAGE); setChosen(null); setNote(''); }}
-            className={`h-11 rounded-full text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${tab === key ? 'bg-ink text-ground' : ''}`}>
-            {label} {loaded ? count : ''}
-          </button>
-        ))}
-      </div>
-      <p role="status" className="sr-only">{note}</p>
-      {failed && <p role="alert" className="rounded-xl border border-ink bg-card px-4 py-3 text-sm">Problem: couldn’t refresh. You’re seeing the last list that loaded.</p>}
-
-      {tab === 'street' && street.length > 0 && (
-        <div ref={mapBox} className="relative h-56 overflow-hidden rounded-xl border border-rule">
-          <AdminMap tags={onMap} dropoffs={[]} zones={NO_ZONES} now={now} selected={chosen ? [chosen] : []} focus={street.find((t) => t.id === chosen)?.point} byRating onSelect={(ids) => setChosen(ids[0] === chosen ? null : ids[0])} className="absolute inset-0" />
+    <main className={`mx-auto flex w-full max-w-md flex-1 flex-col gap-2.5 px-5 pt-2 lg:mx-0 lg:max-w-none lg:p-0 ${NAV_SPACE}`}>
+      {(showMap || wide) && (
+        <div ref={mapBox} className={`relative order-2 w-full shrink-0 overflow-hidden rounded-[28px] bg-rule lg:fixed lg:inset-0 lg:h-auto lg:rounded-none ${tab === 'check' ? `${MEDIA} max-lg:[&_.maplibregl-ctrl-bottom-right]:mb-[4.75rem]` : 'h-[190px]'}`}>
+          <AdminMap tags={onMap} dropoffs={[]} zones={NO_ZONES} now={now} selected={first && tab === 'street' ? [first.id] : []} focus={wide || chosen || tab === 'check' ? first?.point : undefined} byRating coveredLeft={wide ? 424 : 0} onSelect={(ids) => { if (tab === 'street') { setChosen(ids[0]); if (wide) list.current?.scrollTo({ top: 0 }); } }} className="absolute inset-0" />
         </div>
       )}
-
-      {!loaded && <p className="label py-6">Loading…</p>}
-      {loaded && rows.length === 0 && (
-        <div className="rounded-xl border border-rule bg-card p-5">
-          <p className="font-semibold">{tab === 'check' ? 'Nothing to check.' : 'Nothing on the street.'}</p>
-          <p className="text-sm text-quiet">{tab === 'check' ? 'New spots land here as soon as someone logs them.' : 'Spots you approve show up here until they’re cleaned up.'}</p>
+      <div className="contents lg:fixed lg:bottom-6 lg:left-6 lg:top-6 lg:z-10 lg:flex lg:w-[400px] lg:flex-col lg:gap-3.5 lg:overflow-hidden lg:rounded-[36px] lg:bg-ground/97 lg:px-5 lg:pt-[82px] lg:shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_18px_50px_rgba(0,0,0,0.18)]">
+        <h1 className="sr-only">Spots</h1>
+        <div role="group" aria-label="Lists" className="display order-1 shrink-0">
+          {tabs.map(([key, label, count]) => (
+            <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); setShown(PAGE); setChosen(null); setNote(''); setWhere(false); }}
+              className={`block min-h-11 w-full rounded-lg text-left ${FOCUS} ${tab === key ? '' : 'text-quiet'}`}>
+              {label} {loaded && <sup className="top-[-0.95em] text-[0.4em] font-semibold tracking-normal">{count}</sup>}
+            </button>
+          ))}
         </div>
-      )}
-      {tab === 'street' && rows.length > 0 && <p className="text-sm text-quiet">Longest since anyone looked comes first. Tap a mark to find its spot.</p>}
+        <p role="status" className="sr-only">{note}</p>
+        {failed && <p role="alert" className="order-1 rounded-2xl border border-ink bg-card px-4 py-3 text-sm">Problem: couldn’t refresh. You’re seeing the last list that loaded.</p>}
 
-      <ul className="flex flex-col gap-3">
-        {store && rows.slice(0, shown).map((t) => {
-          const busy = busyId === t.id;
-          const photo = tab === 'check' || (t.id === chosen && ageMinutes(t.createdAt, now) < DAY_MIN);
-          return (
-            <li key={t.id} className={`flex flex-col gap-3 rounded-xl border bg-card p-3 ${t.id === chosen ? 'border-2 border-ink' : 'border-rule'}`}>
-              {photo && <BeforePhoto store={store} tagId={t.id} />}
-              <div className="flex items-start justify-between gap-3 px-1">
-                <div>
-                  <p className="text-lg font-semibold">{zoneName(t.zoneId)}</p>
-                  <p className="text-sm text-quiet">{tab === 'street' && ratingWords(t) ? `${ratingWords(t)}. ` : ''}Logged {formatAgo(t.createdAt, now)}</p>
-                  {isTest(t) && <p className="text-sm font-semibold">Test spot, not in the count</p>}
-                  {tab === 'street' && <p className="text-sm text-quiet">{t.stillThereAt ? `Still there ${formatAgo(t.stillThereAt, now)}` : 'Not looked at since'}</p>}
+        {!loaded && <p className="order-3 py-6 text-quiet">Loading…</p>}
+        {loaded && rows.length === 0 && (
+          <div className={`${CARD} order-3 p-5`}>
+            <p className="text-[17px] font-semibold tracking-tight">{tab === 'check' ? 'Nothing to check.' : 'Nothing on the street.'}</p>
+            <p className="text-sm text-quiet">{tab === 'check' ? 'New spots land here as soon as someone logs them.' : 'Spots you approve show up here until they’re cleaned up.'}</p>
+          </div>
+        )}
+
+        {store && first && tab === 'check' && (
+          <ul className={`order-3 flex flex-1 flex-col ${SCROLL}`}>
+            <li className="flex flex-1 shrink-0 flex-col gap-3 lg:flex-none">
+              {(wide || !where) && <BeforePhoto key={first.id} store={store} tagId={first.id} className={`${MEDIA} shrink-0 rounded-[28px]`} />}
+              <div className={`frost relative z-10 mx-2.5 flex items-center gap-1 rounded-[22px] py-2 pl-4 pr-2 ${where && !wide ? '-mt-[5.75rem]' : '-mt-[5.25rem]'}`}>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold leading-tight tracking-tight">{zoneName(first.zoneId)}</p>
+                  <p className="text-xs">Logged {formatAgo(first.createdAt, now)}</p>
+                  {isTest(first) && <p className="text-xs font-semibold">Test spot, not in the count</p>}
                 </div>
-                {tab === 'check' && <button type="button" disabled={busy} onClick={() => act(t, isTest(t) ? 'real' : 'test')} className="h-11 shrink-0 rounded-lg px-2 text-sm font-semibold underline underline-offset-4 disabled:opacity-40">{isTest(t) ? 'Not a test' : 'Mark as test'}</button>}
-                {tab === 'street' && (
-                  <button type="button" aria-pressed={t.id === chosen} onClick={() => { setChosen(t.id); mapBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }} className="h-11 shrink-0 rounded-lg px-2 text-sm font-semibold underline underline-offset-4">Show on map</button>
-                )}
+                {!wide && <button type="button" onClick={() => setWhere(!where)} className={SMALL}>{where ? 'Photo' : 'Where'}</button>}
+                <button type="button" disabled={busyId === first.id} aria-label={isTest(first) ? 'Not a test' : 'Mark as test'} onClick={() => act(first, isTest(first) ? 'real' : 'test')} className={SMALL}>{isTest(first) ? 'Not a test' : 'Test'}</button>
+                {rows.length > 1 && <button type="button" onClick={() => { setSkipped((s) => [...s.filter((id) => id !== first.id), first.id]); setWhere(false); }} className={SMALL}>Skip</button>}
               </div>
-              {tab === 'check' && <RatingPicker value={ratingOf(t)} onChange={(r) => setRatings((x) => ({ ...x, [t.id]: r }))} />}
-              <div className="flex gap-3">
-                <button type="button" disabled={busy} onClick={() => act(t, tab === 'check' ? 'reject' : 'still')} className={NO}>{tab === 'check' ? 'Reject' : 'Still there'}</button>
-                <button type="button" disabled={busy} onClick={() => act(t, tab === 'check' ? 'approve' : 'cleaned')} className={YES}>{tab === 'check' ? 'Approve' : 'Cleaned up'}</button>
+              <RatingPicker value={ratingOf(first)} onChange={(r) => setRatings((x) => ({ ...x, [first.id]: r }))} />
+              <div className="mt-auto flex gap-2.5">
+                <button type="button" disabled={busyId === first.id} onClick={() => act(first, 'reject')} className={NO}>Reject</button>
+                <button type="button" disabled={busyId === first.id} onClick={() => act(first, 'approve')} className={YES}>Approve</button>
               </div>
-              {errors[t.id] && <p role="alert" className="px-1 text-sm">{errors[t.id]}</p>}
+              {errors[first.id] && <p role="alert" className="text-sm">{errors[first.id]}</p>}
             </li>
-          );
-        })}
-      </ul>
-      {rows.length > shown && <button type="button" onClick={() => setShown((n) => n + PAGE)} className={`${NO} flex-none`}>Show more</button>}
+          </ul>
+        )}
+
+        {store && first && tab === 'street' && (
+          <ul ref={list} className={`order-3 flex flex-col *:shrink-0 ${SCROLL}`}>
+            {rows.slice(0, shown).map((t, i) => i === 0 ? (
+              <li key={t.id} className={`${CARD} mb-3 flex flex-col p-[18px]`}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="text-2xl font-bold tracking-[-0.04em]">{zoneName(t.zoneId)}</h2>
+                  {isTest(t) && <span className="text-right text-sm font-semibold">Test spot, not in the count</span>}
+                </div>
+                <p className="text-sm text-quiet">{details(t)}</p>
+                <p className="text-sm text-quiet">{t.stillThereAt ? `Still there ${formatAgo(t.stillThereAt, now)}` : 'Not looked at since'}</p>
+                {t.id === chosen && ageMinutes(t.createdAt, now) < DAY_MIN && <BeforePhoto key={t.id} store={store} tagId={t.id} optional className="mt-3 h-[190px] rounded-[20px]" />}
+                <div className="mt-3.5 flex gap-2.5">
+                  <button type="button" disabled={busyId === t.id} onClick={() => act(t, 'still')} className={NO}>Still there</button>
+                  <button type="button" disabled={busyId === t.id} onClick={() => act(t, 'cleaned')} className={YES}>Cleaned up</button>
+                </div>
+                {errors[t.id] && <p role="alert" className="mt-2 text-sm">{errors[t.id]}</p>}
+              </li>
+            ) : (
+              <li key={t.id} className="group overflow-hidden bg-card last:rounded-b-[28px] nth-2:rounded-t-[28px]">
+                <button type="button" onClick={() => { setChosen(t.id); if (wide) list.current?.scrollTo({ top: 0 }); else mapBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }} className={`flex w-full items-center gap-3 pl-4 text-left ${FOCUS} focus-visible:-outline-offset-4`}>
+                  <SpotIcon mark={spotMark({ status: 'open', size: t.size, steerClear: t.cleaning === 'hard', test: isTest(t) })} />
+                  <span className="min-w-0 flex-1 border-t border-rule py-3 pr-[18px] group-nth-2:border-t-0">
+                    <span className="block text-[17px] font-semibold leading-snug tracking-tight">{zoneName(t.zoneId)}</span>
+                    <span className="block text-sm text-quiet">{details(t)}{isTest(t) && ' Test spot, not in the count.'}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {tab === 'street' && rows.length > shown && <button type="button" onClick={() => setShown((n) => n + PAGE)} className={`${NO} order-3 flex-none lg:mb-5`}>Show more</button>}
+      </div>
     </main>
   );
 }

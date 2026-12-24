@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
-/* WSTED palette: yellow and black (see the WSTED design system). Yellow is a fill, never text. */
+/* WSTED palette: black on white (Dom, Dec 24). Yellow only marks a cleaned spot: a fill, never text. */
 :root {
-  --ground: #F2F2F0;
+  --ground: #F4F4F6;
   --card: #FFFFFF;
   --ink: #000000;
-  --quiet: #5C5C5C;
-  --rule: #DCDCD8;
+  --quiet: #5E5E63;
+  --rule: #E2E2E6;
   --brand: #FDBD3F;
   --on-brand: #000000;
-  --action: #FDBD3F;
-  --on-action: #000000;
+  --action: #000000;
+  --on-action: #FFFFFF;
   --action-edge: #000000;
   --accent-text: #000000;
   --nav-active: #FDBD3F;
   --mark-aging: #FDBD3F;
-  --wash: #FFF4DA;
+  --wash: #F4F4F6;
   --overdue: #C2410C;
   --cleaned: #A8A7A2;
 }
@@ -39,22 +39,6 @@
   --color-cleaned: var(--cleaned);
   --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
   --font-mono: var(--font-space-mono), ui-monospace, monospace;
-}
-
-/* Residents: black on white (Dom, Dec 24). Yellow only marks a cleaned spot. The admin side follows in its own change;
-   until then these values apply inside .resident only, dialogs opened there included. */
-.resident {
-  --ground: #F4F4F6;
-  --quiet: #5E5E63;
-  --rule: #E2E2E6;
-  --action: #000000;
-  --on-action: #FFFFFF;
-  --wash: #FFFFFF;
-  background: var(--ground);
-  color: var(--ink);
-}
-body:has(.resident) {
-  background: #F4F4F6;
 }
 
 /* Frosted controls that float over the map. Mostly opaque, so the words stay readable over any street. */

@@ -70,7 +70,7 @@ export default function ModerationPage() {
           const reporter = who(t.reporterId);
           return (
             <li key={t.id} className="flex flex-col gap-3 rounded-xl border border-rule bg-card p-4">
-              <BeforePhoto store={store} tagId={t.id} />
+              <BeforePhoto store={store} tagId={t.id} className="aspect-[4/3] rounded-3xl" />
               <div className="flex flex-col gap-1 text-sm">
                 <span className="font-semibold">{[zoneName(t.zoneId), tagDetails(t)].filter(Boolean).join(' · ')}</span>
                 <span className="label text-ink!">{tagStatusWord(t.status)}</span>

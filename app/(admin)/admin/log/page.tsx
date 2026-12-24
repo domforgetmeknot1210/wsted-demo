@@ -2,6 +2,7 @@
 // Live log: every report, acceptance and cleanup as it happens, newest first. In the shared build, real
 // reports from phones show up here within a second or two, with the reporter's photo for its first day.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BigTitle, CARD, NAV_SPACE } from '@/components/resident/ui';
 import { useStore } from '@/components/useStore';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { StatusEvent } from '@/lib/data/types';
@@ -11,6 +12,8 @@ import { liveReload } from '@/lib/ui/liveReload';
 
 const WINDOW_HOURS = 24;
 const SHOW = 150;
+const BIG = 'text-[56px] font-bold leading-none tracking-[-0.05em]';
+const MARK = 'rounded-full border border-ink px-2 text-xs font-semibold';
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -30,10 +33,10 @@ function ReportPhoto({ store, tagId, at }: { store: DataStore; tagId: string; at
   }, [store, tagId, at]);
   if (state === 'ready' && url) {
     // eslint-disable-next-line @next/next/no-img-element -- a blob: object URL
-    return <img src={url} alt="Photo from the reporter" className="h-16 w-20 shrink-0 rounded-md border border-rule object-cover" />;
+    return <img src={url} alt="Photo from the reporter" className="h-16 w-20 shrink-0 rounded-2xl object-cover" />;
   }
   return (
-    <div className="label flex h-16 w-20 shrink-0 items-center justify-center rounded-md border border-dashed border-rule px-1 text-center">
+    <div className="flex h-16 w-20 shrink-0 items-center justify-center rounded-2xl bg-ground px-1.5 text-center text-xs/[14px] text-quiet">
       {state === 'loading' ? '…' : state === 'expired' ? 'Photo removed after 1 day' : 'No photo'}
     </div>
   );
@@ -82,47 +85,41 @@ export default function LiveLogPage() {
   const { reports: realReports, cleaned: realCleaned } = realCounts(lines);
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-4 py-6 md:px-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-3xl font-bold">Live log</h1>
-        <span className="label">{DATA_KIND === 'supabase' ? 'Shared database · updates live' : 'This browser only'}</span>
+    <main className={`mx-auto flex w-full max-w-md lg:max-w-3xl flex-1 flex-col gap-3.5 px-5 pt-4 ${NAV_SPACE} lg:pb-10`}>
+      <BigTitle second={`Last ${WINDOW_HOURS} hours`}>Live log</BigTitle>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-col-reverse justify-end rounded-[28px] bg-ink px-[18px] pb-4 pt-3 text-card"><p className="text-sm font-semibold leading-snug text-[#D0D0D4]">Real reports · 24 h</p><p className={BIG}>{realReports}</p></div>
+        <div className={`${CARD} flex flex-col-reverse justify-end px-[18px] pb-4 pt-3`}><p className="text-sm font-semibold leading-snug text-quiet">Real reports cleaned · 24 h</p><p className={BIG}>{realCleaned}</p></div>
       </div>
-      <p className="text-quiet">Every report, acceptance and cleanup from the last {WINDOW_HOURS} hours, newest first. Rows marked LIVE come from real phones; the rest is generated demo data. Tests and rejected reports are not in the counts.</p>
+      <p className="text-sm text-quiet">Newest first. Rows marked Live come from real phones, and the rest is sample data. Tests and rejected reports are not in the counts. {DATA_KIND === 'supabase' ? 'This page updates by itself.' : 'You’re seeing this browser only.'}</p>
+      <label className={`${CARD} flex min-h-[52px] cursor-pointer items-center justify-between gap-3 px-[18px] font-semibold`}>
+        Real reports only
+        <input type="checkbox" className="size-6 accent-ink" checked={realOnly} onChange={(e) => setRealOnly(e.target.checked)} />
+      </label>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        <div className="rounded-xl border border-rule bg-card p-4"><p className="label">Real reports · 24 h</p><p className="font-mono text-3xl tabular-nums">{realReports}</p></div>
-        <div className="rounded-xl border border-rule bg-card p-4"><p className="label">Real reports cleaned · 24 h</p><p className="font-mono text-3xl tabular-nums">{realCleaned}</p></div>
-        <div className="col-span-2 flex items-center rounded-xl border border-rule bg-card p-4 md:col-span-1">
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-            <input type="checkbox" className="h-5 w-5 accent-ink" checked={realOnly} onChange={(e) => setRealOnly(e.target.checked)} />
-            Real reports only
-          </label>
-        </div>
-      </div>
-
-      {failed && <p role="alert" className="rounded-xl border border-ink bg-card p-4 text-sm"><span aria-hidden="true">⚠︎ </span>Problem: couldn’t load the log. Check you’re viewing as Admin.</p>}
+      {failed && <p role="alert" className="rounded-2xl border border-ink bg-card p-4 text-sm"><span aria-hidden="true">⚠︎ </span>Problem: couldn’t load the log. Check you’re viewing as Admin.</p>}
       {loaded && !failed && shown.length === 0 && (
-        <p className="rounded-xl border border-rule bg-card p-6">{realOnly ? 'No real reports in the last 24 hours yet. Report one from a phone and it appears here.' : 'Nothing in the last 24 hours.'}</p>
+        <p className={`${CARD} p-5`}>{realOnly ? 'No real reports in the last 24 hours yet. Report one from a phone and it appears here.' : 'Nothing in the last 24 hours.'}</p>
       )}
 
-      <ol className="flex flex-col divide-y divide-rule rounded-xl border border-rule bg-card" aria-live="polite">
+      <ol className={`${CARD} flex flex-col divide-y divide-rule overflow-hidden`} aria-live="polite">
         {shown.map((l, i) => {
           const newDay = i === 0 || day(shown[i - 1].at) !== day(l.at);
           return (
             <li key={l.id} className="flex flex-col">
-              {newDay && <p className="label bg-ground px-4 py-1.5">{day(l.at)}</p>}
-              <div className={`flex items-start gap-3 px-4 py-3 ${fresh.has(l.id) ? 'bg-wash' : ''}`}>
-                <span className="label w-20 shrink-0 pt-0.5 tabular-nums text-ink!">{time(l.at)}</span>
+              {newDay && <p className="px-[18px] pb-1 pt-4 text-[17px] font-bold tracking-tight">{day(l.at)}</p>}
+              <div className={`flex items-start gap-3 px-[18px] py-3 ${fresh.has(l.id) ? 'bg-wash' : ''}`}>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm">
                     <span className="font-semibold">{l.who}</span> {l.what}
-                    {l.overdue && <span className="label ml-2 text-overdue!">Overdue</span>}
+                    {l.overdue && <span className="ml-2 font-semibold"><span aria-hidden="true">! </span>Overdue</span>}
                   </p>
-                  {l.where && <p className="label mt-0.5 truncate">{l.where}</p>}
-                  <p className="mt-1 flex flex-wrap gap-1.5">
-                    {l.live && <span className="label rounded border border-ink px-1.5 py-0.5 text-ink!">Live</span>}
-                    {l.checkLocation && <span className="label rounded border border-ink bg-wash px-1.5 py-0.5 text-ink!">Check location</span>}
-                    {fresh.has(l.id) && <span className="label rounded border border-ink px-1.5 py-0.5 text-ink!">New</span>}
+                  {l.where && <p className="text-sm text-quiet">{l.where}</p>}
+                  <p className="text-xs tabular-nums text-quiet">{time(l.at)}</p>
+                  <p className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
+                    {l.live && <span className={MARK}>Live</span>}
+                    {l.checkLocation && <span className={MARK}>Check location</span>}
+                    {fresh.has(l.id) && <span className={MARK}>New</span>}
                   </p>
                 </div>
                 {store && l.isReport && l.live && l.tagId && <ReportPhoto store={store} tagId={l.tagId} at={l.at} />}

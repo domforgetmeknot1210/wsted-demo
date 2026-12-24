@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description: 'WSTED Pet Waste demo: report, clean and track dog waste in Williamsburg and Greenpoint, Brooklyn.',
 };
 
-export const viewport: Viewport = { themeColor: '#FDBD3F' };
+export const viewport: Viewport = { themeColor: '#F4F4F6' };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
