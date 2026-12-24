@@ -52,6 +52,8 @@ export interface CoreDeps {
    * write transaction, so uploads never hold the write lock.
    */
   storePhoto?: (photo: Photo) => Promise<Photo>;
+  /** Shared build: deletes the stored bytes of these photos. */
+  removePhotoFiles?: (photos: Photo[]) => Promise<void>;
   /** Shared build without the team passcode: whoever is signed in counts as a resident, whatever their record says. */
   residentOnly?: boolean;
   /** A preview of the app: every report made here is a test. */
@@ -69,6 +71,7 @@ export class CoreStore implements DataStore {
   private broadcast: (m: ChangeMessage) => void;
   private keepLiveOnReset: boolean;
   private storePhoto?: (photo: Photo) => Promise<Photo>;
+  private removePhotoFiles: (photos: Photo[]) => Promise<void>;
   private residentOnly: boolean;
   private testBuild: boolean;
   private photoRequired: boolean;
@@ -85,6 +88,7 @@ export class CoreStore implements DataStore {
     this.broadcast = deps.broadcast ?? (() => {});
     this.keepLiveOnReset = deps.keepLiveOnReset ?? false;
     this.storePhoto = deps.storePhoto;
+    this.removePhotoFiles = deps.removePhotoFiles ?? (async () => {});
     this.residentOnly = deps.residentOnly ?? false;
     this.testBuild = deps.testBuild ?? false;
     this.photoRequired = deps.photoRequired ?? false;
@@ -144,6 +148,15 @@ export class CoreStore implements DataStore {
     const clean = await this.sanitize(blob); // throws before anything is written
     const photo: Photo = { id: newId('ph'), kind, blob: clean, point, takenAt: this.now(), ...ref };
     return this.storePhoto ? this.storePhoto(photo) : photo;
+  }
+
+  /** Runs the save that a stored photo belongs to. If it fails, the photo goes too: no file may outlive its record. */
+  private async keepingPhoto<R>(photo: Photo | null, save: () => Promise<R>): Promise<R> {
+    try { return await save(); } catch (e) {
+      // The clean-up job catches a file that can't be deleted now; the caller should hear why the save failed.
+      if (photo) await this.removePhotoFiles([photo]).catch(() => {});
+      throw e;
+    }
   }
 
   private async notify(userIds: string[], type: NotificationType, ref: { tagId?: string; dropoffId?: string }) {
@@ -255,13 +268,13 @@ export class CoreStore implements DataStore {
       ...cleanDetails(input), reporterId: me.id, createdAt: now, duplicateCount: 0, live: true,
       ...(this.testBuild || input.test === true ? { test: true } : {}),
     }, me.id, now);
-    await this.db.transaction('rw', [this.db.tags, this.db.events, this.db.profiles, this.db.photos], async () => {
+    await this.keepingPhoto(photo, () => this.db.transaction('rw', [this.db.tags, this.db.events, this.db.profiles, this.db.photos], async () => {
       await this.checkReportLimit(me.id, now); // again, now that other writers wait: reports sent at once all count
       await this.db.tags.add(draft);
       await this.db.events.add(event);
       if (photo) await this.db.photos.add(photo);
       await this.db.profiles.where('id').equals(me.id).modify((p) => { p.reportCount += 1; });
-    });
+    }));
 
     if (me.reportCount < RULES.newReporterModeration) {
       this.emit({ channel: 'tags', id: draft.id });
@@ -478,13 +491,16 @@ export class CoreStore implements DataStore {
     // The photo is the only proof left once the distance check is skipped.
     if (t.locationDisputed && !photo) throw new DataError('bad_photo', 'An after photo is needed when the location was skipped');
     const after = await this.cleanPhoto('after', photo, point, { tagId });
-    if (t.status === 'assigned') await this.arrive(tagId, point);
-    const next = await this.moveTag(tagId, 'cleaned', me.id, {
-      check: (fresh) => { if (fresh.assigneeId !== me.id) throw new DataError('forbidden', 'Not your job'); },
-      patch: () => ({ claimedUntil: undefined }),
-      meta: { distanceM: Math.round(distanceM(point, t.point)), ...(t.locationDisputed ? { locationDisputed: true } : {}) },
+    const next = await this.keepingPhoto(after, async () => {
+      if (t.status === 'assigned') await this.arrive(tagId, point);
+      const cleaned = await this.moveTag(tagId, 'cleaned', me.id, {
+        check: (fresh) => { if (fresh.assigneeId !== me.id) throw new DataError('forbidden', 'Not your job'); },
+        patch: () => ({ claimedUntil: undefined }),
+        meta: { distanceM: Math.round(distanceM(point, t.point)), ...(t.locationDisputed ? { locationDisputed: true } : {}) },
+      });
+      if (after) await this.db.photos.add(after);
+      return cleaned;
     });
-    if (after) await this.db.photos.add(after);
     await this.notify([t.reporterId], 'tag_cleaned', { tagId });
     return next;
   }
@@ -506,7 +522,7 @@ export class CoreStore implements DataStore {
     const d = await this.getDropoff(dropoffId);
     this.assertNear(point, d.point);
     const shot = await this.cleanPhoto('service', photo, point, { dropoffId });
-    if (shot) await this.db.photos.add(shot);
+    if (shot) await this.keepingPhoto(shot, () => this.db.photos.add(shot));
     await this.addLog(d.id, me.id, 'serviced', bags);
     if (d.status === 'full') return this.moveDropoff(d.id, 'available', me.id);
     let saved!: Dropoff;
@@ -588,12 +604,25 @@ export class CoreStore implements DataStore {
   async moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate', rating?: TagRating) {
     const me = await this.need(['admin']);
     const checked = () => ({ checkedAt: this.now(), ...cleanRating(rating) });
-    if (decision === 'reject') return this.moveTag(tagId, 'rejected', me.id, { meta: reason ? { reason } : undefined, byAdmin: true });
+    if (decision === 'reject') {
+      const rejected = await this.moveTag(tagId, 'rejected', me.id, { meta: reason ? { reason } : undefined, byAdmin: true });
+      await this.dropPhotosOf(tagId);
+      return rejected;
+    }
     // A report that already shows on the map only gets its check mark. One still in review opens now.
     if ((await this.getTagRecord(tagId)).status !== 'reported') return this.noteOnTag(tagId, checked);
     const next = await this.moveTag(tagId, 'open', me.id, { patch: checked });
     await this.notify(await this.onShiftIn(next.zoneId), 'new_tag', { tagId });
     return next;
+  }
+
+  /** A rejected report's photo has no further use. If it can't be deleted now, the clean-up job does it within the day. */
+  private async dropPhotosOf(tagId: string) {
+    try {
+      const photos = await this.db.photos.where('tagId').equals(tagId).toArray();
+      await this.removePhotoFiles(photos);
+      for (const p of photos) await this.db.photos.delete(p.id);
+    } catch (e) { console.error('[wsted] photo of a rejected report not deleted yet', e); }
   }
 
   async markCleaned(tagId: string) {

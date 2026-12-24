@@ -15,6 +15,8 @@ export interface PhotoFiles {
   put(path: string, blob: Blob): Promise<void>;
   signedUrl(path: string): Promise<string>;
   remove(paths: string[]): Promise<void>;
+  /** Paths of files stored before `cutoff` (ISO time), oldest first, up to `limit`. */
+  storedBefore(cutoff: string, limit: number): Promise<string[]>;
 }
 
 const TABLES = {
@@ -87,6 +89,22 @@ export class PgDocDb {
     await this.files.put(path, p.blob);
     const { blob: _b, url: _u, ...rest } = p; void _b; void _u;
     return { ...rest, path } as Photo;
+  }
+
+  /** Deletes the stored files of these photos; their rows are the caller's. */
+  async removePhotoFiles(photos: Photo[]) {
+    const paths = photos.map((p) => (p as Photo & { path?: string }).path).filter((p): p is string => !!p);
+    if (paths.length) await this.files.remove(paths);
+  }
+
+  /**
+   * Files older than `cutoff`, whether or not a row points to them: a report that failed halfway can leave one behind.
+   * A run takes at most `limit`, and the next run takes the rest.
+   */
+  async deleteFilesBefore(cutoff: string, limit = 500): Promise<number> {
+    const paths = await this.files.storedBefore(cutoff, limit);
+    if (paths.length) await this.files.remove(paths);
+    return paths.length;
   }
 
   /** Photos older than `cutoff` (ISO time): their files and rows are deleted; tags and events stay. */

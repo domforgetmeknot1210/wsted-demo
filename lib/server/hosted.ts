@@ -64,6 +64,12 @@ function storageFiles(): PhotoFiles {
       const { error } = await supa().storage.from(PHOTO_BUCKET).remove(paths);
       if (error) throw new Error(`Photo delete failed: ${error.message}`);
     },
+    async storedBefore(cutoff, limit) {
+      // Reading Supabase's own list of files is fine; files are only ever deleted through its storage service, above.
+      const rows = await pool!<{ name: string }[]>`
+        select name from storage.objects where bucket_id = ${PHOTO_BUCKET} and created_at < ${cutoff} order by created_at limit ${limit}`;
+      return rows.map((r) => r.name);
+    },
   };
 }
 
@@ -144,6 +150,7 @@ export async function callerStore(deviceToken: string, actingAs: string | null, 
     // Phones strip EXIF and resize before upload; the server checks, so a modified phone cannot send location.
     sanitizePhoto: checkPhoto,
     storePhoto: (p) => db.storePhoto(p),
+    removePhotoFiles: (ps) => db.removePhotoFiles(ps),
     residentOnly: !team,
     // Previews share the live database, so nothing sent from one may count as real waste.
     testBuild: isTestBuild(process.env.VERCEL_ENV),
@@ -216,16 +223,19 @@ export async function resolveSignIn(caller: Caller, target: string, team: boolea
  */
 export async function runJobs(store: CoreStore) {
   const db = hostedDb();
-  const done = { photosDeleted: 0, overdueAlerts: 0, claimsReleased: 0, failed: [] as string[] };
+  const cutoff = new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString();
+  const done = { photosDeleted: 0, strayFilesDeleted: 0, overdueAlerts: 0, claimsReleased: 0, failed: [] as string[] };
   const job = async (name: string, fn: () => Promise<void>) => {
     try { await fn(); } catch (e) { done.failed.push(name); console.error(`[wsted] job failed: ${name}`, e); }
   };
   // Photos first and every time: deleting twice is harmless, and the 1-day promise should not wait on the other jobs.
-  await job('photos', async () => { done.photosDeleted = await db.deletePhotosBefore(new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString()); });
+  await job('photos', async () => { done.photosDeleted = await db.deletePhotosBefore(cutoff); });
   // The rest at most every couple of minutes, one caller at a time, so nobody is alerted twice.
   let mine = false;
   await job('slot', async () => { mine = await db.claimJobSlot('jobs_at', JOBS_EVERY_MS); });
   if (!mine) return done;
+  // Then any file that is past its day but has no row, so the line above could not know about it.
+  await job('files', async () => { done.strayFilesDeleted = await db.deleteFilesBefore(cutoff); });
   await job('overdue', async () => { done.overdueAlerts = await store.runOverdueScan(); });
   await job('claims', async () => { done.claimsReleased = await store.runClaimExpiry(); });
   await job('tries', () => db.forgetOldTries(HOUR_MS));

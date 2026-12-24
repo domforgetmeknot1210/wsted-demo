@@ -63,6 +63,7 @@ const memoryFiles = (): PhotoFiles => {
     put: async (path, blob) => { files.set(path, blob); },
     signedUrl: async (path) => `memory://${path}`,
     remove: async (paths) => { paths.forEach((x) => files.delete(x)); },
+    storedBefore: async () => [],
   };
 };
 // Same connection settings as the hosted build (the Supabase pooler does not allow prepared statements).

@@ -9,6 +9,8 @@ export const memory = {
   dexie: new WstedDB(`server-${Math.random()}`),
   meta: new Map<string, string>(),
   files: new Map<string, Blob>(),
+  /** When each file was stored; a test can move one into the past. */
+  storedAt: new Map<string, string>(),
 };
 
 /** Stands in for the Postgres class; same public methods as the ones lib/server uses. */
@@ -19,7 +21,16 @@ export class PgDocDb {
     const { blob, ...rest } = p;
     const path = `${p.tagId ?? p.dropoffId}/${p.id}.jpg`;
     memory.files.set(path, blob);
+    memory.storedAt.set(path, new Date().toISOString());
     return { ...rest, path } as Photo;
+  }
+  async removePhotoFiles(photos: Photo[]) {
+    for (const p of photos as (Photo & { path?: string })[]) if (p.path) memory.files.delete(p.path);
+  }
+  async deleteFilesBefore(cutoff: string) {
+    const old = [...memory.files.keys()].filter((path) => (memory.storedAt.get(path) ?? '') < cutoff);
+    old.forEach((path) => memory.files.delete(path));
+    return old.length;
   }
   async deletePhotosBefore(cutoff: string) {
     const old = (await memory.dexie.photos.toArray()).filter((p) => p.takenAt < cutoff) as (Photo & { path?: string })[];
@@ -49,6 +60,7 @@ export async function emptyMemory() {
   await Promise.all(memory.dexie.tables.map((t) => t.clear()));
   memory.meta.clear();
   memory.files.clear();
+  memory.storedAt.clear();
 }
 
 /** Everything stored, for "nothing changed" checks. */

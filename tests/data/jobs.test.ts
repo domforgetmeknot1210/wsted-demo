@@ -51,12 +51,20 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); delete process.en
 describe('a scheduled run', () => {
   it('deletes day-old photos and their files, marks overdue tags, alerts, and releases expired claims', async () => {
     const r = await run(`Bearer ${SECRET}`);
-    expect(r).toEqual({ status: 200, body: { ok: true, photosDeleted: 1, overdueAlerts: 1, claimsReleased: 1, failed: [] } });
+    expect(r).toEqual({ status: 200, body: { ok: true, photosDeleted: 1, strayFilesDeleted: 0, overdueAlerts: 1, claimsReleased: 1, failed: [] } });
     expect((await memory.dexie.photos.toArray()).map((p) => p.id)).toEqual(['new']);
     expect([...memory.files.keys()]).toEqual(['fresh/new.jpg']);
     expect(Object.fromEntries((await memory.dexie.tags.toArray()).map((t) => [t.id, t.status]))).toEqual({ fresh: 'open', late: 'overdue', expired: 'open', held: 'assigned' });
     expect(await memory.dexie.notifications.where('tagId').equals('late').count()).toBeGreaterThan(0);
     expect(fetch).toHaveBeenCalled(); // open screens are told
+  });
+  it('deletes a file past its day even when no record points to it, and leaves a newer one', async () => {
+    for (const [path, min] of [['gone/a.jpg', 24 * 60 + 1], ['recent/b.jpg', 60]] as const) {
+      memory.files.set(path, new Blob(['x']));
+      memory.storedAt.set(path, ago(min));
+    }
+    expect((await run(`Bearer ${SECRET}`)).body).toMatchObject({ ok: true, strayFilesDeleted: 1 });
+    expect([...memory.files.keys()].sort()).toEqual(['fresh/new.jpg', 'recent/b.jpg']);
   });
   it('alerts nobody twice when the same run arrives again', async () => {
     await run(`Bearer ${SECRET}`);
