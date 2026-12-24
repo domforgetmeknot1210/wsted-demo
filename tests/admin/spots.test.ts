@@ -107,13 +107,14 @@ describe('admin lists', () => {
   });
 });
 
-describe('the lock on the map', () => {
+describe('Team sign-in on the About page', () => {
   it('asks for the passcode when the server wants one, then opens admin', async () => {
-    const { AdminButton } = await import('@/components/AdminButton');
     const signIn = vi.spyOn(store, 'signInAs').mockRejectedValueOnce(new DataError('passcode_required', 'locked'));
     const unlock = vi.spyOn(store, 'unlockTeam').mockRejectedValueOnce(new DataError('passcode_wrong', 'That passcode is not right.'));
-    show(createElement(AdminButton, { store }));
-    await press('Admin'); await until(() => /Admin passcode/.test(text()));
+    const { About } = await import('@/components/resident/About');
+    show(createElement(About));
+    await until(() => button('Team sign-in') && !button('Team sign-in')!.disabled);
+    await press('Team sign-in'); await until(() => /Admin passcode/.test(text()));
     expect(router.push).not.toHaveBeenCalled();
     const type = (v: string) => { const i = document.querySelector<HTMLInputElement>('#team-passcode')!; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); };
     type('nope'); await press('Open admin'); await until(() => /not right/.test(text()));

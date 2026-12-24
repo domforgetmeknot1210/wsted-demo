@@ -39,7 +39,7 @@ test('a test and a rejected report never count', async ({ context, page }) => {
   await resident.placeFound(page);
   await resident.send(page);
   await resident.backToMap(page);
-  await expect(resident.wasteCard(page)).toContainText('2 spots');
+  await expect(resident.waste(page)).toContainText('2 spots');
   await admin.open(page);
   await expect(admin.spots(page)).toHaveCount(2);
   await admin.press(page, 'Mark as test');
@@ -51,7 +51,7 @@ test('a test and a rejected report never count', async ({ context, page }) => {
   await admin.goTo(page, 'Heat maps');
   await expect(onScreen(page, 'No cells in this period')).toBeVisible();
   await admin.backToMap(page);
-  await expect(resident.wasteCard(page)).toContainText('No spots');
+  await expect(resident.waste(page)).toContainText('No spots');
 });
 
 test('Admin: a failed load says so and recovers', async ({ page }) => {

@@ -3,12 +3,13 @@
 // The camera opens from the map, so the photo is usually here already. "Log another" opens it again from the same page:
 // a resident can log one corner after another, and each photo finds its own place.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { PublicTag } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
 import { PickMap } from '@/components/resident/PickMap';
 import { CameraIcon, PhotoButton } from '@/components/resident/PhotoButton';
-import { BTN_SECONDARY, BTN_PRIMARY, DuplicateCard, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
+import { BTN_SECONDARY, BTN_PRIMARY, BigTitle, CloseIcon, DuplicateCard, ErrorNote, FOCUS, PILL, ROUND, TopBar } from '@/components/resident/ui';
 import { errorMessage, isDataError, limitMessage, lostCall, unresolvedDuplicates, withRetry } from '@/components/resident/helpers';
 import { useLocation } from '@/components/resident/useLocation';
 import { useResident } from '@/components/resident/useResident';
@@ -18,6 +19,8 @@ import { requestedTagId } from '@/lib/rules/report';
 import { takeWaitingPhoto } from '@/lib/ui/pendingPhoto';
 
 const NEED_LOCATION = 'We need a location. Allow location access, or tap the map to drop a pin.';
+
+const CLOSE = <Link href="/r" aria-label="Back to map" className={`${ROUND} ${FOCUS}`}><CloseIcon /></Link>;
 
 type Done = 'sent' | 'same' | 'test';
 
@@ -133,11 +136,11 @@ export default function ReportPage() {
     return (
       <main className="flex min-h-dvh flex-1 flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div role="status" className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
-          <span aria-hidden="true" className="mb-4 flex size-24 items-center justify-center rounded-full border-[3px] border-ink bg-brand">
+          <span aria-hidden="true" className="mb-4 flex size-24 items-center justify-center rounded-full bg-ink text-card">
             <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
           </span>
-          <h1 className="text-3xl font-bold">{done === 'same' ? 'Counted' : done === 'test' ? 'Test spot logged' : 'Spot logged'}</h1>
-          <p className="max-w-72">{done === 'same' ? 'It’s already on the map. Your photo wasn’t sent.' : done === 'test' ? 'Only this phone sees it on the map, and it isn’t in the count.' : 'It’s on the map now. An admin checks each one.'}</p>
+          <h1 className="display">{done === 'same' ? 'Counted' : done === 'test' ? 'Test spot logged' : 'Spot logged'}</h1>
+          <p className="max-w-72 text-quiet">{done === 'same' ? 'It’s already on the map. Your photo wasn’t sent.' : done === 'test' ? 'Only this phone sees it on the map, and it isn’t in the count.' : 'It’s on the map now. An admin checks each one.'}</p>
         </div>
         <div className="flex flex-col gap-3">
           <PhotoButton className={BTN_PRIMARY} onPhoto={logPhoto}><CameraIcon />Log another</PhotoButton>
@@ -149,11 +152,13 @@ export default function ReportPage() {
 
   if (!photo || !preview) {
     return (
-      <main className="flex flex-1 flex-col pb-6">
-        <PageHeader title="Log waste" />
-        <div className="mx-5 flex flex-col gap-3">
+      <main className="flex min-h-dvh flex-1 flex-col pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <TopBar aside={CLOSE} />
+        <div className="mx-5 flex flex-1 flex-col gap-3 pt-4">
+          <BigTitle second="Start with a photo">Log waste</BigTitle>
+          <div className="mt-auto" />
           <PhotoButton className={BTN_PRIMARY} onPhoto={logPhoto}><CameraIcon />Take photo</PhotoButton>
-          <p className="text-sm text-quiet">The WSTED team sees your photo, and we delete it after a day. It never goes on the map.</p>
+          <p className="text-center text-xs text-quiet">The WSTED team sees your photo, and we delete it after a day. It never goes on the map.</p>
         </div>
       </main>
     );
@@ -168,25 +173,28 @@ export default function ReportPage() {
     : 'Tap the map where the waste is.';
 
   return (
-    <main className="flex flex-1 flex-col pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <PageHeader title="Log waste" />
-
-      <div className="mx-5 flex flex-1 flex-col gap-3">
-        <section aria-label="Photo" className="relative h-[26dvh] min-h-44 overflow-hidden rounded-xl bg-rule">
+    <main className="flex min-h-dvh flex-1 flex-col">
+        <section aria-label="Photo" className="relative h-[36dvh] min-h-56 shrink-0 bg-rule">
           {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview, never stored or shown elsewhere */}
           <img src={preview} alt="Preview of your photo" className="size-full object-cover" />
-          <PhotoButton className="absolute! bottom-2.5 right-2.5 flex h-11 items-center rounded-full border border-ink bg-card px-4 text-sm font-semibold" onPhoto={(f) => { setPhoto(f); setError(null); startFresh(); }}>Retake</PhotoButton>
+          <div className="absolute inset-x-5 top-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between">
+            {CLOSE}
+            <PhotoButton className={PILL} onPhoto={(f) => { setPhoto(f); setError(null); startFresh(); }}>Retake</PhotoButton>
+          </div>
         </section>
 
-        <section aria-label="Place" className="flex flex-col gap-1">
-          <PickMap value={point ?? null} start={loc.lastSeen} onPick={(p) => { setPin(p); }} className="mb-1 h-44 overflow-hidden rounded-xl border border-rule" />
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p role="status" className="font-semibold">{where}</p>
-              <p className="text-sm text-quiet">{mapHelp}</p>
-            </div>
+      <div className="relative -mt-9 flex flex-1 flex-col gap-4 rounded-t-[36px] bg-card px-5 pb-[max(1.125rem,env(safe-area-inset-bottom))] pt-6 shadow-[0_-10px_34px_rgba(0,0,0,0.14)]">
+        <div className="text-[clamp(30px,9.5vw,40px)] font-bold leading-none tracking-[-0.045em]">
+          <h1>Log waste</h1>
+          <p role="status" className="text-quiet">{where}</p>
+        </div>
+
+        <section aria-label="Place" className="flex flex-col gap-2">
+          <PickMap value={point ?? null} start={loc.lastSeen} onPick={(p) => { setPin(p); }} className="h-40 overflow-hidden rounded-3xl bg-rule" />
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-quiet">{mapHelp}</p>
             {(pin || loc.needsMap) && loc.source !== 'demo' && (
-              <button type="button" onClick={() => { setPin(null); loc.retry(); }} className={`h-11 shrink-0 rounded-lg border border-ink bg-card px-3 text-sm font-semibold ${FOCUS}`}>Find me again</button>
+              <button type="button" onClick={() => { setPin(null); loc.retry(); }} className={`h-11 shrink-0 rounded-full border border-ink bg-card px-4 text-sm font-semibold ${FOCUS}`}>Find me again</button>
             )}
           </div>
         </section>

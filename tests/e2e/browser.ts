@@ -32,27 +32,30 @@ export async function agreeToTerms(page: Page) {
 }
 
 export const resident = {
-  /** The words on the waste card, for example "Mostly clean" and "1 spot within a 5-minute walk". */
-  wasteCard: (page: Page) => page.locator('[data-level]').filter({ visible: true }),
+  /** The heading of the map, for example "Mostly clean" and "1 spot nearby". */
+  waste: (page: Page) => page.locator('[data-level]').filter({ visible: true }),
   /** Takes a photo with the camera button that is on screen: Log waste, Take photo, Log another or Retake. */
   takePhoto: (page: Page, name: 'Log waste' | 'Take photo' | 'Log another' | 'Retake') => page.locator('label', { hasText: name }).filter({ visible: true }).locator('input[type=file]').setInputFiles(PHOTO),
   placeFound: (page: Page) => expect(onScreen(page, 'Place found')).toBeVisible(),
   send: (page: Page) => button(page, 'Send').click(),
   sameOne: (page: Page) => button(page, 'Same one').click(),
   backToMap: (page: Page) => button(page, 'Back to the map').click(),
-  mySpots: (page: Page) => page.getByRole('list', { name: 'Your spots' }).getByRole('listitem'),
+  key: (page: Page) => page.getByRole('dialog', { name: 'What the marks mean' }),
+  openKey: (page: Page) => button(page, 'What the marks mean').click(),
+  mySpots: (page: Page) => page.getByRole('region', { name: 'Your spots' }).getByRole('listitem'),
   async sendFeedback(page: Page, about: string, comment: string) {
-    await page.getByLabel('What is it about?').selectOption({ label: about });
+    await page.getByText(about, { exact: true }).click();
     await page.getByLabel('Your comment').fill(comment);
     await button(page, 'Send').click();
   },
 };
 
 export const admin = {
-  /** From the resident map to the admin side. The shared build asks for the passcode here. */
+  /** From the resident map to the admin side, by the last row of About. The shared build asks for the passcode here. */
   async open(page: Page) {
-    await expect(resident.wasteCard(page)).toBeVisible(); // the map has loaded, so this phone's own sign-in is done
-    await button(page, 'Admin').click();
+    await expect(resident.waste(page)).toBeVisible(); // the map has loaded, so this phone's own sign-in is done
+    await page.getByRole('link', { name: 'About' }).filter({ visible: true }).click();
+    await button(page, 'Team sign-in').click();
   },
   backToMap: (page: Page) => button(page, 'Map').click(),
   tab: (page: Page, name: 'To check' | 'On the street') => button(page, new RegExp(`^${name}`)),

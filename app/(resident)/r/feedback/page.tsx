@@ -3,13 +3,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import type { FeedbackKind } from '@/lib/data/types';
-import { BTN_PRIMARY, BTN_SECONDARY, ErrorNote, FOCUS, PageHeader } from '@/components/resident/ui';
+import { BTN_PRIMARY, BTN_SECONDARY, BigTitle, NavBar, CARD, ErrorNote, FOCUS, NAV_SPACE, TopBar } from '@/components/resident/ui';
 import { isDataError } from '@/components/resident/helpers';
 import { useResident } from '@/components/resident/useResident';
 import { RULES } from '@/lib/rules/config';
 import { FEEDBACK_KINDS } from '@/lib/rules/feedback';
-
-const FIELD = `w-full rounded-[10px] border border-ink bg-card px-3.5 text-base ${FOCUS}`;
 
 function problem(e: unknown): string {
   if (isDataError(e) && e.code === 'rate_limited') return `You’ve sent ${RULES.feedbackPerHour} comments in the last hour. Try again a little later. Your comment is still here.`;
@@ -43,7 +41,7 @@ export default function FeedbackPage() {
     return (
       <main className="flex min-h-dvh flex-1 flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div role="status" className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
-          <h1 className="text-3xl font-bold">Thank you</h1>
+          <h1 className="display">Thank you</h1>
           <p>Our team will read it.</p>
         </div>
         <div className="flex flex-col gap-3">
@@ -55,25 +53,31 @@ export default function FeedbackPage() {
   }
 
   return (
-    <main className="flex flex-1 flex-col pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <PageHeader title="Send feedback" />
-      <form onSubmit={send} noValidate className="mx-5 flex flex-1 flex-col gap-4">
-        <p>WSTED gets better when neighbors tell us what they see.</p>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="feedback-kind" className="font-semibold">What is it about?</label>
-          <select id="feedback-kind" value={kind} onChange={(e) => setKind(e.target.value as FeedbackKind | '')} className={`${FIELD} h-[52px]`}>
-            <option value="">Choose one</option>
-            {FEEDBACK_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="feedback-text" className="font-semibold">Your comment</label>
-          <textarea id="feedback-text" value={text} maxLength={RULES.feedbackMaxLength} onChange={(e) => setText(e.target.value)} aria-describedby="feedback-note" className={`${FIELD} min-h-44 py-3`} />
+    <main className={`flex min-h-dvh flex-1 flex-col ${NAV_SPACE}`}>
+      <TopBar />
+      <form onSubmit={send} noValidate className="flex flex-1 flex-col gap-3.5 px-5 pt-4">
+        <BigTitle second={<span className="text-[0.86em]">Tell us what you see</span>}>Feedback</BigTitle>
+        <fieldset className={`${CARD} mt-1 overflow-hidden`}>
+          <legend className="sr-only">What is it about?</legend>
+          {FEEDBACK_KINDS.map((k) => (
+            <label key={k.value} className="group flex min-h-12 cursor-pointer items-center justify-between gap-3 pl-[18px] has-checked:font-bold has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 has-focus-visible:outline-ink">
+              <input type="radio" name="kind" value={k.value} checked={kind === k.value} onChange={() => setKind(k.value)} className="sr-only" />
+              <span className="flex min-h-12 flex-1 items-center justify-between gap-3 border-t border-rule py-2 pr-[18px] text-[17px] leading-snug tracking-tight group-first-of-type:border-t-0">
+                {k.label}
+                {kind === k.value && <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="flex flex-1 flex-col gap-3">
+          <label htmlFor="feedback-text" className="sr-only">Your comment</label>
+          <textarea id="feedback-text" value={text} maxLength={RULES.feedbackMaxLength} onChange={(e) => setText(e.target.value)} aria-describedby="feedback-note" placeholder="Your comment" className={`${CARD} min-h-32 w-full flex-1 border border-quiet/60 px-[18px] py-4 text-[17px] placeholder:text-quiet ${FOCUS}`} />
           <p id="feedback-note" className="text-sm text-quiet">Our team reads these. We can’t reply here, so please leave out personal details.</p>
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}
-        <button type="submit" disabled={busy || !store} className={`${BTN_PRIMARY} ${FOCUS} mt-auto shrink-0`}>{busy ? 'Sending…' : 'Send'}</button>
+        <button type="submit" disabled={busy || !store} className={`${BTN_PRIMARY} ${FOCUS} shrink-0`}>{busy ? 'Sending…' : 'Send'}</button>
       </form>
+      <NavBar current="feedback" />
     </main>
   );
 }
