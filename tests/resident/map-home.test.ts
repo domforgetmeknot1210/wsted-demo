@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The resident map screen: the waste card, the key and the card for a tapped mark. The map itself is a stand-in.
+// The resident map screen: the heading, the key and the card for a tapped mark. The map itself is a stand-in.
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,6 @@ import type { Bounds, Point, PublicTag } from '@/lib/data/types';
 
 const at = vi.hoisted(() => ({ tags: [] as unknown[], here: null as unknown, fail: false, map: {} as Record<string, unknown> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/components/AdminButton', () => ({ AdminButton: () => null }));
 vi.mock('@/components/resident/useLocation', () => ({ useLocation: () => ({ point: at.here, locate: () => {} }) }));
 vi.mock('@/components/resident/useResident', () => {
   const store = { subscribe: () => () => {}, listPublicMap: async () => { if (at.fail) throw new Error('offline'); return { tags: at.tags, dropoffs: [] }; } };
@@ -26,21 +25,26 @@ async function open(tags: PublicTag[], here: Point | null) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
   root.render(createElement(Page));
 }
+// jsdom has no dialogs that open.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
 afterEach(() => { root.unmount(); document.body.innerHTML = ''; });
 const level = () => document.querySelector('[data-level]')?.getAttribute('data-level');
+const openKey = () => (at.map.onKey as () => void)();
+const keyNames = () => [...document.querySelectorAll('dialog li b')].map((l) => l.textContent);
 const tap = (id: string) => (at.map.onSelect as (id: string) => void)(id);
 
 describe('resident map', () => {
   it('names the marks in the key: waste, steer clear, cleaned, drop-off', async () => {
     await open([], HERE); await until(() => level() === '0');
-    const key = document.querySelector('[aria-label="What the marks mean"]')!;
-    expect([...key.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['Waste', 'Steer clear', 'Cleaned', 'Drop-off']);
-    expect(text()).toContain('All clear near you'); expect(text()).toContain('No spots within a 5-minute walk');
-    expect(text()).not.toContain('Test spot');
+    expect(document.querySelector('h1')!.textContent).toBe('All clear No spots nearby');
+    expect(document.querySelector('dialog')).toBeNull();
+    openKey(); await until(() => document.querySelector('dialog'));
+    expect(keyNames()).toEqual(['Waste', 'Steer clear', 'Cleaned', 'Drop-off']);
+    expect(text()).toContain('Nearby means within a 5-minute walk of you.');
   });
   it('says how much waste is a short walk away', async () => {
     await open(Array.from({ length: 10 }, (_, i) => spot(i)), HERE); await until(() => level() === '3');
-    expect(text()).toContain('Heavy waste here'); expect(text()).toContain('10 spots within a 5-minute walk');
+    expect(document.querySelector('h1')!.textContent).toBe('Heavy waste 10 spots nearby');
   });
   it('counts the map on screen when the phone is somewhere else, and says nothing before it knows', async () => {
     await open([spot(1)], { lat: 40.65, lng: -73.7 });
@@ -48,7 +52,7 @@ describe('resident map', () => {
     expect(level()).toBeUndefined();
     const view: Bounds = { north: 40.72, south: 40.71, east: -73.95, west: -73.96 };
     (at.map.onView as (b: Bounds) => void)(view);
-    await until(() => /1 spot on this part of the map/.test(text()));
+    await until(() => /1 spot in view/.test(text()));
     expect(level()).toBe('1');
   });
   it('never says "all clear" when the map could not load', async () => {
@@ -62,10 +66,19 @@ describe('resident map', () => {
   it('explains each kind of mark when tapped, and shows a key line for tests only when there are some', async () => {
     await open([spot(1, { steerClear: true, stillThereAt: new Date(Date.now() - 40 * 60_000).toISOString() }), spot(2, { test: true })], HERE);
     await until(() => level() === '1');
-    expect(text()).toContain('Test spot, not real waste');
-    expect(at.map.raised).toBe(true);
+    openKey(); await until(() => document.querySelector('dialog'));
+    expect(keyNames()).toContain('Test spot');
     tap('t1'); await until(() => /Logged 2 h ago, still there 40 min ago/.test(text()));
+    expect(document.querySelector('h2')!.textContent).toMatch(/^Steer clear /);
     tap('t2'); await until(() => /Not real waste\. Not in the count\./.test(text()));
-    tap('park-domino'); await until(() => /Drop-off at River St, by the water/.test(text()));
+    tap('park-domino'); await until(() => /Drop-off.*River St, by the water/.test(text()));
+    document.querySelector<HTMLButtonElement>('button[aria-label=Close]')!.click();
+    await until(() => !/River St/.test(text()));
+  });
+  it('links to About and the other two main screens, and has no way in to admin', async () => {
+    await open([], HERE); await until(() => level() === '0');
+    expect([...document.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/r/about', '/r', '/r/reports', '/r/feedback']);
+    expect(document.querySelector('nav [aria-current=page]')!.textContent).toBe('Map');
+    expect(text()).not.toMatch(/admin|sign-in/i);
   });
 });

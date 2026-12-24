@@ -7,7 +7,7 @@ import type { Dropoff, Point, Tag, Zone } from '@/lib/data/types';
 import { NEIGHBORHOOD_VIEW } from '@/lib/geo/neighborhood';
 import { MAP_STYLE, MAP_WORKER_URL, TAG_COLOR, TAG_RING_KINDS, dropoffIcon, prefersReducedMotion, tagFeatureCollection, TAG_STROKE_COLOR, TAG_STROKE_WIDTH } from '@/lib/ui/map';
 import { isTest } from '@/lib/rules/spots';
-import { SPOT_RADIUS } from '@/lib/ui/spots';
+import { MARK_RADIUS, SPOT_MARKS, markIcon, spotMark } from '@/lib/ui/spots';
 import { TOKENS } from '@/lib/ui/tokens';
 import { boundsFromCorners, isBox, isDispatchable, normalizeRect, tagsInBounds, type PxPoint, type Rect } from './helpers';
 
@@ -22,14 +22,17 @@ type Props = {
   onSelect: (ids: string[], mode: SelectMode) => void;
   /** The map moves here when it changes. */
   focus?: Point;
-  /** Draw each spot by the admin's ratings, as on the resident map, instead of by its age. */
+  /** Draw each spot by the admin's ratings, as on the resident map, instead of by its age. Set once, when the map opens. */
   byRating?: boolean;
+  /** Pixels at the left that a panel covers, so the middle of the map is the middle of what shows. */
+  coveredLeft?: number;
   className?: string;
 };
 
-/** Orange with a hollow centre for hard to clean, grey for a test, black for the rest; bigger for more waste. */
+/** The same marks as on the resident map. */
 function ratingLook(t: Tag) {
-  return { kind: isTest(t) ? 'cleaned' : t.cleaning === 'hard' ? 'overdue' : 'new', radius: SPOT_RADIUS[t.size ?? 'small'], opacity: 1 };
+  const kind = spotMark({ ...t, steerClear: t.cleaning === 'hard', test: isTest(t) });
+  return { kind, radius: MARK_RADIUS[kind], opacity: 1 };
 }
 
 /** The shared tag look (kind, age radius, 24 h fade) plus what only the admin map needs. */
@@ -51,7 +54,7 @@ const zoneFeatures = (zones: Zone[]) => ({
   features: zones.map((z) => ({ type: 'Feature' as const, properties: { name: z.name }, geometry: { type: 'Polygon' as const, coordinates: [z.polygon] } })),
 });
 
-export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, focus, byRating = false, className }: Props) {
+export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, focus, byRating = false, coveredLeft = 0, className }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const ready = useRef(false);
@@ -73,6 +76,21 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
       m.addSource('tags', { type: 'geojson', data: tagFeatures(t, n, new Set(s), latest.current.byRating) });
       m.addSource('dropoffs', { type: 'geojson', data: dropoffFeatures(d) });
       m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': TOKENS.ink, 'line-opacity': 0.25, 'line-width': 1, 'line-dasharray': [3, 3] } });
+      const pick = (id: string) => latest.current.onSelect([id], 'toggle');
+      m.on('mouseenter', 'tags', () => { m.getCanvas().style.cursor = 'pointer'; });
+      m.on('mouseleave', 'tags', () => { m.getCanvas().style.cursor = ''; });
+      m.on('click', 'tags', (e) => {
+        if (e.originalEvent.shiftKey) return;
+        const f = e.features?.find((x) => x.properties?.pickable);
+        if (f) pick(String(f.properties.id));
+      });
+      if (latest.current.byRating) {
+        for (const mark of SPOT_MARKS) m.addImage(mark, markIcon(mark), { pixelRatio: 2 });
+        m.addLayer({ id: 'tags-selected', type: 'circle', source: 'tags', filter: ['==', ['get', 'selected'], true], paint: { 'circle-radius': ['+', ['get', 'radius'], 8], 'circle-color': TOKENS.card, 'circle-opacity': 0.85, 'circle-stroke-color': TOKENS.ink, 'circle-stroke-width': 2 } });
+        m.addLayer({ id: 'tags', type: 'symbol', source: 'tags', layout: { 'icon-image': ['get', 'kind'] as unknown as string, 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+        ready.current = true;
+        return;
+      }
       const color = TAG_COLOR;
       m.addLayer({ id: 'tags-pulse', type: 'circle', source: 'tags', filter: ['!=', ['get', 'kind'], 'cleaned'], paint: { 'circle-radius': ['get', 'radius'], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': color, 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.5 } });
       m.addLayer({ id: 'tags', type: 'circle', source: 'tags', paint: { 'circle-radius': ['get', 'radius'], 'circle-color': color, 'circle-opacity': ['get', 'opacity'], 'circle-stroke-color': TAG_STROKE_COLOR, 'circle-stroke-width': TAG_STROKE_WIDTH, 'circle-stroke-opacity': ['get', 'opacity'] } });
@@ -87,14 +105,6 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
         'icon-image': ['match', ['get', 'status'], 'full', 'drop-full', 'out_of_service', 'drop-out', 'drop-available'] as unknown as string, 'icon-allow-overlap': true,
       } });
       ready.current = true;
-
-      m.on('mouseenter', 'tags', () => { m.getCanvas().style.cursor = 'pointer'; });
-      m.on('mouseleave', 'tags', () => { m.getCanvas().style.cursor = ''; });
-      m.on('click', 'tags', (e) => {
-        if (e.originalEvent.shiftKey) return;
-        const f = e.features?.find((x) => x.properties?.pickable);
-        if (f) latest.current.onSelect([String(f.properties.id)], 'toggle');
-      });
 
       if (prefersReducedMotion()) { m.setLayoutProperty('tags-pulse', 'visibility', 'none'); return; }
       let last = 0;
@@ -162,6 +172,8 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
     (m.getSource('zones') as GeoJSONSource | undefined)?.setData(zoneFeatures(zones));
   }, [tags, dropoffs, zones, now, selected, byRating]);
 
+  useEffect(() => { map.current?.setPadding({ top: 0, bottom: 0, right: 0, left: coveredLeft }); }, [coveredLeft]);
+
   const lat = focus?.lat, lng = focus?.lng;
   useEffect(() => {
     if (lat === undefined || lng === undefined) return;
@@ -172,7 +184,7 @@ export function AdminMap({ tags, dropoffs, zones = [], now, selected, onSelect, 
   // MapLibre sets position: relative on its container, so positioning goes on this wrapper.
   return (
     <div className={className}>
-      <div ref={el} className="h-full w-full" role="region" aria-label="Map of Williamsburg and Greenpoint with tags and drop-offs. Click a tag to select it, or shift-drag to select several." />
+      <div ref={el} className="h-full w-full" role="region" aria-label={byRating ? 'Map of logged waste. Tap a mark to pick its spot.' : 'Map of Williamsburg and Greenpoint with tags and drop-offs. Click a tag to select it, or shift-drag to select several.'} />
       {box && (
         <span
           aria-hidden

@@ -27,17 +27,17 @@ export function TestSpotsSwitch({ store }: { store: DataStore }) {
   const on = !!now?.shown;
   const many = now ? `${now.count} test ${now.count === 1 ? 'spot' : 'spots'} ${on ? 'showing' : 'hidden'}` : '';
   return (
-    <div className="mb-2 rounded-xl border border-ink px-3 py-2">
+    <div className="px-3 pb-1">
       <div className="flex min-h-11 items-center justify-between gap-3">
-        <span id="test-spots" className="text-lg font-bold">Show test spots</span>
+        <span id="test-spots" className="text-[17px] font-semibold tracking-tight">Show test spots</span>
         <button type="button" role="switch" aria-checked={on} aria-labelledby="test-spots" disabled={!now || busy} onClick={flip}
           className="flex h-11 items-center rounded-full disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
-          <span aria-hidden="true" className={`flex h-8 w-14 items-center rounded-full border-2 border-ink px-1 ${on ? 'justify-end bg-brand' : 'bg-card'}`}><span className="size-5 rounded-full bg-ink" /></span>
+          <span aria-hidden="true" className={`flex h-8 w-14 items-center rounded-full border-2 border-ink px-1 ${on ? 'justify-end bg-ink' : 'bg-card'}`}><span className={`size-5 rounded-full ${on ? 'bg-card' : 'bg-ink'}`} /></span>
         </button>
       </div>
       {now && (
         <>
-          <p className="font-semibold">{on ? 'On for everyone.' : 'Off for everyone.'}</p>
+          <p className="text-sm font-semibold">{on ? 'On for everyone.' : 'Off for everyone.'}</p>
           <p className="text-sm text-quiet">{on ? 'Every map shows them as dashed grey rings. They’re never in the count.' : 'Only real spots are on the map. People still see their own tests on their own phone.'}</p>
           <p className="py-1 text-sm font-semibold">{many}</p>
         </>

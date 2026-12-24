@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react';
 import type { DataStore } from '@/lib/data/DataStore';
 
-/** The reporter's photo. The server deletes photos after a day, so an older spot has none. */
-export function BeforePhoto({ store, tagId }: { store: DataStore; tagId: string }) {
+/** The reporter's photo. The server deletes photos after a day, so an older spot has none. `optional`: leave no gap then. */
+export function BeforePhoto({ store, tagId, className, optional = false }: { store: DataStore; tagId: string; className: string; optional?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'none'>('loading');
 
@@ -20,10 +20,11 @@ export function BeforePhoto({ store, tagId }: { store: DataStore; tagId: string 
 
   if (state === 'ready' && url) {
     // eslint-disable-next-line @next/next/no-img-element -- a blob: object URL, not an optimisable asset
-    return <img src={url} alt="Before photo from the reporter" className="aspect-[4/3] w-full rounded-lg border border-rule object-cover" />;
+    return <img src={url} alt="Before photo from the reporter" className={`w-full bg-rule object-cover ${className}`} />;
   }
+  if (optional) return null;
   return (
-    <div className="label flex aspect-[4/3] w-full items-center justify-center rounded-lg border border-dashed border-rule">
+    <div className={`flex w-full items-center justify-center bg-rule text-sm text-quiet ${className}`}>
       {state === 'loading' ? 'Loading photo…' : 'No photo'}
     </div>
   );

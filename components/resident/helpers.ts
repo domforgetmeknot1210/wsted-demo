@@ -3,7 +3,9 @@ import type { AppNotification, Dropoff, Point, PublicTag, Tag, TagSize, TagSurfa
 import type { MyReport } from '@/lib/data/DataStore';
 import { DataError } from '@/lib/data/errors';
 import { RULES } from '@/lib/rules/config';
-import { distanceM } from '@/lib/rules/geo';
+import { withGreenpoint } from '@/lib/geo/neighborhood';
+import { ZONES } from '@/lib/geo/williamsburg';
+import { distanceM, reportZone } from '@/lib/rules/geo';
 import { SIZE_WORDS, SURFACE_WORDS } from '@/lib/ui/status';
 
 // ---------- time ----------
@@ -104,6 +106,22 @@ export function spotLines(tag: PublicTag, now: string): { title: string; line: s
   if (tag.status === 'cleaned') return { title, line: tag.cleanedAt ? `Cleaned ${formatAgo(tag.cleanedAt, now)}` : 'Cleaned' };
   if (tag.steerClear) return { title: 'Steer clear', line: tag.stillThereAt ? `${title}, still there ${formatAgo(tag.stillThereAt, now)}` : title };
   return { title, line: tag.stillThereAt ? `Still there, checked ${formatAgo(tag.stillThereAt, now)}` : 'No update since' };
+}
+
+/** The part of the neighborhood a place is in, such as "North Side". */
+export const placeName = (p: Point): string => reportZone(p, withGreenpoint(ZONES))?.name ?? '';
+
+/** The big words on the card for a tapped spot. */
+export function spotTitle(tag: PublicTag): string {
+  if (tag.test) return 'Test spot';
+  if (tag.status === 'cleaned') return 'Cleaned';
+  return tag.steerClear ? 'Steer clear' : 'Waste';
+}
+
+/** What an admin rated it, in plain words, or '' for a spot nobody has rated. */
+export function spotAbout(tag: PublicTag): string {
+  if (!tag.size || tag.test || tag.status === 'cleaned') return '';
+  return tag.steerClear ? `${SIZE_WORDS[tag.size]}, hard to clean` : SIZE_WORDS[tag.size];
 }
 
 /** The hourly limit, with the time the next one can go when it is known. */

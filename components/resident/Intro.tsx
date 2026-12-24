@@ -2,20 +2,19 @@
 // The page after Enter: what WSTED is, how it works, what it won't do, and the terms. Every promise here must be true of the
 // app (checked Dec 22, again after Dom's edits that night); change the words when the app changes.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { TERMS } from '@/lib/rules/terms';
 
-const STUDIO = 'https://itsthewaterboys.com';
+export const STUDIO = 'https://itsthewaterboys.com';
 const RING = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-card';
-const BAR = `flex h-[60px] w-full shrink-0 items-center justify-center rounded-[10px] bg-card text-lg font-semibold text-ink disabled:opacity-45 ${RING}`;
+const BAR = `flex h-[60px] w-full shrink-0 items-center justify-center rounded-full bg-card text-lg font-semibold text-ink disabled:opacity-45 ${RING}`;
 
-const STEPS = [
+export const STEPS = [
   'Take a photo of the waste.',
   'Check the spot and send it.',
   'It goes on the public map right away, and our team checks it.',
 ];
 // "Personal" matters: the places and times of waste are public, and may later go to 311 or a waste company.
-const WONT = [
+export const WONT = [
   'Track where you go. We only save the spots you log.',
   'Sell your personal data.',
   'Make your photo public. Only our team can see it.',
@@ -56,8 +55,8 @@ function Terms({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** With `onAgree`: the first visit, with the box to tick. Without: the same page again, opened from About. */
-export function Intro({ onAgree }: { onAgree?: () => void }) {
+/** The first visit, with the box to tick. About (About.tsx) tells the same story later on. */
+export function Intro({ onAgree }: { onAgree: () => void }) {
   const [agreed, setAgreed] = useState(false);
   const [terms, setTerms] = useState(false);
   if (terms) return <Terms onBack={() => setTerms(false)} />;
@@ -79,23 +78,14 @@ export function Intro({ onAgree }: { onAgree?: () => void }) {
       </ul>
 
       <div className="mt-auto flex flex-col pt-5">
-        {onAgree ? (
-          <>
-            <div className="mb-2 flex items-center">
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 whitespace-nowrap pr-1.5">
-                <input type="checkbox" aria-label="I agree to the terms" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className={`size-6 shrink-0 accent-brand ${RING}`} />
-                I agree to the
-              </label>
-              {termsLink('terms')}
-            </div>
-            <button type="button" disabled={!agreed} onClick={onAgree} className={BAR}>Continue</button>
-          </>
-        ) : (
-          <>
-            <div className="mb-2">{termsLink('Read the terms')}</div>
-            <Link href="/r" className={BAR}>Back to the map</Link>
-          </>
-        )}
+        <div className="mb-2 flex items-center">
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 whitespace-nowrap pr-1.5">
+            <input type="checkbox" aria-label="I agree to the terms" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className={`size-6 shrink-0 accent-card ${RING}`} />
+            I agree to the
+          </label>
+          {termsLink('terms')}
+        </div>
+        <button type="button" disabled={!agreed} onClick={onAgree} className={BAR}>Continue</button>
         <a href={STUDIO} target="_blank" rel="noopener" className={`mx-auto mt-3 flex min-h-11 items-center gap-2.5 text-sm ${RING}`}>
           <span aria-hidden="true" className="wb-mark h-[29px] w-[35px]" />
           <span>Made by <span className="underline underline-offset-4">the WaterBoys</span></span>

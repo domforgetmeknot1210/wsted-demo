@@ -10,13 +10,13 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onClos
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); cancel.current?.focus(); }, []);
 
   return (
-    <dialog ref={dialog} onClose={onClose} aria-labelledby="confirm-title" aria-describedby="confirm-text" className="m-auto w-[min(24rem,calc(100vw-2.5rem))] rounded-xl border border-ink bg-card p-5 text-left text-ink backdrop:bg-ink/50">
+    <dialog ref={dialog} onClose={onClose} aria-labelledby="confirm-title" aria-describedby="confirm-text" className="m-auto w-[min(24rem,calc(100vw-2.5rem))] rounded-[34px] bg-card p-6 text-left text-ink backdrop:bg-ink/40">
       <div className="flex flex-col gap-3">
-        <h2 id="confirm-title" className="text-lg font-semibold">{title}</h2>
+        <h2 id="confirm-title" className="text-[26px] font-bold leading-tight tracking-[-0.04em]">{title}</h2>
         <p id="confirm-text" className="text-sm text-quiet">{children}</p>
-        <div className="flex gap-2">
-          <button ref={cancel} type="button" onClick={onClose} className="h-11 flex-1 rounded-lg border border-ink bg-card text-sm font-semibold">Cancel</button>
-          <button type="button" onClick={onConfirm} className="h-11 flex-1 rounded-lg border-2 border-action-edge bg-action text-sm font-semibold text-on-action">{confirmLabel}</button>
+        <div className="mt-1 flex gap-2.5">
+          <button ref={cancel} type="button" onClick={onClose} className="h-[50px] flex-1 rounded-full bg-ink/10 font-semibold">Cancel</button>
+          <button type="button" onClick={onConfirm} className="h-[50px] flex-1 rounded-full bg-action font-semibold text-on-action">{confirmLabel}</button>
         </div>
       </div>
     </dialog>

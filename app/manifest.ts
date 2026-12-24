@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     display: 'standalone',
     background_color: '#000000', // matches the opening screen, so launch doesn't flash light first
-    theme_color: '#FDBD3F',
+    theme_color: '#F4F4F6',
     // The WSTED mark on brand yellow, with room around it so round icons (Android "maskable") never cut it.
     // iPhones use app/apple-icon.png instead.
     icons: (['any', 'maskable'] as const).flatMap((purpose) => [192, 512].map((s) => (

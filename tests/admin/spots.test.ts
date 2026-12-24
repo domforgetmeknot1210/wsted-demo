@@ -88,6 +88,19 @@ describe('admin lists', () => {
     await press('On the street 1'); await until(() => /Test spot, not in the count/.test(text()));
   });
 
+  it('shows one spot at a time, and Skip moves on to the next', async () => {
+    const { default: Page } = await import('@/app/(admin)/admin/page');
+    show(createElement(Page));
+    await until(() => button('Skip'));
+    const [oldest, next] = (await store.listTags()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    expect(document.querySelectorAll('li')).toHaveLength(1);
+    await press('Skip'); await press('Approve'); await until(() => button('To check 1'));
+    const after = await store.listTags();
+    expect(after.find((t) => t.id === next.id)!.checkedAt).toBeTruthy();
+    expect(after.find((t) => t.id === oldest.id)!.checkedAt).toBeFalsy();
+    expect(button('Skip')).toBeUndefined(); // nothing to skip to
+  });
+
   it('says so when someone else closed the spot first', async () => {
     const { default: Page } = await import('@/app/(admin)/admin/page');
     show(createElement(Page));
@@ -107,13 +120,14 @@ describe('admin lists', () => {
   });
 });
 
-describe('the lock on the map', () => {
+describe('Team sign-in on the About page', () => {
   it('asks for the passcode when the server wants one, then opens admin', async () => {
-    const { AdminButton } = await import('@/components/AdminButton');
     const signIn = vi.spyOn(store, 'signInAs').mockRejectedValueOnce(new DataError('passcode_required', 'locked'));
     const unlock = vi.spyOn(store, 'unlockTeam').mockRejectedValueOnce(new DataError('passcode_wrong', 'That passcode is not right.'));
-    show(createElement(AdminButton, { store }));
-    await press('Admin'); await until(() => /Admin passcode/.test(text()));
+    const { About } = await import('@/components/resident/About');
+    show(createElement(About));
+    await until(() => button('Team sign-in') && !button('Team sign-in')!.disabled);
+    await press('Team sign-in'); await until(() => /Admin passcode/.test(text()));
     expect(router.push).not.toHaveBeenCalled();
     const type = (v: string) => { const i = document.querySelector<HTMLInputElement>('#team-passcode')!; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); };
     type('nope'); await press('Open admin'); await until(() => /not right/.test(text()));

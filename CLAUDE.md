@@ -38,11 +38,13 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 
 ## Design rules
 
-- WSTED yellow and black (the WSTED design system): ground `#F2F2F0`, card `#FFFFFF`, ink `#000000`, yellow `#FDBD3F` for the brand band, primary actions (with a black edge) and active states, orange `#C2410C` only for what needs care: overdue, a spot to steer clear of, and the top waste level. Yellow is a fill: never white on yellow, never yellow text.
-- Instrument Sans for interface text and labels (labels 12px semibold uppercase), Space Mono for counts and timestamps.
-- Tag mark: abstract WSTED mark that pulses and grows with age (black new, yellow aging with an ink edge, orange overdue). Drop-off: square, filled when full. On the resident map (`lib/ui/spots.ts`): waste is a black dot that grows with the admin's size rating, a spot rated hard to clean is orange with a `!`, a cleaned one is the WB monogram in black on a yellow disc (never recolour the monogram), a test is a dashed grey ring.
+- White and black, clean and layered (Dom, Dec 24), on resident and admin screens alike. Colors are in `app/globals.css` and `lib/ui/tokens.ts`: ground `#F4F4F6`, white cards with 28 px corners and a soft shadow, black round-ended primary buttons, grey `#5E5E63` for second lines. Yellow `#FDBD3F` appears on the cleaned mark only, never as text. No orange: what needs care says so in words, with a `!`. The parked crew screens have not been redrawn.
+- Headings are large (`.display`): a black line, then a grey one. Maps fill their screen or a rounded card, and everything else floats on them. A frosted bar at the bottom (`Bar` in `components/resident/ui.tsx`) holds the main pages: Map, My spots and Feedback for residents; Spots, Feedback, Live log and Heat maps for admins. About is top right for residents, and Team sign-in is its last row.
+- Admin, Spots: one spot to check at a time, real ones before tests. From 1024 px wide the map fills the window and the list is a panel on it.
+- Instrument Sans for all text, with tabular figures for times and counts in tables.
+- On the resident and admin maps (`lib/ui/spots.ts`): waste is a black dot that grows with the admin's size rating, a spot rated hard to clean is a white disc with a black ring and a `!`, a cleaned one is the WB monogram in black on a yellow disc (never recolour the monogram), a test is a dashed grey ring, a drop-off is a square. The key opens from the `?`.
 - Touch targets at least 44 px. Text contrast WCAG AA. Status never shown by color alone.
-- The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits on the yellow band of the home header.
+- The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits top left on the main screens.
 
 ## Working style
 

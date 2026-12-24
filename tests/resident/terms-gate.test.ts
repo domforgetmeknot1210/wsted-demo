@@ -102,11 +102,12 @@ describe('the intro page', () => {
 });
 
 describe('the feedback form', () => {
-  const type = (el: HTMLSelectElement | HTMLTextAreaElement, value: string) => {
+  const type = (el: HTMLTextAreaElement, value: string) => {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
-    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
   };
   const field = <T extends Element>(id: string) => document.querySelector<T>(`#${id}`)!;
+  const choose = (kind: string) => document.querySelector<HTMLInputElement>(`input[name=kind][value=${kind}]`)!.click();
   async function openForm() {
     const { default: Page } = await import('@/app/(resident)/r/feedback/page');
     root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -119,7 +120,7 @@ describe('the feedback form', () => {
     button('Send')!.click();
     await until(() => text().includes('Choose what it’s about'));
     expect(send).not.toHaveBeenCalled();
-    type(field<HTMLSelectElement>('feedback-kind'), 'idea');
+    choose('idea');
     type(field<HTMLTextAreaElement>('feedback-text'), 'More bins please');
     button('Send')!.click();
     await until(() => text().includes('Thank you'));
@@ -128,7 +129,7 @@ describe('the feedback form', () => {
   it('keeps the comment when it cannot be saved', async () => {
     vi.spyOn(store, 'sendFeedback').mockRejectedValue(new Error('no table'));
     await openForm();
-    type(field<HTMLSelectElement>('feedback-kind'), 'broken');
+    choose('broken');
     type(field<HTMLTextAreaElement>('feedback-text'), 'Map is blank');
     button('Send')!.click();
     await until(() => text().includes('couldn’t save your comment'));

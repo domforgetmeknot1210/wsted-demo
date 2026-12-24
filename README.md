@@ -35,7 +35,7 @@ cp .env.example .env.local     # NEXT_PUBLIC_DATA=local needs nothing else
 pnpm dev                       # http://localhost:3000
 ```
 
-Open `/`, press Enter and agree to the terms. The browser-only build loads its sample data on the first visit. The lock on the map opens the admin side. Full setup, including Supabase: [docs/SETUP.md](docs/SETUP.md).
+Open `/`, press Enter and agree to the terms. The browser-only build loads its sample data on the first visit. **Team sign-in**, at the foot of About, opens the admin side. Full setup, including Supabase: [docs/SETUP.md](docs/SETUP.md).
 
 ## Docs
 

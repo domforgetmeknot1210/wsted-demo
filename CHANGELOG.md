@@ -6,6 +6,29 @@ What changed in each version, newest first. Based on [Keep a Changelog](https://
 - **Headings:** New, Improved, Fixed, and For admins. The For admins part is never shown to residents.
 - **Words:** plain, for neighbors. Security work is only ever "Security updates".
 
+## 1.2 (not live yet)
+
+A new look: black on white, with bigger words and more room for the map.
+
+### New
+
+- A bar at the bottom takes you between Map, My spots and Feedback.
+- Tap a spot to see where it is, how big it is and when it was logged.
+- My spots counts what's still on the street and what's been cleaned.
+- About has a page of its own, at the top right.
+
+### Improved
+
+- The map fills the screen, and the key is behind the ? button.
+- Spots to steer clear of have a white mark with a !. Yellow now only means cleaned.
+
+### For admins
+
+- Admin opens from Team sign-in, at the foot of About. The passcode is the same.
+- Admin has the new look too, with a bar for Spots, Feedback, Live log and Heat maps. Settings is under More.
+- To check shows one spot at a time, real ones first. Skip moves on to the next, and Where shows it on the map.
+- On a computer, the map fills the window.
+
 ## 1.1 (not live yet)
 
 This update makes logging a spot more dependable when your signal isn't.

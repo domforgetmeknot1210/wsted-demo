@@ -8,16 +8,16 @@ A resident and an admin, side by side: two tabs on one laptop, or a phone and a 
 
 | # | Who | Do | Viewer sees | Stories |
 | --- | --- | --- | --- | --- |
-| 1 | Resident | **Enter**, tick the terms, **Continue** | The map, and "All clear near you" | R4 |
+| 1 | Resident | **Enter**, tick the terms, **Continue** | The map, and "All clear" | R4 |
 | 2 | Resident | **Log waste**, take a photo, wait for "Place found", **Send** | "Spot logged" | R1 |
-| 3 | Resident | **Log another** at the same spot, tap **Same one**, **Back to the map** | "Already reported nearby", then "Counted". The map says 1 spot, not 2, and never shows the photo | R3, R4 |
+| 3 | Resident | **Log another** at the same spot, tap **Same one**, **Back to the map** | "Already reported nearby", then "Counted". The map says 1 spot nearby, not 2, and never shows the photo | R3, R4 |
 | 4 | Resident | Open **My spots** | The spot, marked Open | R5 |
-| 5 | Admin | Tap the lock on the map (passcode on the live app). In **To check**, pick **Large** and **Hard**, then **Approve** | The photo; the spot leaves the list; My spots now says Large | A5 |
+| 5 | Admin | Open **About**, then **Team sign-in** at the bottom (passcode on the live app). In **To check**, pick **Large** and **Hard**, then **Approve** | The photo; the spot leaves the list; My spots now says Large | A5 |
 | 6 | Admin | **On the street**, then **Still there** | "Still there just now", on the resident's screen too | A1, R5 |
 | 7 | Admin | **Cleaned up** | The resident gets "One of your spots was cleaned"; the map is clear again | A1, R5 |
-| 8 | Admin | **More**, turn **Show test spots** on, then off | Dashed grey rings on every map; the count does not move | A1, R4 |
-| 9 | Both | Resident: **Feedback**, write one, **Send**. Admin: **More**, **Feedback**, **Mark done** | The comment arrives on the admin side | |
-| 10 | Admin | **More**, **Live log**; then **Heat maps** and **Export CSV** | 1 real report, 1 cleaned; one cell on the heat map; the CSV lists the spot with its rating | A1, A3, A4, A8 |
+| 8 | Both | Resident: open the **?** on the map. Admin: **More**, turn **Show test spots** on, then off | Dashed grey rings on every map, and a line for them in the key; the count does not move | A1, R4 |
+| 9 | Both | Resident: **Feedback**, write one, **Send**. Admin: **Feedback**, **Mark done** | The comment arrives on the admin side | |
+| 10 | Admin | **Live log**; then **Heat maps** and **Export CSV** | 1 real report, 1 cleaned; one cell on the heat map; the CSV lists the spot with its rating | A1, A3, A4, A8 |
 
 Crew, volunteer and drop-off screens are parked (`NEXT_PUBLIC_SHOW_CREW`), so they are not in the demo.
 

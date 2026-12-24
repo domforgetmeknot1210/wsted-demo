@@ -36,7 +36,7 @@ pnpm test:pg               # the DataStore contract against Postgres
 
 Then put the local URL and keys from `npx supabase status` in `.env.local` with `NEXT_PUBLIC_DATA=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `POSTGRES_URL`.
 
-**Who is who:** each phone gets its own resident account from a random device id kept in the browser. A report shows on the map right away, and an admin checks it after. The lock on the map opens the admin side, once that phone has entered the team passcode. Crew demo accounts work only with `NEXT_PUBLIC_SHOW_CREW=true` and demo mode on.
+**Who is who:** each phone gets its own resident account from a random device id kept in the browser. A report shows on the map right away, and an admin checks it after. **Team sign-in**, at the foot of About, opens the admin side, once that phone has entered the team passcode. Crew demo accounts work only with `NEXT_PUBLIC_SHOW_CREW=true` and demo mode on.
 
 **Team passcode:** set `WSTED_TEAM_PASSCODE` in Vercel (Production, marked Sensitive; at least 12 characters, not a word). Until it is set, crew, volunteer and admin views refuse everyone. A phone stays unlocked for 4 hours; **Lock this phone** in the role menu ends that sooner. Changing the passcode and redeploying locks every phone. Leave it unset for Preview while previews share the live database.
 

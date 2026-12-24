@@ -1,6 +1,7 @@
 'use client';
 // A6: overdue threshold per zone, in hours. Drawing zones is out of scope for the demo.
 import { useCallback, useEffect, useState } from 'react';
+import { BigTitle, CARD, FOCUS, NAV_SPACE } from '@/components/resident/ui';
 import { useStore } from '@/components/useStore';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { Zone } from '@/lib/data/types';
@@ -23,7 +24,7 @@ function ZoneRow({ zone, store }: { zone: Zone; store: DataStore }) {
     try {
       await store.upsertZone({ ...zone, overdueMinutes: Math.round(h * 60) });
       setHours(String(h));
-      setMsg({ ok: true, text: `Saved. Tags in ${zone.name} turn overdue after ${h} h.` });
+      setMsg({ ok: true, text: `Saved. Spots in ${zone.name} turn overdue after ${h} h.` });
     } catch (e) {
       setMsg({ ok: false, text: errorText(e, COMMON_ERRORS, 'Could not save. Try again.') });
     }
@@ -31,21 +32,21 @@ function ZoneRow({ zone, store }: { zone: Zone; store: DataStore }) {
   }
 
   return (
-    <li className="flex flex-col gap-2 rounded-xl border border-rule bg-card p-4">
-      <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); if (valid) save(value); }}>
-        <div className="flex min-w-40 flex-1 flex-col gap-1">
-          <label htmlFor={`hrs-${zone.id}`} className="font-semibold">{zone.name}</label>
-          <span className="label">Overdue after · hours · default {DEFAULT_HOURS}</span>
+    <li className={`${CARD} flex flex-col gap-2 p-[18px]`}>
+      <form className="flex flex-wrap items-center gap-2.5" onSubmit={(e) => { e.preventDefault(); if (valid) save(value); }}>
+        <div className="flex min-w-40 flex-1 flex-col">
+          <label htmlFor={`hrs-${zone.id}`} className="text-[17px] font-semibold tracking-tight">{zone.name}</label>
+          <span className="text-sm text-quiet">Overdue after, in hours</span>
         </div>
         <input
           id={`hrs-${zone.id}`}
           type="number" inputMode="decimal" min={MIN_HOURS} step={0.5}
           value={hours} onChange={(e) => { setHours(e.target.value); setMsg(null); }}
           aria-invalid={!valid}
-          className="h-11 w-28 rounded-lg border border-rule bg-ground px-3 font-mono"
+          className="h-11 w-24 rounded-2xl border border-quiet bg-card px-3 tabular-nums"
         />
-        <button type="submit" disabled={!valid || busy || value === saved} className="h-11 rounded-lg border-2 border-action-edge bg-action px-4 text-sm font-semibold text-on-action disabled:opacity-40">Save</button>
-        <button type="button" onClick={() => save(DEFAULT_HOURS)} disabled={busy || saved === DEFAULT_HOURS} className="h-11 rounded-lg border border-ink px-4 text-sm font-semibold disabled:opacity-40">Use default</button>
+        <button type="submit" disabled={!valid || busy || value === saved} className={`h-11 flex-1 basis-32 rounded-full bg-action px-4 text-sm font-semibold text-on-action disabled:opacity-40 ${FOCUS}`}>Save</button>
+        <button type="button" onClick={() => save(DEFAULT_HOURS)} disabled={busy || saved === DEFAULT_HOURS} className={`h-11 flex-1 basis-32 rounded-full bg-[#E6E6EA] px-4 text-sm font-semibold disabled:opacity-40 ${FOCUS}`}>Use default</button>
       </form>
       {!valid && <p role="alert" className="text-sm">Enter at least {MIN_HOURS} hours.</p>}
       {msg && <p role="status" className="text-sm">{msg.text}</p>}
@@ -72,13 +73,10 @@ export default function SettingsPage() {
   }, [store, load]);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 md:px-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-3xl font-bold">Zones and cleanup times</h1>
-        <span className="label">demo data</span>
-      </div>
-      <p className="text-quiet">An open tag turns overdue once it has waited this long in its zone. The default is {DEFAULT_HOURS} hours. Zone outlines are fixed in the demo.</p>
-      {loaded && zones.length === 0 && <p className="rounded-xl border border-rule bg-card p-6">No zones yet. Press Reset demo.</p>}
+    <main className={`mx-auto flex w-full max-w-md flex-1 flex-col gap-3.5 px-5 pt-4 ${NAV_SPACE} lg:pb-10`}>
+      <BigTitle second="Cleanup times">Settings</BigTitle>
+      <p className="text-sm text-quiet">An open spot turns overdue once it has waited this long in its zone. The default is {DEFAULT_HOURS} hours.</p>
+      {loaded && zones.length === 0 && <p className={`${CARD} p-5`}>No zones yet.</p>}
       <ul className="flex flex-col gap-3">
         {store && zones.map((z) => <ZoneRow key={`${z.id}:${z.overdueMinutes}`} zone={z} store={store} />)}
       </ul>

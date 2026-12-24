@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
-/* WSTED palette: yellow and black (see the WSTED design system). Yellow is a fill, never text. */
+/* WSTED palette: black on white (Dom, Dec 24). Yellow only marks a cleaned spot: a fill, never text. */
 :root {
-  --ground: #F2F2F0;
+  --ground: #F4F4F6;
   --card: #FFFFFF;
   --ink: #000000;
-  --quiet: #5C5C5C;
-  --rule: #DCDCD8;
+  --quiet: #5E5E63;
+  --rule: #E2E2E6;
   --brand: #FDBD3F;
   --on-brand: #000000;
-  --action: #FDBD3F;
-  --on-action: #000000;
+  --action: #000000;
+  --on-action: #FFFFFF;
   --action-edge: #000000;
   --accent-text: #000000;
   --nav-active: #FDBD3F;
   --mark-aging: #FDBD3F;
-  --wash: #FFF4DA;
+  --wash: #F4F4F6;
   --overdue: #C2410C;
   --cleaned: #A8A7A2;
 }
@@ -39,6 +39,24 @@
   --color-cleaned: var(--cleaned);
   --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
   --font-mono: var(--font-space-mono), ui-monospace, monospace;
+}
+
+/* Frosted controls that float over the map. Mostly opaque, so the words stay readable over any street. */
+.frost {
+  background: rgb(255 255 255 / 0.86);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.1), 0 10px 30px rgb(0 0 0 / 0.14), inset 0 1px 0 #FFFFFF;
+}
+
+/* Large headings: big, tight and bold, sized so the longest one fits a small phone. */
+.display {
+  font-size: clamp(34px, 11.6vw, 46px);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  word-spacing: 0.05em;
+  text-wrap: balance;
 }
 
 /* Readability: body text 15px (was 14), helper text 13px (was 12). */

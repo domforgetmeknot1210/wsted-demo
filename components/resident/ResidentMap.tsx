@@ -1,5 +1,5 @@
 'use client';
-// The resident's map: move it, zoom it, tap a mark. A black dot for waste (bigger for more), an orange
+// The resident's map: move it, zoom it, tap a mark. A black dot for waste (bigger for more), a white
 // one with a ! to steer clear of, the WB disc once our team has cleaned it, and a square for a drop-off.
 import { useEffect, useRef } from 'react';
 import { AttributionControl, Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type PointLike } from 'maplibre-gl';
@@ -10,9 +10,12 @@ import { MAP_LIMITS, NEIGHBORHOOD_VIEW, inNeighborhood } from '@/lib/geo/neighbo
 import { MAP_STYLE, MAP_WORKER_URL, dropoffIcon, prefersReducedMotion } from '@/lib/ui/map';
 import { MARK_RADIUS, SPOT_MARKS, markIcon, spotMark, type SpotMark } from '@/lib/ui/spots';
 import { TOKENS } from '@/lib/ui/tokens';
-import { FOCUS } from './ui';
+import { FOCUS, ROUND } from './ui';
 
 const STREET_ZOOM = 16;
+/** What the heading and the buttons cover, in pixels. The map treats the space between them as its middle. */
+const COVERED = { top: 190, bottom: 170, left: 0, right: 0 };
+const CARD_PX = 370; // the same at the bottom, with the card for a tapped mark open
 const REACH_PX = 22; // a mark counts as tapped within this distance, so every mark is a 44 px target
 
 type Props = {
@@ -25,8 +28,8 @@ type Props = {
   onLocate: () => void;
   /** The part of the map on screen, each time it settles. */
   onView?: (view: Bounds) => void;
-  /** An extra line sits above the key, so the buttons and the map's credits move up. */
-  raised?: boolean;
+  /** The ? button: what the marks mean. */
+  onKey: () => void;
   className?: string;
 };
 
@@ -43,7 +46,7 @@ const features = (tags: PublicTag[], parks: DogPark[], only?: string | null) => 
   ].filter((f) => only === undefined || f.properties.id === only),
 });
 
-export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, onView, raised = false, className = '' }: Props) {
+export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, onView, onKey, className = '' }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const me = useRef<Marker | null>(null);
@@ -59,11 +62,14 @@ export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, o
     const m = new MapLibreMap({ container: el.current, style: MAP_STYLE, ...NEIGHBORHOOD_VIEW, minZoom: 12, maxBounds: MAP_LIMITS, dragRotate: false, pitchWithRotate: false, attributionControl: false });
     m.addControl(new AttributionControl({ compact: true }), 'bottom-left');
     m.touchZoomRotate.disableRotation();
+    m.setPadding(COVERED);
     map.current = m;
     m.on('dragstart', () => { follow.current = false; });
     const tellView = () => {
-      const b = m.getBounds();
-      latest.current.onView?.({ north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() });
+      // Only the part people can see, so "in view" never counts a spot hidden behind the heading or the buttons.
+      const { clientWidth: w, clientHeight: h } = m.getContainer();
+      const a = m.unproject([0, COVERED.top]), b = m.unproject([w, Math.max(COVERED.top, h - COVERED.bottom)]);
+      latest.current.onView?.({ north: a.lat, south: b.lat, east: b.lng, west: a.lng });
     };
     m.on('moveend', tellView);
     m.on('load', () => {
@@ -100,6 +106,18 @@ export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, o
     (m.getSource('chosen') as GeoJSONSource | undefined)?.setData(features(tags, parks, selected));
   }, [tags, parks, selected]);
 
+  // The card for a tapped mark covers the lower half, so a mark down there is moved up into sight.
+  useEffect(() => {
+    const m = map.current;
+    const at = selected && (tags.find((t) => t.id === selected)?.point ?? parks.find((p) => p.id === selected)?.point);
+    if (!m || !at) return;
+    const y = m.project([at.lng, at.lat]).y, h = m.getContainer().clientHeight;
+    if (y > 80 && y < h - CARD_PX - 30) return;
+    follow.current = false;
+    m.panBy([0, y - (80 + h - CARD_PX) / 2], { duration: prefersReducedMotion() ? 0 : 300 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another mark is chosen, not each time the list reloads
+  }, [selected]);
+
   const lat = user?.lat, lng = user?.lng;
   useEffect(() => {
     const m = map.current;
@@ -126,10 +144,15 @@ export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, o
   // MapLibre sets position: relative on its container, so the caller's positioning goes on a wrapper.
   return (
     <div className={className}>
-      <div ref={el} className={`h-full w-full ${raised ? '[&_.maplibregl-ctrl-bottom-left]:mb-[7.5rem]' : '[&_.maplibregl-ctrl-bottom-left]:mb-[4.75rem]'}`} role="region" aria-label="Map of logged waste, cleaned spots and drop-offs. Tap a mark to read about it." />
-      <button type="button" onClick={toMe} aria-label="Show where I am" className={`absolute bottom-[4.75rem] right-3 z-10 flex size-12 items-center justify-center rounded-full border border-rule bg-card text-ink ${FOCUS}`}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 11 21 3l-8 18-2.2-7.8z" /></svg>
-      </button>
+      <div ref={el} className={`h-full w-full [&_.maplibregl-ctrl-bottom-left]:mb-[calc(10rem+env(safe-area-inset-bottom))] [&_.maplibregl-ctrl-bottom-left]:ml-2.5`} role="region" aria-label="Map of logged waste, cleaned spots and drop-offs. Tap a mark to read about it." />
+      <div className="absolute bottom-[calc(10.5rem+env(safe-area-inset-bottom))] right-5 z-10 flex flex-col gap-2.5">
+        <button type="button" onClick={onKey} aria-label="What the marks mean" className={`${ROUND} ${FOCUS}`}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.5c-.7.3-1 .8-1 1.5M12 16.6v.01" /></svg>
+        </button>
+        <button type="button" onClick={toMe} aria-label="Show where I am" className={`${ROUND} ${FOCUS}`}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M20 4 4 10.8l7 2.2 2.2 7z" /></svg>
+        </button>
+      </div>
     </div>
   );
 }

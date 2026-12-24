@@ -17,7 +17,7 @@ test('the five-minute demo', async ({ context }) => {
     await r.getByRole('link', { name: 'Enter' }).click();
     await expect(r.getByRole('button', { name: 'Continue' })).toBeDisabled();
     await agreeToTerms(r);
-    await expect(resident.wasteCard(r)).toContainText('All clear near you'); // the sample spots are not real, so not counted
+    await expect(resident.waste(r)).toContainText('All clear'); // the sample spots are not real, so not counted
   });
 
   await test.step('2. Resident: log waste with a photo', async () => {
@@ -34,8 +34,8 @@ test('the five-minute demo', async ({ context }) => {
     await resident.sameOne(r);
     await expect(r.getByRole('heading', { name: 'Counted' })).toBeVisible();
     await resident.backToMap(r);
-    await expect(resident.wasteCard(r)).toContainText('Mostly clean');
-    await expect(resident.wasteCard(r)).toContainText('1 spot within a 5-minute walk'); // one, not two
+    await expect(resident.waste(r)).toContainText('Mostly clean');
+    await expect(resident.waste(r)).toContainText('1 spot nearby'); // one, not two
     await expect(r.locator('img').filter({ visible: true })).toHaveCount(0); // the photo is never shown
   });
 
@@ -71,18 +71,21 @@ test('the five-minute demo', async ({ context }) => {
     await expect(resident.mySpots(r).first()).toContainText('Cleaned in');
     await expect(r.getByRole('list', { name: 'Updates' })).toContainText('One of your spots was cleaned');
     await r.goto('/r');
-    await expect(resident.wasteCard(r)).toContainText('All clear near you');
+    await expect(resident.waste(r)).toContainText('All clear');
   });
 
   await test.step('8. Admin: show the test spots, then hide them', async () => {
+    await resident.openKey(r);
+    await expect(resident.key(r)).not.toContainText('Test spot');
     await admin.more(a);
     await expect(admin.testSpots(a)).not.toBeChecked();
     await admin.testSpots(a).click();
-    await expect(onScreen(r, 'Test spot, not real waste')).toBeVisible();
-    await expect(resident.wasteCard(r)).toContainText('All clear near you'); // shown, never counted
+    await expect(resident.key(r)).toContainText('Test spot');
+    await expect(resident.waste(r)).toContainText('All clear'); // shown, never counted
     await admin.testSpots(a).click();
-    await expect(onScreen(r, 'Test spot, not real waste')).toHaveCount(0);
+    await expect(resident.key(r)).not.toContainText('Test spot');
     await admin.more(a);
+    await r.getByRole('button', { name: 'Got it' }).click();
   });
 
   await test.step('9. Resident: send feedback. Admin: read it', async () => {

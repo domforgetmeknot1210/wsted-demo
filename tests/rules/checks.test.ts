@@ -29,6 +29,12 @@ describe('the two admin lists', () => {
     expect(street.map((t) => t.id)).toEqual(['waiting', 'looked']);
     expect(toCheck.map((t) => t.id)).toEqual(['new1', 'new2']);
   });
+  it('puts real spots to check before tests and samples, however old those are', () => {
+    const { toCheck } = adminLists([
+      tag('test', { test: true, createdAt: '2026-12-22T08:00:00.000Z' }), tag('sample', { live: undefined, status: 'reported', createdAt: '2026-12-22T09:00:00.000Z' }), tag('real', { createdAt: '2026-12-22T16:00:00.000Z' }),
+    ]);
+    expect(toCheck.map((t) => t.id)).toEqual(['real', 'test', 'sample']);
+  });
 });
 
 describe('the hourly limit', () => {
