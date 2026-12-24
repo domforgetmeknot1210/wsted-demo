@@ -88,6 +88,8 @@ export function About() {
         <div className={`${CARD} mt-auto overflow-hidden`}>
           <Link href="/r/about/faq" className={ROW}>Read the FAQ<Next /></Link>
           <div className="ml-[18px] border-t border-rule" />
+          <Link href="/r/whats-new" className={ROW}>What’s new<Next /></Link>
+          <div className="ml-[18px] border-t border-rule" />
           <button type="button" onClick={() => setTerms(true)} className={ROW}>Read the terms<Next /></button>
           <div className="ml-[18px] border-t border-rule" />
           <AdminButton store={store} className={ROW}>Team sign-in<Next /></AdminButton>

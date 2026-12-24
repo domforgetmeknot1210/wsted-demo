@@ -17,6 +17,7 @@ A new look: black on white, with bigger words and more room for the map.
 - My spots counts what's still on the street and what's been cleaned.
 - About has a page of its own, at the top right. It says why we started WSTED, what you can do to help, who we are and what comes next.
 - A new FAQ, inside About, answers questions about your data, the app and why pet waste matters.
+- What's new, this page, opens from About.
 
 ### Improved
 
@@ -30,7 +31,7 @@ A new look: black on white, with bigger words and more room for the map.
 - To check shows one spot at a time, real ones first. Skip moves on to the next, and Where shows it on the map.
 - On a computer, the map fills the window.
 
-## 1.1 (not live yet)
+## 1.1 (December 24, 2026)
 
 This update makes logging a spot more dependable when your signal isn't.
 
