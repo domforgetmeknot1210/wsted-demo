@@ -21,6 +21,7 @@ A new look: black on white, with bigger words and more room for the map.
 
 - The map fills the screen, and the key is behind the ? button.
 - Spots to steer clear of have a white mark with a !. Yellow now only means cleaned.
+- Security updates.
 
 ### For admins
 
