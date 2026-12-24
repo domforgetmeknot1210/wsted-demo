@@ -12,7 +12,7 @@ cp .env.example .env.local     # leave NEXT_PUBLIC_DATA=local
 pnpm dev
 ```
 
-Open http://localhost:3000/admin and press **Reset demo** to load the Williamsburg seed. Open `/r` and `/op` in other tabs; they stay in sync through BroadcastChannel.
+Open http://localhost:3000. The first visit loads the Williamsburg seed by itself. Open `/r` and `/admin` in two tabs; they stay in sync through BroadcastChannel.
 
 To try the phone views on a real phone on the same Wi-Fi, run `pnpm dev --hostname 0.0.0.0` and open your laptop's local IP. Camera and GPS need HTTPS on most phones, so use the Vercel preview link for real phone tests.
 

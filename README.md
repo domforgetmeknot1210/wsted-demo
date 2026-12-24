@@ -35,7 +35,7 @@ cp .env.example .env.local     # NEXT_PUBLIC_DATA=local needs nothing else
 pnpm dev                       # http://localhost:3000
 ```
 
-Open `/admin`, press **Reset demo**, then use the role switcher (top right) to move between views. It shows in `pnpm dev` by default; on a deployed demo set `NEXT_PUBLIC_DEMO_MODE=true`. Full setup, including Supabase: [docs/SETUP.md](docs/SETUP.md).
+Open `/`, press Enter and agree to the terms. The browser-only build loads its sample data on the first visit. The lock on the map opens the admin side. Full setup, including Supabase: [docs/SETUP.md](docs/SETUP.md).
 
 ## Docs
 

@@ -13,7 +13,8 @@ Last synced: 2026-12-09
 | After sending a report, Report waste opens on the old confirmation and jumps back to the map | Resident, `/r/report` | Done, waiting for merge (`claude/stage-1-security`) |
 | A second report right after the first gets stuck on “Finding you…” with no map to tap (Dom, Dec 22) | Resident, `/r/report` | Done, waiting for merge (`claude/back-to-back-reports`) |
 | Photo note, Reset demo, failed admin load, wrong GPS on a job, map key (UX review, top five) | Resident, crew, admin | Done, waiting for merge (`claude/ux-top-five`) |
-| Repeat hot spots after Reset demo vary from 0 to 7 with the minute; the demo script promises two | Demo data, `lib/seed/` | Open |
+| Repeat hot spots after Reset demo vary from 0 to 7 with the minute; the demo script promises two | Demo data, `lib/seed/` | Closed: sample data no longer counts in hot spots, and the script no longer promises any |
+| A lost signal says "not available in this build" and never retries; tests count in heat maps and the Live log; stale screens after the phone sleeps | Resident, admin | Done, waiting for merge (`claude/project-thread-vl78sm`) |
 
 ## Features and scope (priority order)
 

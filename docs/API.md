@@ -25,7 +25,7 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 
 | Call | Who | Does | Errors | Stories |
 | --- | --- | --- | --- | --- |
-| `createTag(photo, point, size?, surface?)` | Resident | Strips EXIF, stores photo, saves tag with H3 index and zone, writes Reported event; moves to Open unless the reporter is new. Unknown fields and values are dropped; the shared build needs a photo and also limits reports per network address | `rate_limited`, `outside_area`, `bad_photo` | R1, R2 |
+| `createTag(photo, point, size?, surface?, requestId?)` | Resident | Strips EXIF, stores photo, saves tag with H3 index and zone, writes Reported event; moves to Open unless the reporter is new. Unknown fields and values are dropped; the shared build needs a photo and also limits reports per network address. The same `requestId` (a UUID the phone makes) returns the first report instead of saving a second, so a retry is safe | `rate_limited`, `outside_area`, `bad_photo`, `conflict` | R1, R2 |
 | `checkDuplicate(point)` | Resident | Active tags within 15 m from the last 24 h, as public records (no reporter, nothing awaiting moderation) | | R3 |
 | `confirmDuplicate(tagId)` | Resident | Adds 1 to `duplicateCount`, once per phone and never for its own report; returns the public record, never the reporter | `bad_transition` | R3 |
 | `listPublicMap(bounds)` | All | Tags and drop-offs in view; no photos, no reporter | | R4, R6 |
@@ -55,8 +55,8 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `upsertZone(zone)` | Admin | Polygon and overdue minutes | | A6 |
 | `upsertDropoff(dropoff)` | Admin | Add or move; never changes status | | A7 |
 | `setDropoffStatus(id, status)` | Admin | Status change through the state machine (out of service and back) | `bad_transition` | A7 |
-| `metrics(period, { zoneId? })` | Admin | The PRD metric set, optionally for one zone | | A4 |
-| `heatmap(layer, period)` | Admin | Rows of `{ h3, value }` for volume, cleanups or median time | | A3 |
+| `metrics(period, { zoneId? })` | Admin | The PRD metric set, optionally for one zone. Real reports only: tests and samples are left out; days are New York days | | A4 |
+| `heatmap(layer, period)` | Admin | Rows of `{ h3, value }` for volume, cleanups or median time, real reports only | | A3 |
 | `heatmapReport(layer, period)` | Admin | All the Heat maps page shows (cells, metrics, metrics per zone) from one read of the history | | A3, A4 |
 | `exportCsv(range)` | Admin | Tags and drop-off logs | | A8 |
 | `subscribe(channel, handler)` | All | Live updates; returns an unsubscribe function | | All |
