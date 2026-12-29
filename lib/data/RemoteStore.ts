@@ -3,7 +3,7 @@
 // Supabase Realtime, so a report on one phone shows up on every other screen within a second or two.
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import type { Channel, ChangeMessage, DataStore } from './DataStore';
-import type { Photo, Profile } from './types';
+import type { Photo, Profile, TrainingPhoto } from './types';
 import { DataError, type DataErrorCode } from './errors';
 import { encodeArgs, REMOTE_METHODS, type RemoteMethod } from './wire';
 
@@ -63,7 +63,7 @@ export class RemoteStore {
     if (!json || (res.status >= 500 && res.status !== 503)) throw new DataError('server_error', 'Something went wrong on our side. Try again in a moment.');
     if (!json.ok) throw new DataError((json.code ?? 'not_implemented') as DataErrorCode, json.message, json.detail);
     // Our own change: tell this tab right away (other screens hear it through Realtime).
-    if (!/^(list|get|whoami|check|metrics|heatmap|export|neighborhood|team|unlock)/.test(method)) this.soon({ channel: 'tags' });
+    if (!/^(list|get|whoami|check|metrics|heatmap|export|neighborhood|team|unlock|.*Training)/.test(method)) this.soon({ channel: 'tags' });
     return json.result as T;
   }
 
@@ -132,6 +132,15 @@ export class RemoteStore {
     return Promise.all(photos.map(async (p) => {
       if (!p.url) return p;
       try { return { ...p, blob: await (await fetch(p.url)).blob() }; } catch { return p; }
+    }));
+  }
+
+  async getTrainingPhotos(id: string): Promise<TrainingPhoto[]> {
+    const photos = await this.call<TrainingPhoto[]>('getTrainingPhotos', [id]);
+    return Promise.all(photos.map(async (p) => {
+      const res = await fetch(p.url!).catch(() => null);
+      if (!res?.ok) throw new DataError('server_error', 'A photo could not be opened'); // never a download with one missing
+      return { shot: p.shot, blob: await res.blob() };
     }));
   }
 

@@ -14,6 +14,7 @@ export const REMOTE_METHODS: RemoteMethod[] = [
   'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'markTest', 'getTestSpots', 'setTestSpots', 'listBuildings', 'saveBuilding', 'labelSpot', 'getBuildingReport',
   'enterCrewCode', 'getCrewMember', 'leaveCrew', 'getCrewNumber', 'logSpot', 'listCrewSpots', 'cleanSpot', 'closeSpot', 'listCrew', 'addCrew', 'renewCrewCode', 'removeCrew', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
   'setDropoffStatus', 'metrics', 'heatmap', 'heatmapReport', 'exportCsv',
+  'listTraining', 'getTrainingPhotos', 'addTraining', 'rateTraining', 'settleTraining', 'splitTraining', 'deleteTraining',
   'runOverdueScan', 'runClaimExpiry', 'resetDemo', 'simulate',
 ];
 

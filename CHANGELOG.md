@@ -6,6 +6,19 @@ What changed in each version, newest first. Based on [Keep a Changelog](https://
 - **Headings:** New, Improved, Fixed, and For admins. The For admins part is never shown to residents.
 - **Words:** plain, for neighbors. Security work is only ever "Security updates".
 
+## 1.3.1 (not live yet)
+
+A small update for the team.
+
+### Improved
+
+- Small changes to the tools our team uses.
+
+### For admins
+
+- Training photos, under More: take photos of waste to test the AI photo check. Each spot gets a plain photo, one with the size plate, its measurements and two ratings, and the second person can't see the first answer.
+- These photos never reach the map, the counts or the daily photo clean-up. They stay until someone deletes them, and you can download them with their ratings.
+
 ## 1.3 (December 29, 2026)
 
 Better tools for the team that checks and cleans your spots.
