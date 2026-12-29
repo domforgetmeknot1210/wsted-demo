@@ -55,6 +55,12 @@ class BrowserStore extends LocalStore {
   async resetDemo() { await super.resetDemo(); if (PHOTO_CHECK_SAMPLES) await this.addSamples(); }
   async whoami() { await this.fill(); return super.whoami(); }
   async signInAs(userId: string) { await this.fill(); return super.signInAs(userId); }
+  // What a resident can send before the first sign-in is done: it waits instead of failing with "This account can't do that".
+  async createTag(...a: Parameters<LocalStore['createTag']>) { await this.fill(); return super.createTag(...a); }
+  async confirmDuplicate(tagId: string) { await this.fill(); return super.confirmDuplicate(tagId); }
+  async listMyReports() { await this.fill(); return super.listMyReports(); }
+  async acceptTerms(version: string) { await this.fill(); return super.acceptTerms(version); }
+  async sendFeedback(...a: Parameters<LocalStore['sendFeedback']>) { await this.fill(); return super.sendFeedback(...a); }
 }
 
 /** Loaded only when used, so the live app never downloads the samples. */
