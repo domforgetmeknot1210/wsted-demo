@@ -9,3 +9,5 @@ export const SHOW_CREW = process.env.NEXT_PUBLIC_SHOW_CREW === 'true';
 export const CREW_MODE = process.env.NEXT_PUBLIC_CREW_MODE === 'true';
 /** 1.4 and 1.5: building labels, the filter by building and the building report. Set NEXT_PUBLIC_BUILDINGS=true. */
 export const SHOW_BUILDINGS = process.env.NEXT_PUBLIC_BUILDINGS === 'true';
+/** 1.7: handing a building to another company, and the private job sheet (/job). It needs buildings. Set NEXT_PUBLIC_HANDOVER=true. */
+export const HANDOVER = SHOW_BUILDINGS && process.env.NEXT_PUBLIC_HANDOVER === 'true';

@@ -31,6 +31,14 @@ export const RULES = {
   /** A round can be busy, so crew have no 10 an hour limit. This one only stops a runaway phone. */
   crewReportsPerHour: 30,
   buildingNameMaxLength: 60,
+  /** 1.7: how long a job sheet's private link works, how far back the sheet looks, and how many spots show photos on it. */
+  jobSheetLinkDays: 14,
+  jobSheetWeeks: 8,
+  jobSheetPhotoSpots: 12,
+  handoverNoteMaxLength: 300,
+  maxVisitMinutes: 600,
+  /** In whole dollars. Only stops a slip of the finger. */
+  maxHandoverFee: 100_000,
   /** Photos are deleted this long after they are sent. The terms promise about a day (lib/rules/terms.ts), so change both together. */
   photoKeepMinutes: 24 * 60,
   /** Photos the crew took. The spot's place, times and names stay after the photo goes. */

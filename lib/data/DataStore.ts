@@ -1,7 +1,7 @@
 // The one interface screens use for data. Frozen after Phase 1: change it only with a note in the PR.
 // Story IDs refer to the PRD; see docs/API.md for the full table.
 import type {
-  AppNotification, Bounds, Building, ClosedReason, CrewMember, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
+  AppNotification, Bounds, Building, ClosedReason, CrewMember, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, HandoverInput, HandoverRow, HandoverStatus, JobSheet, Period, Photo, Point, Profile, PublicTag,
   SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type { Metrics } from '@/lib/rules/metrics';
@@ -144,6 +144,22 @@ export interface DataStore {
   labelSpot(tagId: string, labels: SpotLabels): Promise<Tag>;
   /** One building in one New York month, 'YYYY-MM', or the week from a Monday, 'YYYY-MM-DD'. Real spots only. */
   getBuildingReport(buildingId: string, period: string): Promise<BuildingReport>;
+  // Handover (1.7): passing a building to another cleaning company. Off until NEXT_PUBLIC_HANDOVER is on.
+  /** Newest first. */
+  listHandovers(): Promise<HandoverRow[]>;
+  /** Adds one, or replaces all that was filled in on the one with this id. A change to the permission switches its link off. */
+  saveHandover(input: HandoverInput): Promise<HandoverRow>;
+  /** Anything past 'draft' needs the building's permission on record. */
+  setHandoverStatus(id: string, status: HandoverStatus): Promise<HandoverRow>;
+  /** A new private link; an older one stops working. The token is shown once. Refused without permission. */
+  makeHandoverLink(id: string): Promise<{ handover: HandoverRow; token: string }>;
+  endHandoverLink(id: string): Promise<HandoverRow>;
+  /** Deletes the record, and its link with it. */
+  deleteHandover(id: string): Promise<void>;
+  /** The job sheet as the company would see it, for an admin to check first. */
+  getJobSheetPreview(id: string): Promise<JobSheet>;
+  /** Anyone who holds the link. An unknown, expired or switched-off link all answer the same way. */
+  getJobSheet(token: string): Promise<JobSheet>;
   /** Comments from the Feedback form, newest first. */
   listFeedback(): Promise<FeedbackRow[]>;
   markFeedbackDone(id: string, done: boolean): Promise<void>;

@@ -221,7 +221,69 @@ export type CrewMember = Omit<CrewRecord, 'codeHash'>;
 export interface CrewList { id: 'crew'; list: CrewRecord[] }
 /** The next chalk number, and the ones crew members hold but have not used. One row in settings, id 'numbers'. */
 export interface ChalkNumbers { id: 'numbers'; next: number; held: Record<string, number> }
-export type SettingsRow = MapSettings | BuildingList | CrewList | ChalkNumbers;
+
+/** 1.7: how far a handover has got. */
+export type HandoverStatus = 'draft' | 'sent' | 'quoted' | 'signed' | 'paid';
+/** What an admin fills in. The building stays the same once it is saved. */
+export interface HandoverInput {
+  id?: string;
+  buildingId: string;
+  company: string;
+  /** Who at the building agreed to share, and the New York day, 'YYYY-MM-DD'. */
+  agreedBy?: string;
+  agreedOn?: string;
+  /** On the job sheet: the address or stretch of sidewalk, how to get in, and minutes on site. */
+  where?: string;
+  access?: string;
+  minutesPerVisit?: number;
+  /** What the company pays WSTED. Never on the job sheet. */
+  feeDollars?: number;
+}
+/** As stored: never sent to a phone, because of the hash. */
+export interface Handover extends HandoverInput {
+  id: string;
+  status: HandoverStatus;
+  /** Every change of status, oldest first. */
+  steps: { to: HandoverStatus; at: string }[];
+  link?: { hash: string; expiresAt: string };
+}
+export type HandoverRow = Omit<Handover, 'link'> & { link?: { expiresAt: string } };
+/** One row in settings, id 'handovers'. */
+export interface HandoverList { id: 'handovers'; list: Handover[] }
+
+export interface JobSheetPhoto { url?: string; blob?: Blob }
+export interface JobSheetSpot {
+  point: Pick<Point, 'lat' | 'lng'>;
+  spotNumber?: number;
+  size?: TagSize;
+  cleaning?: TagCleaning;
+  loggedAt: string;
+  cleanedAt?: string;
+  state: 'cleaned' | 'street' | 'not_cleanable';
+  before?: JobSheetPhoto;
+  after?: JobSheetPhoto;
+}
+/** What the company sees: one building, no names, no fee. */
+export interface JobSheet {
+  building: string;
+  company: string;
+  where?: string;
+  access?: string;
+  minutesPerVisit?: number;
+  /** Missing on an admin's preview when no link is on. */
+  expiresAt?: string;
+  /** New York days, 'YYYY-MM-DD'. */
+  from: string;
+  to: string;
+  /** From the first week with a spot, oldest first; the last one is under way. */
+  byWeek: { monday: string; logged: number; cleaned: number }[];
+  /** Spots logged in a finished week, on average. Null until one has finished. */
+  perWeek: number | null;
+  cleaningDays: number;
+  /** Newest first. */
+  spots: JobSheetSpot[];
+}
+export type SettingsRow = MapSettings | BuildingList | CrewList | ChalkNumbers | HandoverList;
 
 /** What the crew sees of a spot still on the street. */
 export interface CrewSpot extends Pick<Tag, 'id' | 'point' | 'zoneId' | 'spotNumber' | 'size' | 'cleaning' | 'createdAt' | 'stillThereAt'> {

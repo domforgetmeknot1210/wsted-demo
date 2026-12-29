@@ -2,7 +2,7 @@
 // Postgres (lib/server/PgDocDb.ts) for the shared Supabase build. Storage, session and live updates are plugged in.
 import type { DocDb } from './docdb';
 import type {
-  Bounds, Building, ChalkNumbers, ClosedReason, CrewMember, CrewRecord, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, MapSettings, NotificationType, Period, Photo, PhotoKind,
+  Bounds, Building, ChalkNumbers, ClosedReason, CrewMember, CrewRecord, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Handover, HandoverInput, HandoverRow, HandoverStatus, JobSheet, MapSettings, NotificationType, Period, Photo, PhotoKind,
   Point, Profile, PublicTag, SeedData, SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type {
@@ -18,6 +18,7 @@ import { cleanDetails, cleanPoint, requestedTagId } from '@/lib/rules/report';
 import { cleanCrewName, crewByCode, hashCrewCode, holdNumber, newCrewCode } from '@/lib/rules/crew';
 import { cleanBuildingName, cleanSpotNumber, numberTaken, sameName, sortBuildings } from '@/lib/rules/labels';
 import { computeBuildingReport, periodDays } from '@/lib/rules/buildingReport';
+import { cleanHandover, computeJobSheet, HANDOVER_STATUSES, hasPermission, hashLinkToken, isLinkToken, linkOpen, newLinkToken, samePermission } from '@/lib/rules/handover';
 import { csvCell } from '@/lib/rules/csv';
 import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
@@ -985,6 +986,114 @@ export class CoreStore implements DataStore {
     const tags = await this.db.tags.where('buildingId').equals(buildingId).toArray();
     const events = await this.db.events.where('subjectId').anyOf(...tags.map((t) => t.id)).toArray();
     return computeBuildingReport({ building, period, tags, events });
+  }
+
+  // ---------- handover (1.7) ----------
+
+  private async handovers(): Promise<Handover[]> {
+    const row = await this.db.settings.get('handovers');
+    return row?.id === 'handovers' ? row.list : [];
+  }
+
+  /** What an admin's phone gets: everything but the link's hash. */
+  private handoverRow({ link, ...h }: Handover): HandoverRow { return link ? { ...h, link: { expiresAt: link.expiresAt } } : h; }
+
+  /** Reads one again inside the transaction, changes it and saves it. */
+  private async editHandover(id: string, change: (h: Handover) => Handover): Promise<HandoverRow> {
+    let saved!: Handover;
+    await this.db.transaction('rw', this.db.settings, async () => {
+      const list = await this.handovers();
+      const found = list.find((h) => h.id === id);
+      if (!found) throw new DataError('not_found', 'No such handover');
+      saved = change(found);
+      await this.db.settings.put({ id: 'handovers', list: list.map((h) => (h.id === id ? saved : h)) });
+    });
+    return this.handoverRow(saved);
+  }
+
+  async listHandovers() {
+    await this.need(['admin']);
+    return (await this.handovers()).map((h) => this.handoverRow(h)).reverse();
+  }
+
+  async saveHandover(input: HandoverInput) {
+    await this.need(['admin']);
+    const details = cleanHandover(input, this.now());
+    if (!details) throw new DataError('bad_label', 'A handover needs a company, and details that make sense');
+    if (input.id !== undefined) {
+      return this.editHandover(input.id, ({ id, buildingId, status, steps, link, ...was }) => ({
+        id, buildingId, status, steps, ...details, ...(link && samePermission(was, details) ? { link } : {}),
+      }));
+    }
+    const added: Handover = { id: newId('hand'), buildingId: input.buildingId, ...details, status: 'draft', steps: [{ to: 'draft', at: this.now() }] };
+    await this.db.transaction('rw', this.db.settings, async () => {
+      if (!(await this.buildings()).some((b) => b.id === input.buildingId)) throw new DataError('not_found', 'No such building');
+      await this.db.settings.put({ id: 'handovers', list: [...(await this.handovers()), added] });
+    });
+    return this.handoverRow(added);
+  }
+
+  async setHandoverStatus(id: string, status: HandoverStatus) {
+    await this.need(['admin']);
+    if (!HANDOVER_STATUSES.includes(status)) throw new DataError('bad_label', 'No such status');
+    return this.editHandover(id, (h) => {
+      if (h.status === status) return h;
+      if (status !== 'draft' && !hasPermission(h)) throw new DataError('no_permission', 'The building has not agreed yet');
+      return { ...h, status, steps: [...h.steps, { to: status, at: this.now() }] };
+    });
+  }
+
+  async makeHandoverLink(id: string) {
+    await this.need(['admin']);
+    const token = newLinkToken();
+    const hash = await hashLinkToken(token);
+    const handover = await this.editHandover(id, (h) => {
+      if (!hasPermission(h)) throw new DataError('no_permission', 'The building has not agreed yet');
+      return { ...h, link: { hash, expiresAt: addMinutes(this.now(), RULES.jobSheetLinkDays * 24 * 60) } };
+    });
+    return { handover, token };
+  }
+
+  async endHandoverLink(id: string) {
+    await this.need(['admin']);
+    return this.editHandover(id, ({ link: _l, ...h }) => { void _l; return h; });
+  }
+
+  async deleteHandover(id: string) {
+    await this.need(['admin']);
+    await this.db.transaction('rw', this.db.settings, async () => {
+      await this.db.settings.put({ id: 'handovers', list: (await this.handovers()).filter((h) => h.id !== id) });
+    });
+  }
+
+  async getJobSheetPreview(id: string) {
+    await this.need(['admin']);
+    const h = (await this.handovers()).find((x) => x.id === id);
+    if (!h) throw new DataError('not_found', 'No such handover');
+    return this.jobSheet(h);
+  }
+
+  async getJobSheet(token: string) {
+    const hash = isLinkToken(token) ? await hashLinkToken(token) : null;
+    const h = hash ? (await this.handovers()).find((x) => x.link?.hash === hash) : undefined;
+    if (!h || !linkOpen(h, this.now())) throw new DataError('not_found', 'This link is not on');
+    return this.jobSheet(h);
+  }
+
+  private async jobSheet(handover: Handover): Promise<JobSheet> {
+    const building = (await this.buildings()).find((b) => b.id === handover.buildingId);
+    if (!building) throw new DataError('not_found', 'No such building');
+    const tags = await this.db.tags.where('buildingId').equals(building.id).toArray();
+    const events = await this.db.events.where('subjectId').anyOf(...tags.map((t) => t.id)).toArray();
+    const { sheet, withPhotos } = computeJobSheet({ handover, building, tags, events, now: this.now() });
+    const photos = await this.db.photos.where('tagId').anyOf(...withPhotos.map((w) => w.tagId)).toArray();
+    for (const w of withPhotos) {
+      for (const kind of ['before', 'after'] as const) {
+        const p = w[kind] ? photos.find((x) => x.tagId === w.tagId && x.kind === kind && x.byCrew) : undefined;
+        if (p) sheet.spots[w.at][kind] = { ...(p.url ? { url: p.url } : {}), ...(p.blob ? { blob: p.blob } : {}) };
+      }
+    }
+    return sheet;
   }
 
   async listFeedback(): Promise<FeedbackRow[]> {

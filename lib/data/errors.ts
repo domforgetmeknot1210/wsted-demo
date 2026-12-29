@@ -12,6 +12,8 @@ export type DataErrorCode =
   | 'bad_label'
   /** Another spot at the same building, still on the street, has this number. */
   | 'number_taken'
+  /** A handover without the building's permission on record. */
+  | 'no_permission'
   /** Feedback with no category or no words. */
   | 'bad_feedback'
   /** Crew and admin calls in the shared build, until the team passcode has been entered on this phone. */
