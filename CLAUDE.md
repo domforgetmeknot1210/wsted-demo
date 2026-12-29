@@ -47,7 +47,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - Instrument Sans for all text, with tabular figures for times and counts in tables.
 - On the resident and admin maps (`lib/ui/spots.ts`): waste is a black dot that grows with the admin's size rating, a spot rated hard to clean is a white disc with a black ring and a `!`, a cleaned one is the WB monogram in black on a yellow disc (never recolour the monogram), a test is a dashed grey ring, a drop-off is a square. The key opens from the `?`.
 - Touch targets at least 44 px. Text contrast WCAG AA. Status never shown by color alone.
-- The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits top left on the main screens.
+- The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits top left on the main screens. The app icon and browser tab icon are the same mark in white on black.
 
 ## Working style
 

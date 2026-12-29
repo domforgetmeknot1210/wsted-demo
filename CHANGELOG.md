@@ -21,6 +21,18 @@ Better tools for the team that checks and cleans your spots.
 - Export CSV has two more columns at the end, for the number and the building.
 - Built but switched off: a crew screen for logging and cleaning with chalk numbers, building names on spots, and a monthly report for each building.
 
+## 1.2.2 (December 28, 2026)
+
+A small update to match the new look.
+
+### Improved
+
+- The icon is now white on black when you add WSTED to your home screen. One you've already added may stay yellow.
+
+### Fixed
+
+- Browser tabs show the WSTED mark.
+
 ## 1.2.1 (December 24, 2026)
 
 A small update behind the scenes.
