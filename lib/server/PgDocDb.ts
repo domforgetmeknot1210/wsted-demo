@@ -15,8 +15,8 @@ export interface PhotoFiles {
   put(path: string, blob: Blob): Promise<void>;
   signedUrl(path: string): Promise<string>;
   remove(paths: string[]): Promise<void>;
-  /** Paths of files stored before `cutoff` (ISO time), oldest first, up to `limit`. */
-  storedBefore(cutoff: string, limit: number): Promise<string[]>;
+  /** Paths of files stored before `cutoff` (ISO time), oldest first, up to `limit`: the crew's (under CREW_FILES), or all the others. */
+  storedBefore(cutoff: string, limit: number, crew: boolean): Promise<string[]>;
 }
 
 const TABLES = {
@@ -31,6 +31,9 @@ const TABLES = {
   feedback: 'wsted_feedback',
   settings: 'wsted_settings',
 } as const;
+
+/** The crew's photos are kept longer, so their files sit in a folder of their own. */
+export const CREW_FILES = 'crew/';
 
 const WRITE_LOCK = 4207; // any constant; all writers share it
 
@@ -99,18 +102,19 @@ export class PgDocDb {
 
   /**
    * Files older than `cutoff`, whether or not a row points to them: a report that failed halfway can leave one behind.
-   * A run takes at most `limit`, and the next run takes the rest.
+   * A run takes at most `limit` of each kind, and the next run takes the rest. The crew's files go by `crewCutoff`.
    */
-  async deleteFilesBefore(cutoff: string, limit = 500): Promise<number> {
-    const paths = await this.files.storedBefore(cutoff, limit);
+  async deleteFilesBefore(cutoff: string, crewCutoff: string, limit = 500): Promise<number> {
+    const paths = [...await this.files.storedBefore(cutoff, limit, false), ...await this.files.storedBefore(crewCutoff, limit, true)];
     if (paths.length) await this.files.remove(paths);
     return paths.length;
   }
 
-  /** Photos older than `cutoff` (ISO time): their files and rows are deleted; tags and events stay. */
-  async deletePhotosBefore(cutoff: string): Promise<number> {
+  /** Photos older than `cutoff` (ISO time), or `crewCutoff` for the crew's: their files and rows are deleted; tags and events stay. */
+  async deletePhotosBefore(cutoff: string, crewCutoff: string): Promise<number> {
     const old = await this.sql<{ id: string; path: string | null }[]>`
-      select id, data->>'path' as path from wsted_photos where data->>'takenAt' < ${cutoff}`;
+      select id, data->>'path' as path from wsted_photos 
+      where data->>'takenAt' < case when data->>'byCrew' = 'true' then ${crewCutoff}::text else ${cutoff}::text end`;
     if (!old.length) return 0;
     const paths = old.map((r) => r.path).filter((p): p is string => !!p);
     if (paths.length) await this.files.remove(paths);
@@ -188,7 +192,7 @@ interface Hooks<T> {
   afterRead?(rows: T[]): Promise<T[]>;
 }
 
-const photoPath = (p: Photo) => `${p.tagId ?? p.dropoffId ?? 'misc'}/${p.id}.jpg`;
+const photoPath = (p: Photo) => `${p.byCrew ? CREW_FILES : ''}${p.tagId ?? p.dropoffId ?? 'misc'}/${p.id}.jpg`;
 
 function photoHooks(files: PhotoFiles): Hooks<Photo> {
   return {

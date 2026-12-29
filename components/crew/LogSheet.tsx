@@ -7,16 +7,17 @@ import { withRetry } from '@/components/resident/helpers';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { Point } from '@/lib/data/types';
 import { hereNow } from '@/lib/ui/hereNow';
-import { crewError, NO_PLACE, stillToSend } from './words';
+import { crewError, NO_PLACE, PLACE_HINT, stillToSend } from './words';
 
 /** A photo waiting to be saved: its number and place are fixed when it is taken, so trying again changes nothing. */
 interface Waiting { file: File; spotNumber: number; point?: Point; requestId: string }
 
-export function LogSheet({ store, takenBy, onWaiting, number, here, pinned, demo, onSaved }: {
+export function LogSheet({ store, takenBy, onWaiting, number, failed, place, here, pinned, demo, onSaved }: {
   store: DataStore;
   /** A number Clean has chalked and not sent yet. */
   takenBy: number | null; onWaiting: (n: number | null) => void;
-  number: number | null; here: Point | null; pinned: boolean; demo: boolean; onSaved: () => Promise<void> | void;
+  /** `failed`: the last load didn't come through. `place`: whether the phone knows where it is. */
+  number: number | null; failed: boolean; place: keyof typeof PLACE_HINT; here: Point | null; pinned: boolean; demo: boolean; onSaved: () => Promise<void> | void;
 }) {
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,13 +58,14 @@ export function LogSheet({ store, takenBy, onWaiting, number, here, pinned, demo
       </div>
       {blocked && <ErrorNote>{stillToSend(takenBy, 'Clean')}</ErrorNote>}
       <p className="text-sm text-quiet">Chalk a ring around the waste with this number beside it. Get the waste, the ring and the number in one photo.</p>
+      {!error && (pinned || PLACE_HINT[place]) && <p role="status" className="text-sm font-semibold">{pinned ? 'Using the place you tapped on the map.' : PLACE_HINT[place]}</p>}
       {error && <ErrorNote>{error}</ErrorNote>}
       {waiting && !busy ? (
         <div className="flex gap-2.5">
           <button type="button" onClick={() => { setWaiting(null); setError(null); }} className={`${BTN_SECONDARY} ${FOCUS} h-[58px]`}>Discard</button>
           <button type="button" onClick={() => send(waiting)} className={`${BTN_PRIMARY} ${FOCUS}`}>Send again</button>
         </div>
-      ) : busy || blocked || number === null ? <div className={`${BTN_PRIMARY} opacity-40`}>{busy ? 'Sending…' : blocked ? 'Take photo' : 'Loading…'}</div>
+      ) : busy || blocked || number === null ? <div className={`${BTN_PRIMARY} opacity-40`}>{busy ? 'Sending…' : blocked ? 'Take photo' : failed ? 'No number yet' : 'Loading…'}</div>
         : <PhotoButton className={BTN_PRIMARY} onPhoto={(file) => send({ file, spotNumber: number, requestId: crypto.randomUUID() })}><CameraIcon />Take photo</PhotoButton>}
     </div>
   );

@@ -20,7 +20,7 @@ import { cleanFeedback } from '@/lib/rules/feedback';
 import { cleanDetails, cleanPoint, requestedTagId } from '@/lib/rules/report';
 import { cleanCrewName, crewByCode, hashCrewCode, holdNumber, newCrewCode } from '@/lib/rules/crew';
 import { cleanBuildingName, cleanSpotNumber, numberTaken, sameName, sortBuildings } from '@/lib/rules/labels';
-import { computeBuildingReport, isMonth } from '@/lib/rules/buildingReport';
+import { computeBuildingReport, periodDays } from '@/lib/rules/buildingReport';
 import { csvCell } from '@/lib/rules/csv';
 import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
@@ -165,7 +165,7 @@ export class CoreStore implements DataStore {
     if (!withinOnSiteRadius(here, target)) throw new DataError('too_far', `You are ${Math.round(d)} m away`, { distanceM: Math.round(d) });
   }
 
-  private async cleanPhoto(kind: PhotoKind, blob: Blob | undefined, point: Point, ref: { tagId?: string; dropoffId?: string }): Promise<Photo | null> {
+  private async cleanPhoto(kind: PhotoKind, blob: Blob | undefined, point: Point, ref: { tagId?: string; dropoffId?: string; byCrew?: true }): Promise<Photo | null> {
     if (!blob) return null;
     const clean = await this.sanitize(blob); // throws before anything is written
     const photo: Photo = { id: newId('ph'), kind, blob: clean, point, takenAt: this.now(), ...ref };
@@ -682,7 +682,7 @@ export class CoreStore implements DataStore {
     const point = cleanPoint(input.point);
     const zone = point && reportZone(point, await this.listZones());
     if (!zone) throw new DataError('outside_area', 'Outside Williamsburg and Greenpoint');
-    const photo = await this.cleanPhoto('before', input.photo, point, { tagId: id });
+    const photo = await this.cleanPhoto('before', input.photo, point, { tagId: id, byCrew: true });
     const { tag: draft, event } = reportTag({
       id, point, h3: h3For(point), zoneId: zone.id, status: 'reported', reporterId: me.id, createdAt: now, checkedAt: now,
       duplicateCount: 0, live: true, spotNumber: number, ...(this.testBuild || input.test === true ? { test: true } : {}),
@@ -732,7 +732,7 @@ export class CoreStore implements DataStore {
     if (far && input.locationWrong !== true) this.assertNear(point, spot.point);
     const spotNumber = spot.spotNumber ?? cleanSpotNumber(input.spotNumber);
     if (spotNumber === null) throw new DataError('bad_label', 'A spot needs its chalk number');
-    const photo = await this.cleanPhoto('after', input.photo, point, { tagId });
+    const photo = await this.cleanPhoto('after', input.photo, point, { tagId, byCrew: true });
     await this.keepingPhoto(photo, () => this.db.transaction('rw', [this.db.tags, this.db.events, this.db.photos, this.db.settings], async () => {
       const fresh = await this.getTagRecord(tagId);
       if (fresh.spotNumber === undefined) await this.useNumber(me, { ...fresh, spotNumber });
@@ -1022,14 +1022,14 @@ export class CoreStore implements DataStore {
     return saved;
   }
 
-  async getBuildingReport(buildingId: string, month: string) {
+  async getBuildingReport(buildingId: string, period: string) {
     await this.need(['admin']);
-    if (!isMonth(month)) throw new DataError('bad_label', 'A month looks like 2027-01');
+    if (!periodDays(period)) throw new DataError('bad_label', 'A period is a month, 2027-01, or the Monday of a week, 2027-01-04');
     const building = (await this.buildings()).find((b) => b.id === buildingId);
     if (!building) throw new DataError('not_found', 'No such building');
     const tags = await this.db.tags.where('buildingId').equals(buildingId).toArray();
     const events = await this.db.events.where('subjectId').anyOf(...tags.map((t) => t.id)).toArray();
-    return computeBuildingReport({ building, month, tags, events });
+    return computeBuildingReport({ building, period, tags, events });
   }
 
   async listFeedback(): Promise<FeedbackRow[]> {

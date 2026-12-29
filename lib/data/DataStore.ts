@@ -149,8 +149,8 @@ export interface DataStore {
   saveBuilding(input: { id?: string; name: string }): Promise<Building>;
   /** Writes the chalk number and the building on a spot, cleaned ones included. */
   labelSpot(tagId: string, labels: SpotLabels): Promise<Tag>;
-  /** One building in one New York month, 'YYYY-MM'. Real spots only. */
-  getBuildingReport(buildingId: string, month: string): Promise<BuildingReport>;
+  /** One building in one New York month, 'YYYY-MM', or the week from a Monday, 'YYYY-MM-DD'. Real spots only. */
+  getBuildingReport(buildingId: string, period: string): Promise<BuildingReport>;
   /** Comments from the Feedback form, newest first. */
   listFeedback(): Promise<FeedbackRow[]>;
   markFeedbackDone(id: string, done: boolean): Promise<void>;

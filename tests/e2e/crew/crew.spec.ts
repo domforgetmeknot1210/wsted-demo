@@ -165,6 +165,65 @@ test('a number chalked under Log is not given to a neighbor’s spot while its p
   await expect(onScreen(ana, /number 2/)).toBeVisible(); // the next one, not 1 again
 });
 
+test('an after photo that can’t be sent is kept, and nothing takes its place', async ({ context }) => {
+  await stubMap(context);
+  const [a, ana] = [await context.newPage(), await context.newPage()];
+  await openAdmin(a);
+  await openSettings(a);
+  await signIn(ana, await addCrew(a, 'Ana'));
+  for (const n of [1, 2]) {
+    await camera(ana, 'Take photo').setInputFiles(PHOTO);
+    await expect(onScreen(ana, new RegExp(`Number ${n} logged`))).toBeVisible();
+  }
+  await ana.evaluate(() => {
+    const real = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function (...x) { if (!(window as { signal?: boolean }).signal && this.name === 'photos') throw new Error('offline'); return real.apply(this, x); };
+  });
+  await mode(ana, 'Clean').click();
+  await list(ana).filter({ hasText: 'Number 1' }).getByRole('button').click();
+  await camera(ana, 'Take after photo').setInputFiles(PHOTO);
+  await expect(onScreen(ana, 'Discard')).toBeVisible();
+  await shot(ana, 'crew-clean-failed');
+
+  await press(ana, 'List');
+  await expect(onScreen(ana, /the after photo for number 1/)).toBeVisible();
+  await expect(ana.getByRole('heading', { name: 'Nearest first' })).toBeFocused();
+  await list(ana).filter({ hasText: 'Number 2' }).getByRole('button').click();
+  await expect(camera(ana, 'Take after photo')).toHaveCount(0);
+  await shot(ana, 'crew-other-waits');
+  await press(ana, /sign out/);
+  await expect(ana.getByRole('dialog')).toContainText('signing out loses it');
+  await ana.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+
+  await ana.evaluate(() => { (window as { signal?: boolean }).signal = true; });
+  await press(ana, 'Open it');
+  await press(ana, 'Try again');
+  await expect(onScreen(ana, /Marked cleaned/)).toBeVisible();
+  await expect(list(ana)).toHaveCount(1);
+});
+
+test('no signal on opening says so, and offers another try', async ({ context }) => {
+  await stubMap(context);
+  const [a, ana] = [await context.newPage(), await context.newPage()];
+  await openAdmin(a);
+  await openSettings(a);
+  await signIn(ana, await addCrew(a, 'Ana'));
+  await mode(ana, 'Clean').click();
+  await ana.addInitScript(() => {
+    for (const name of ['getAll', 'openCursor'] as const) {
+      const real = IDBObjectStore.prototype[name] as (...x: unknown[]) => IDBRequest;
+      (IDBObjectStore.prototype as unknown as Record<string, unknown>)[name] = function (this: IDBObjectStore, ...x: unknown[]) { if (!(window as { signal?: boolean }).signal && this.name === 'zones') throw new Error('offline'); return real.apply(this, x); };
+    }
+  });
+  await ana.reload();
+  await expect(onScreen(ana, /couldn’t load the spots/)).toBeVisible();
+  await expect(onScreen(ana, 'Nothing to clean')).toHaveCount(0); // not true: we don't know yet
+  await shot(ana, 'crew-no-signal');
+  await ana.evaluate(() => { (window as { signal?: boolean }).signal = true; });
+  await press(ana, 'Try again');
+  await expect(onScreen(ana, 'Nothing to clean')).toBeVisible();
+});
+
 test('a spot that is gone comes off the list', async ({ context }) => {
   await stubMap(context);
   const [a, ana] = [await context.newPage(), await context.newPage()];
@@ -215,9 +274,20 @@ test('a building: its label, its spots and its report', async ({ context }) => {
   await a.getByRole('link', { name: 'Building report' }).click();
   await expect(a.getByRole('heading', { name: 'Sample House' })).toBeVisible();
   await expect(onScreen(a, 'taken for 1 of 1 cleaned spot')).toBeVisible();
+  await expect(a.getByAltText('Number 1, before')).toHaveCount(0); // photos load only when asked for
+  await press(a, 'Add photos (1 spot)');
   await expect(a.getByAltText('Number 1, before')).toBeVisible();
   await expect(a.getByAltText('Number 1, after')).toBeVisible();
   await shot(a, 'report');
+  await press(a, 'Week');
+  await expect(a.getByRole('combobox', { name: 'Week' })).toBeVisible();
+  await expect(onScreen(a, 'taken for 1 of 1 cleaned spot')).toBeVisible();
+  await shot(a, 'report-week');
+  await a.getByRole('combobox', { name: 'Week' }).selectOption({ index: 1 });
+  await expect(onScreen(a, 'No spots here in that week.')).toBeVisible();
+  await shot(a, 'report-empty');
+  await press(a, 'Month');
+  await expect(onScreen(a, 'taken for 1 of 1 cleaned spot')).toBeVisible();
   if (process.env.WSTED_SHOTS) {
     await a.setViewportSize({ width: 1280, height: 860 }); await shot(a, 'report-wide');
     await a.emulateMedia({ media: 'print' }); await shot(a, 'report-print');

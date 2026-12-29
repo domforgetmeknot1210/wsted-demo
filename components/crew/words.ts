@@ -13,4 +13,11 @@ const ERRORS: Record<string, string> = {
 };
 export const crewError = (e: unknown) => (lostCall(e) ? 'No answer from WSTED. Your photo is still here.' : errorText(e, ERRORS, 'Something went wrong. Try again.'));
 export const stillToSend = (n: number, side: 'Log' | 'Clean') => `Number ${n} is chalked, but its photo hasn’t been sent. Open ${side} and send that one first.`;
+/** Said before the photo is taken, so nobody finds out only once it won't send. */
+export const PLACE_HINT = {
+  ok: null,
+  locating: 'Finding where you are…',
+  denied: 'Location is off for WSTED. Turn it on in your phone’s settings, or tap the map where you’re standing.',
+  unavailable: 'Your phone can’t find where you are. Tap the map where you’re standing.',
+} as const;
 export const NO_PLACE = 'We can’t find you yet. Allow location, or tap the map where you’re standing.';

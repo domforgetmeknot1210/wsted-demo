@@ -15,7 +15,7 @@ const memory: PhotoFiles = {
   put: async (p, b) => { files.set(p, b); storedAt.set(p, new Date().toISOString()); },
   signedUrl: async (p) => `memory://${p}`,
   remove: async (ps) => { ps.forEach((p) => files.delete(p)); },
-  storedBefore: async (cutoff, limit) => [...files.keys()].filter((p) => storedAt.get(p)! < cutoff).slice(0, limit),
+  storedBefore: async (cutoff, limit, crew) => [...files.keys()].filter((p) => p.startsWith('crew/') === crew && storedAt.get(p)! < cutoff).slice(0, limit),
 };
 const pg = sql ? new PgDocDb(sql, memory) : null;
 afterAll(async () => { await sql?.end(); });
@@ -56,8 +56,8 @@ describe.skipIf(!pg)('shared build', () => {
     await s.signInAs('res-real');
     const tag = await s.createTag({ point: DEMO_SPOT, photo: new Blob(['jpg'], { type: 'image/jpeg' }) });
     expect(files.size).toBe(1);
-    expect(await pg!.deletePhotosBefore('2026-12-08T14:59:00.000Z')).toBe(0);
-    expect(await pg!.deletePhotosBefore('2026-12-09T15:01:00.000Z')).toBe(1);
+    expect(await pg!.deletePhotosBefore('2026-12-08T14:59:00.000Z', '2026-12-08T14:59:00.000Z')).toBe(0);
+    expect(await pg!.deletePhotosBefore('2026-12-09T15:01:00.000Z', '2026-12-09T15:01:00.000Z')).toBe(1);
     expect(files.size).toBe(0);
     await s.signInAs('admin');
     expect(await s.listPhotos({ tagId: tag.id })).toHaveLength(0);
@@ -95,9 +95,29 @@ describe.skipIf(!pg)('shared build', () => {
 
   it('takes old files in batches', async () => {
     for (const p of ['a', 'b', 'c']) { files.set(p, new Blob(['x'])); storedAt.set(p, '2026-12-01T00:00:00.000Z'); }
-    expect(await pg!.deleteFilesBefore('2026-12-02T00:00:00.000Z', 2)).toBe(2);
-    expect(await pg!.deleteFilesBefore('2026-12-02T00:00:00.000Z', 2)).toBe(1);
+    expect(await pg!.deleteFilesBefore('2026-12-02T00:00:00.000Z', '2026-12-02T00:00:00.000Z', 2)).toBe(2);
+    expect(await pg!.deleteFilesBefore('2026-12-02T00:00:00.000Z', '2026-12-02T00:00:00.000Z', 2)).toBe(1);
     expect(files.size).toBe(0);
+  });
+
+  it('keeps the crew’s photos and files past a day, until their own date', async () => {
+    const s = store();
+    await s.resetDemo();
+    await s.signInAs('admin');
+    const ana = await s.addCrew('Ana');
+    await s.signInAs(ana.member.id);
+    const jpg = () => new Blob(['jpg'], { type: 'image/jpeg' });
+    const spot = await s.logSpot({ photo: jpg(), point: DEMO_SPOT, spotNumber: await s.getCrewNumber() });
+    await s.cleanSpot(spot.id, { photo: jpg(), point: DEMO_SPOT });
+    expect([...files.keys()].every((p) => p.startsWith('crew/'))).toBe(true);
+    const later = '2027-06-01T00:00:00.000Z', earlier = '2026-01-01T00:00:00.000Z';
+    expect(await pg!.deletePhotosBefore(later, earlier)).toBe(0);
+    expect(await pg!.deleteFilesBefore(later, earlier)).toBe(0);
+    expect(await s.listPhotos({ tagId: spot.id })).toHaveLength(2);
+    expect(await pg!.deletePhotosBefore(earlier, later)).toBe(2);
+    expect(files.size).toBe(0);
+    await s.signInAs('admin');
+    expect(await s.getTag(spot.id)).toMatchObject({ status: 'cleaned', spotNumber: 1 }); // the log stays
   });
 
   it('marks everything sent from a preview as a test, and hides tests even before the settings table exists', async () => {

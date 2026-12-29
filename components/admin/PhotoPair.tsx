@@ -1,6 +1,7 @@
 'use client';
 // A spot before and after, side by side, while its photos are still kept.
 import { useEffect, useState } from 'react';
+import type { BuildingReportRow } from '@/lib/rules/buildingReport';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { PhotoKind } from '@/lib/data/types';
 
@@ -18,7 +19,8 @@ function Side({ url, word, gone, name }: { url?: string; word: string; gone: str
   );
 }
 
-export function PhotoPair({ store, tagId, name, cleaned, byCrew }: { store: DataStore; tagId: string; name: string; cleaned: boolean; byCrew: boolean }) {
+export function PhotoPair({ store, tagId, name, row }: { store: DataStore; tagId: string; name: string; row: Pick<BuildingReportRow, 'state' | 'afterPhoto' | 'byCrew'> }) {
+  const { byCrew } = row;
   const [urls, setUrls] = useState<Urls | null>(null);
   useEffect(() => {
     let alive = true;
@@ -35,8 +37,8 @@ export function PhotoPair({ store, tagId, name, cleaned, byCrew }: { store: Data
   const waiting = urls ? null : 'Loading…';
   return (
     <div className="flex gap-2.5 print:max-w-md">
-      <Side url={urls?.before} word="Before" gone={waiting ?? (byCrew ? 'Not kept' : 'Logged by a neighbor, so the photo isn’t shared')} name={name} />
-      <Side url={urls?.after} word="After" gone={waiting ?? (cleaned ? 'No after photo' : 'Not cleaned yet')} name={name} />
+      <Side url={urls?.before} word="Before" gone={waiting ?? (byCrew ? 'No longer kept' : 'Logged by a neighbor, so the photo isn’t shared')} name={name} />
+      <Side url={urls?.after} word="After" gone={waiting ?? (row.afterPhoto ? 'No longer kept' : row.state === 'street' ? 'Not cleaned yet' : 'No after photo')} name={name} />
     </div>
   );
 }

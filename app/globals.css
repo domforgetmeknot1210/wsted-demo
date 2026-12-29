@@ -73,6 +73,18 @@ body {
   font-family: var(--font-sans);
 }
 
+/* The crew screens are read outdoors, at arm's length: larger small text, near-black second lines, nothing see-through. */
+.sunlit {
+  --quiet: #35353A;
+  --text-sm: 17px;
+  --text-sm--line-height: 24px;
+}
+.sunlit .frost {
+  background: #FFFFFF;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* Small labels: Instrument Sans 12px semibold (was Space Mono 11px). Space Mono stays for counts and times. */
 .label {
   font-family: var(--font-sans);
