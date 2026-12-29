@@ -30,6 +30,7 @@ const TABLES = {
   notifications: 'wsted_notifications',
   feedback: 'wsted_feedback',
   settings: 'wsted_settings',
+  training: 'wsted_training',
 } as const;
 
 /** The crew's photos are kept longer, so their files sit in a folder of their own. */
@@ -54,6 +55,7 @@ export class PgDocDb {
       notifications: t(TABLES.notifications),
       feedback: t(TABLES.feedback),
       settings: t(TABLES.settings),
+      training: t(TABLES.training),
       transaction: <R>(_mode: 'rw', _tables: unknown, fn: () => Promise<R>) => this.transaction(fn),
     } as unknown as DocDb;
   }

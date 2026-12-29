@@ -2,7 +2,7 @@
 // Story IDs refer to the PRD; see docs/API.md for the full table.
 import type {
   AppNotification, Bounds, Building, CityFacts, CityRequestKind, ClosedReason, CrewMember, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
-  SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
+  SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, TrainingAnswer, TrainingDetails, TrainingPhoto, TrainingRow, Zone,
 } from './types';
 import type { Metrics } from '@/lib/rules/metrics';
 import type { BuildingReport } from '@/lib/rules/buildingReport';
@@ -164,6 +164,19 @@ export interface DataStore {
   heatmap(layer: HeatmapLayer, period: Period): Promise<HeatCell[]>;
   heatmapReport(layer: HeatmapLayer, period: Period): Promise<HeatmapReport>;
   exportCsv(period: Period): Promise<string>;
+
+  // Training photos (Admin, Training photos). Never on the map, in the counts or in the daily photo clean-up.
+  listTraining(): Promise<TrainingRow[]>;
+  getTrainingPhotos(id: string): Promise<TrainingPhoto[]>;
+  /** `answer`: the first rating, for waste only. `requestId` works as in createTag: a retry never saves a second. */
+  addTraining(input: TrainingDetails & { plain: Blob; markerPhoto?: Blob; by: string; answer?: TrainingAnswer; requestId?: string }): Promise<TrainingRow>;
+  /** The second rating, from someone else, before they can see the first. */
+  rateTraining(id: string, by: string, answer: TrainingAnswer): Promise<TrainingRow>;
+  /** What two raters agreed on after they talked it through. */
+  settleTraining(id: string, answer: TrainingAnswer): Promise<TrainingRow>;
+  /** Puts every settled photo that has no set yet into tuning or final, at random. */
+  splitTraining(): Promise<{ tuning: number; final: number }>;
+  deleteTraining(id: string): Promise<void>;
 
   // Jobs (on a schedule in the shared build, app/api/jobs; by the admin tab in the browser build)
   runOverdueScan(): Promise<number>;

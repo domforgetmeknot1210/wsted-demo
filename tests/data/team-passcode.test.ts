@@ -64,6 +64,8 @@ const CLOSED: Partial<Record<RemoteMethod, (ids: { tag: string; dropoff: string 
   listBuildings: () => [], saveBuilding: () => [{ name: 'Hacked' }], labelSpot: (x) => [x.tag, { spotNumber: 1 }], getBuildingReport: () => ['b', '2027-01'],
   getCrewNumber: () => [], logSpot: () => [{ point: DEMO_SPOT, spotNumber: 1 }], listCrewSpots: () => [], cleanSpot: (x) => [x.tag, { point: DEMO_SPOT }], closeSpot: (x) => [x.tag, 'not_found'],
   listCrew: () => [], addCrew: () => ['Hacker'], renewCrewCode: () => ['c'], removeCrew: () => ['c'],
+  listTraining: () => [], getTrainingPhotos: () => ['trn_1'], addTraining: () => [{ kind: 'no_waste', by: 'HX' }], rateTraining: () => ['trn_1', 'HX', { size: 'small', cleaning: 'easy' }],
+  settleTraining: () => ['trn_1', { size: 'small', cleaning: 'easy' }], splitTraining: () => [], deleteTraining: () => ['trn_1'],
   listFeedback: () => [],
   markFeedbackDone: () => ['fb-1', true],
   deleteFeedback: () => ['fb-1'],
