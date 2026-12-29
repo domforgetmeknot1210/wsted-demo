@@ -6,7 +6,7 @@ What changed in each version, newest first. Based on [Keep a Changelog](https://
 - **Headings:** New, Improved, Fixed, and For admins. The For admins part is never shown to residents.
 - **Words:** plain, for neighbors. Security work is only ever "Security updates".
 
-## 1.3 (not live yet)
+## 1.3 (December 29, 2026)
 
 Better tools for the team that checks and cleans your spots.
 
@@ -25,7 +25,7 @@ Better tools for the team that checks and cleans your spots.
 - Export CSV has two more columns at the end, for the number and the building.
 - Built but switched off: a crew screen for logging and cleaning with chalk numbers, building names on spots, and a report on each building for any month or week of the past year.
 
-## 1.2.3 (not live yet)
+## 1.2.3 (December 29, 2026)
 
 A small fix to Send.
 
