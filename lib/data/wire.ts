@@ -11,7 +11,7 @@ export const REMOTE_METHODS: RemoteMethod[] = [
   'setShift', 'listQueue', 'assignTag', 'claimTag', 'releaseTag', 'arrive', 'confirmClean', 'closeNotCleanable',
   'serviceDropoff', 'listNotifications', 'markNotificationsRead',
   'getTag', 'listPhotos',
-  'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'markTest', 'getTestSpots', 'setTestSpots', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
+  'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'markTest', 'checkPhoto', 'getCityFacts', 'saveCityRequest', 'getTestSpots', 'setTestSpots', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
   'setDropoffStatus', 'metrics', 'heatmap', 'heatmapReport', 'exportCsv',
   'runOverdueScan', 'runClaimExpiry', 'resetDemo', 'simulate',
 ];
@@ -36,6 +36,12 @@ export const PARKED_METHODS: RemoteMethod[] = [
   'setShift', 'listQueue', 'assignTag', 'claimTag', 'releaseTag', 'arrive', 'confirmClean', 'closeNotCleanable', 'serviceDropoff',
   'listDropoffLogs', 'upsertDropoff', 'setDropoffStatus',
 ];
+
+/**
+ * The photo check and the 311 draft are only built for sample data so far (PHOTO_CHECK_SAMPLES in lib/ui/features.ts).
+ * The server refuses them to everyone, whatever is switched on in a browser.
+ */
+export const SAMPLE_ONLY_METHODS: RemoteMethod[] = ['checkPhoto', 'getCityFacts', 'saveCityRequest'];
 
 export const needsPasscode = (method: RemoteMethod) => !PUBLIC_METHODS.includes(method);
 

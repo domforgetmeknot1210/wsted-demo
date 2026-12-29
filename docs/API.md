@@ -51,6 +51,9 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `listPhotos({ tagId \| dropoffId })` | Admin, crew | Before, after and service photos; never for public views | `forbidden` | A5, C4, C5 |
 | `moderate(tagId, decision, reason?, rating?)` | Admin | Reported to Open or Rejected. Approve can save `{ size, cleaning }`: small, medium or large, and easy, tricky or hard | | A5 |
 | `markTest(tagId, test)` | Admin | Marks a spot as a test, or as real again | `bad_transition`, `forbidden` | |
+| `checkPhoto(tagId)` | Admin | Suggests a rating from the report's photo and flags a person or a license plate. Saves nothing; null when no check is set up, there is no photo or the answer is unusable. Samples build only | `forbidden` | |
+| `getCityFacts(tagId)` | Admin | What a 311 draft starts from: when the same place (25 m) was reported in the last 14 days, and a guess at the address. Samples build only | `forbidden` | |
+| `saveCityRequest(tagId, { kind, number? } \| null)` | Admin | Notes that an admin filed the spot on 311 by hand, or takes that back. Sends nothing. Refused for a test, except in the samples build. Residents and crew never see it | `bad_city_request`, `bad_transition`, `forbidden` | |
 | `getTestSpots()`, `setTestSpots(shown)` | Admin | The switch for test spots on everyone's map, and how many there are | `forbidden`, `passcode_required` | |
 | `upsertZone(zone)` | Admin | Polygon and overdue minutes | | A6 |
 | `upsertDropoff(dropoff)` | Admin | Add or move; never changes status | | A7 |
@@ -70,6 +73,12 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 `app/api/store` checks every call. Methods in `PUBLIC_METHODS` (`lib/data/wire.ts`) are open to any phone; all others answer `passcode_required` until the phone has entered the team passcode, before the database is touched. A new method is closed until it is added to that list. The passcode is `WSTED_TEAM_PASSCODE` on the server; if it is not set, nobody gets in. A correct passcode sets a signed cookie for that phone, valid for 4 hours or until the passcode changes. Ten wrong tries from one network address in 15 minutes pause further tries. Role checks in `CoreStore` still apply on top.
 
 While the crew side is parked (`NEXT_PUBLIC_SHOW_CREW` not `true`), the calls in `PARKED_METHODS` answer `forbidden` to everyone, and the passcode opens the admin account only. The admin account does not depend on demo mode.
+
+## Photo check and 311 draft (samples build only)
+
+`pnpm dev:samples` adds both to the admin Spots page with made-up spots (`lib/seed/photoSamples.ts`) and saved answers. `PHOTO_CHECK_SAMPLES` needs the browser-only build, and `app/api/store` refuses the three calls to everyone (`SAMPLE_ONLY_METHODS`), so neither can appear on the live app or a preview.
+
+A checker plugs into `CoreStore` as `photoChecker`. It may answer in any shape: `readCheck` (`lib/rules/photoCheck.ts`) keeps only known values and turns the rest into "can't tell". The line between small and medium is `RULES.oneGrabInches`, a proposal. The 311 words are fixed sentences filled from what the admin confirmed (`lib/rules/cityRequest.ts`), never from the photo check. A real checker also needs a limit on paid calls and a saved answer per photo, because `checkPhoto` runs each time a spot comes up.
 
 ## Events
 

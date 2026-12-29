@@ -1,6 +1,8 @@
 // The words for every status, shared by all roles so the same state reads the same everywhere.
 import type { Dropoff, DropoffStatus, Role, Tag, TagCleaning, TagSize, TagStatus, TagSurface } from '@/lib/data/types';
 
+import { RULES } from '@/lib/rules/config';
+
 const TAG_WORDS: Record<TagStatus, string> = {
   reported: 'In review',
   open: 'Open',
@@ -27,6 +29,8 @@ export const DROPOFF_STATUS_WORDS: Record<DropoffStatus, string> = {
 export const SIZE_WORDS: Record<TagSize, string> = { small: 'Small', medium: 'Medium', large: 'Large' };
 export const CLEANING_WORDS: Record<TagCleaning, string> = { easy: 'Easy', tricky: 'Tricky', hard: 'Hard' };
 export const CLEANING_NOTES: Record<TagCleaning, string> = { easy: 'A bag will do', tricky: 'Needs a scraper or water', hard: 'Needs a crew' };
+/** What each size means, for the admin rating a photo that has been checked. Follows the line in the rules. */
+export const SIZE_NOTES: Record<TagSize, string> = { small: `One grab, up to ${RULES.oneGrabInches} inches`, medium: `One bag, wider than ${RULES.oneGrabInches} inches`, large: 'More than one bag' };
 export const SURFACE_WORDS: Record<TagSurface, string> = { sidewalk: 'Sidewalk', tree_pit: 'Tree pit', grass: 'Grass', curb: 'Curb' };
 
 export const CLOSED_REASON_WORDS: Record<NonNullable<Tag['closedReason']>, string> = {

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyMemory, memory, snapshot } from '../helpers/memoryServer';
-import { PUBLIC_METHODS, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
+import { PUBLIC_METHODS, REMOTE_METHODS, SAMPLE_ONLY_METHODS, type RemoteMethod } from '@/lib/data/wire';
 import { DEMO_ACCOUNTS, DEMO_SPOT } from '@/lib/seed/accounts';
 import { ownProfileId } from '@/lib/server/hosted';
 
@@ -89,7 +89,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); delete process.env.
 
 describe('without the passcode', () => {
   it('covers every method that is not open to residents', () => {
-    expect(REMOTE_METHODS.filter((m) => !PUBLIC_METHODS.includes(m)).sort()).toEqual([...closed].sort());
+    expect(REMOTE_METHODS.filter((m) => !PUBLIC_METHODS.includes(m)).sort()).toEqual([...closed, ...SAMPLE_ONLY_METHODS].sort()); // those are refused with the passcode too: parked.test.ts
   });
 
   describe.each(TEAM)('a phone claiming to be %s', (as) => {

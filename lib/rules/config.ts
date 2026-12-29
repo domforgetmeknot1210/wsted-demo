@@ -32,6 +32,15 @@ export const RULES = {
   wasteLevels: [1, 4, 10],
   minCleanupsForHexMedian: 3,
   repeatHotspotDays: 4,
+  /**
+   * Photo check: waste no wider than this is small, one bagged hand; wider is medium. A proposal, not settled yet: change
+   * it here and the suggestions, the words under the ratings and the tests follow.
+   */
+  oneGrabInches: 8,
+  /** 311 drafts: this many reports within this distance and this many days make a repeat spot. */
+  cityRepeatReports: 3,
+  cityRepeatDays: 14,
+  cityRepeatRadiusM: 25,
   /** Whose midnight starts a new day when days are counted. */
   timeZone: 'America/New_York',
 } as const;

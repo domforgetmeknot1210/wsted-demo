@@ -4,7 +4,7 @@ import Dexie, { type Table } from 'dexie';
 import type { AppNotification, Dropoff, DropoffLog, Feedback, MapSettings, Photo, Profile, SeedData, StatusEvent, Tag, Zone } from './types';
 import type { ChangeMessage } from './DataStore';
 import type { DocDb } from './docdb';
-import { CoreStore } from './CoreStore';
+import { CoreStore, type CoreDeps } from './CoreStore';
 
 export class WstedDB extends Dexie {
   profiles!: Table<Profile, string>;
@@ -36,7 +36,7 @@ export class WstedDB extends Dexie {
   }
 }
 
-export interface LocalStoreOptions {
+export interface LocalStoreOptions extends Pick<CoreDeps, 'photoChecker' | 'addressGuess' | 'samplesOnly'> {
   dbName?: string;
   now?: () => string;
   /** Strips location metadata from a photo before it is stored. Required before any photo is saved. */
@@ -62,6 +62,9 @@ export class LocalStore extends CoreStore {
       now: opts.now,
       sanitizePhoto: opts.sanitizePhoto,
       seed: opts.seed,
+      photoChecker: opts.photoChecker,
+      addressGuess: opts.addressGuess,
+      samplesOnly: opts.samplesOnly,
       session: {
         get: () => actor,
         set: (id) => {

@@ -2,7 +2,7 @@
 // and residents and admins still have all they need.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyMemory, memory, snapshot } from '../helpers/memoryServer';
-import { PARKED_METHODS } from '@/lib/data/wire';
+import { PARKED_METHODS, SAMPLE_ONLY_METHODS } from '@/lib/data/wire';
 import { DEMO_ACCOUNTS, DEMO_SPOT } from '@/lib/seed/accounts';
 
 vi.mock('@/lib/server/PgDocDb', () => import('../helpers/memoryServer'));
@@ -36,7 +36,7 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); delete process.env.WSTED_TEAM_PASSCODE; });
 
 describe('the parked calls', () => {
-  it.each(PARKED_METHODS)('%s is refused to a resident and to an admin, and nothing changes', async (method) => {
+  it.each([...PARKED_METHODS, ...SAMPLE_ONLY_METHODS])('%s is refused to a resident and to an admin, and nothing changes', async (method) => {
     const admin = await asAdmin();
     const d = (await memory.dexie.dropoffs.where('status').equals('available').first())!;
     const before = await snapshot();

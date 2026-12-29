@@ -10,6 +10,8 @@ export type DataErrorCode =
   | 'bad_photo'
   /** Feedback with no category or no words. */
   | 'bad_feedback'
+  /** A 311 request with no known type, or a number that isn't a 311 number. */
+  | 'bad_city_request'
   /** Crew and admin calls in the shared build, until the team passcode has been entered on this phone. */
   | 'passcode_required'
   | 'passcode_wrong'
