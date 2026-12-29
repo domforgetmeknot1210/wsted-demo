@@ -289,6 +289,7 @@ test('a building: its label, its spots and its report', async ({ context }) => {
   if (process.env.WSTED_SHOTS) {
     await a.setViewportSize({ width: 1280, height: 860 }); await shot(a, 'report-wide');
     await a.emulateMedia({ media: 'print' }); await shot(a, 'report-print');
+    await a.pdf({ path: `${process.env.WSTED_SHOTS}/report.pdf`, format: 'Letter', margin: { top: '0.5in', bottom: '0.5in', left: '0.5in', right: '0.5in' } });
   }
 });
 

@@ -43,7 +43,7 @@ const CITY = {
 const LINK = `break-words underline underline-offset-2 ${FOCUS}`;
 
 function Part({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className={`${CARD} flex break-inside-avoid flex-col gap-3 p-[18px] print:border print:border-rule print:shadow-none`}><h3 className="text-xl font-bold tracking-[-0.03em]">{title}</h3>{children}</section>;
+  return <section className={`${CARD} flex break-inside-avoid flex-col gap-3 p-[18px] print:gap-2 print:p-3.5 print:border print:border-rule print:shadow-none`}><h3 className="text-xl font-bold tracking-[-0.03em]">{title}</h3>{children}</section>;
 }
 function Figures({ list }: { list: [string, string][] }) {
   return (
@@ -226,9 +226,9 @@ export default function BuildingReportPage() {
               <p className="text-sm text-quiet">Nothing was logged, and nothing was left from before. A spot counts once it has this building’s label in Spots.</p>
             </div>
           ) : report.rows.length > 0 && (
-            <ul aria-label="Spots" className={`${CARD} flex flex-col divide-y divide-rule overflow-hidden print:rounded-none print:shadow-none`}>
+            <ul aria-label="Spots" className={`${CARD} flex flex-col divide-y divide-rule overflow-hidden print:break-before-page print:rounded-none print:shadow-none`}>
               {report.rows.map((r) => (
-                <li key={r.tagId} className="flex break-inside-avoid flex-col gap-2.5 px-[18px] py-3.5 print:px-0">
+                <li key={r.tagId} className="flex break-inside-avoid flex-col gap-2.5 px-[18px] py-3.5 print:px-0 print:py-2">
                   <div>
                     <div className="flex items-baseline justify-between gap-3">
                       <h3 className="text-[17px] font-semibold tracking-tight">{spotName(r)}{letterOf(r) && <span className="text-quiet"> · {letterOf(r)}</span>}</h3>

@@ -16,7 +16,7 @@ export function SitePlan({ report }: { report: BuildingReport }) {
   });
   return (
     <figure className="flex flex-col gap-1.5">
-      <svg viewBox={`${left} ${top} ${size} ${size}`} role="img" aria-label={`Plan of ${report.rows.length} ${report.rows.length === 1 ? 'spot' : 'spots'}, north at the top`} className="mx-auto aspect-square w-full max-w-72 rounded-2xl bg-ground print:max-w-56" style={{ printColorAdjust: 'exact' }}>
+      <svg viewBox={`${left} ${top} ${size} ${size}`} role="img" aria-label={`Plan of ${report.rows.length} ${report.rows.length === 1 ? 'spot' : 'spots'}, north at the top`} className="mx-auto aspect-square w-full max-w-72 rounded-2xl bg-ground print:max-w-36" style={{ printColorAdjust: 'exact' }}>
         {plan.outline.length > 2 && <polygon points={plan.outline.map((c) => c.join(',')).join(' ')} className="fill-card stroke-ink" strokeWidth={r / 3} />}
         {plan.spots.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={r} className="fill-ink stroke-card" strokeWidth={r / 4} />)}
         {letters.map((l) => <text key={l.letter} x={l.x} y={l.y} textAnchor="middle" fontSize={r * 3.2} className="fill-ink stroke-ground font-bold" strokeWidth={r / 1.5} paintOrder="stroke">{l.letter}</text>)}
