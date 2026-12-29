@@ -1,10 +1,11 @@
 // Hand-counted: every figure on the building report against a month written out by hand.
 import { describe, expect, it } from 'vitest';
-import type { StatusEvent, Tag, TagStatus } from '@/lib/data/types';
-import { computeBuildingReport, photosKept, isMonth, monthOf, periodDays, recentMonths, recentWeeks } from '@/lib/rules/buildingReport';
+import type { Round, StatusEvent, Tag, TagStatus } from '@/lib/data/types';
+import { beforeNextCheck, computeBuildingReport, isMonth, monthOf, periodDays, recentMonths, recentWeeks } from '@/lib/rules/buildingReport';
 
+let place = 0; // each spot about 110 m from the next
 const building = { id: 'a', name: 'Building A' };
-const tag = (id: string, x: Partial<Tag> = {}) => ({ id, h3: 'h', zoneId: 'z', live: true, buildingId: 'a', status: 'open', createdAt: '', ...x }) as Tag;
+const tag = (id: string, x: Partial<Tag> = {}) => ({ id, point: { lat: 40.71 + (place++) * 0.001, lng: -73.95 }, h3: 'h', zoneId: 'z', live: true, buildingId: 'a', status: 'open', createdAt: '', ...x }) as Tag;
 let n = 0;
 const ev = (subjectId: string, to: TagStatus, at: string, meta?: Record<string, unknown>): StatusEvent => ({ id: `e${n++}`, subject: 'tag', subjectId, actorId: 'admin', from: null, to, at, meta });
 
@@ -31,7 +32,7 @@ describe('the building report', () => {
     const r = computeBuildingReport({ building, period: '2027-01', tags, events });
     expect(r.rows.map((x) => x.tagId)).toEqual(['carried', 'jan1', 'gone', 'jan2', 'street', 'late']);
     expect(r).toMatchObject({ logged: 5, alreadyThere: 1, cleaned: 3, stillThere: 2, notCleanable: 1, withAfterPhoto: 2, cleanupDays: ['2027-01-05', '2027-01-12'], medianMinutesToClean: 180 });
-    expect(r.rows[1]).toMatchObject({ spotNumber: 1, size: 'small', state: 'cleaned', minutesToClean: 60, afterPhoto: true, byCrew: false });
+    expect(r.rows[1]).toMatchObject({ spotNumber: 1, size: 'small', state: 'cleaned', minutesToClean: 60, afterPhoto: true });
   });
   it('shows a month as it ended: cleaned in February is still on the street in January', () => {
     const late = (month: string) => computeBuildingReport({ building, period: month, tags, events }).rows.find((r) => r.tagId === 'late');
@@ -46,19 +47,40 @@ describe('the building report', () => {
     expect(week('2027-01-25')).toMatchObject({ logged: 1, alreadyThere: 1, cleaned: 0, stillThere: 2 });
     expect(week('2027-02-01')).toMatchObject({ logged: 1, alreadyThere: 2, cleaned: 1, stillThere: 2 }); // the late one is cleaned on Tuesday
   });
+  it('counts spots logged in each week of a month, cut to the month', () => {
+    // January 2027 starts on a Friday. Logged: the 5th and 9th, the 12th, the 20th, the 28th.
+    expect(computeBuildingReport({ building, period: '2027-01', tags, events }).weeks).toEqual([
+      { from: '2027-01-01', to: '2027-01-03', logged: 0 }, { from: '2027-01-04', to: '2027-01-10', logged: 2 }, { from: '2027-01-11', to: '2027-01-17', logged: 1 },
+      { from: '2027-01-18', to: '2027-01-24', logged: 1 }, { from: '2027-01-25', to: '2027-01-31', logged: 1 },
+    ]);
+    expect(computeBuildingReport({ building, period: '2027-01-04', tags, events }).weeks).toEqual([{ from: '2027-01-04', to: '2027-01-10', logged: 2 }]);
+  });
+  it('counts visits that started in the period at this building, tests left out', () => {
+    const round = (id: string, startedAt: string, minutes: number, x: Partial<Round> = {}): Round => ({ id, buildingId: 'a', crewId: 'ana', startedAt, finishedAt: new Date(Date.parse(startedAt) + minutes * 60_000).toISOString(), ...x });
+    const rounds = [
+      round('1', jan(5), 60), round('2', jan(12), 45), round('3', jan(13), 600), round('b', jan(5), 60, { buildingId: 'b' }), round('t', jan(6), 60, { test: true }),
+      round('newYear', '2027-01-01T04:30:00.000Z', 60), // still December in New York
+    ];
+    expect(computeBuildingReport({ building, period: '2027-01', tags, events, rounds }).visits).toEqual({ visits: 3, minutes: 105, untimed: 1 });
+    expect(computeBuildingReport({ building, period: '2027-01-04', tags, events, rounds }).visits).toEqual({ visits: 1, minutes: 60, untimed: 0 });
+  });
+  it('finds where spots cluster among the ones in the report', () => {
+    const close = tags.map((t) => (t.id === 'jan2' ? { ...t, point: tags[0].point } : t));
+    expect(computeBuildingReport({ building, period: '2027-01', tags: close, events }).clusters).toEqual([[1, 3]]);
+    expect(computeBuildingReport({ building, period: '2027-01', tags, events }).clusters).toEqual([]);
+  });
+  it('counts spots cleaned before the city’s next checking hour', () => {
+    // jan1 was cleaned within the hour at 11 AM, jan2 at 1 PM the same day: both before 6 PM. The carried one waited for days.
+    expect(computeBuildingReport({ building, period: '2027-01', tags, events }).cleanedBeforeCheck).toBe(2);
+    expect(beforeNextCheck('2027-01-05T12:30:00.000Z', '2027-01-05T12:59:00.000Z')).toBe(true); // 7:30 to 7:59 AM
+    expect(beforeNextCheck('2027-01-05T12:30:00.000Z', '2027-01-05T13:00:00.000Z')).toBe(false); // at 8 AM
+    expect(beforeNextCheck('2027-01-05T22:00:00.000Z', '2027-01-05T23:30:00.000Z')).toBe(false); // 5 to 6:30 PM
+    expect(beforeNextCheck('2027-01-06T00:30:00.000Z', '2027-01-06T12:30:00.000Z')).toBe(true); // overnight, 7:30 PM to 7:30 AM
+    expect(beforeNextCheck('2027-07-05T11:30:00.000Z', '2027-07-05T12:00:00.000Z')).toBe(false); // summer time: 7:30 to 8 AM
+  });
   it('is empty, not broken, for a quiet month', () => {
     expect(computeBuildingReport({ building, period: '2026-11', tags, events })).toMatchObject({ rows: [], logged: 0, cleaned: 0, medianMinutesToClean: null });
   });
-});
-
-it('crew photos last 30 days, an admin’s after photo one, and a resident’s before photo is never in a report', () => {
-  const row = { loggedAt: '2027-01-01T12:00:00.000Z', cleanedAt: '2027-01-02T12:00:00.000Z', afterPhoto: true, byCrew: true, cleanedByCrew: true };
-  expect(photosKept(row, '2027-01-30T12:00:00.000Z')).toEqual({ before: true, after: true });
-  expect(photosKept(row, '2027-01-31T13:00:00.000Z')).toEqual({ before: false, after: true });
-  expect(photosKept(row, '2027-02-02T13:00:00.000Z')).toEqual({ before: false, after: false });
-  expect(photosKept({ ...row, byCrew: false, cleanedByCrew: false }, '2027-01-02T13:00:00.000Z')).toEqual({ before: false, after: true });
-  expect(photosKept({ ...row, byCrew: false, cleanedByCrew: false }, '2027-01-04T12:00:00.000Z')).toEqual({ before: false, after: false });
-  expect(photosKept({ ...row, afterPhoto: false }, '2027-01-03T12:00:00.000Z').after).toBe(false);
 });
 
 it('months are New York months', () => {

@@ -6,6 +6,32 @@ What changed in each version, newest first. Based on [Keep a Changelog](https://
 - **Headings:** New, Improved, Fixed, and For admins. The For admins part is never shown to residents.
 - **Words:** plain, for neighbors. Security work is only ever "Security updates".
 
+## 1.5 (not live yet)
+
+Behind the scenes: a clearer report for the buildings we clean for.
+
+### Improved
+
+- Groundwork for our team. Nothing changes on your map.
+
+### For admins
+
+- Built but switched off, with the buildings: the building report is now a page a property manager can read. It shows what built up each week and where, what WSTED did, with visits and time on site, and what the city asks of owners. It prints, and it has no photos.
+
+## 1.4 (not live yet)
+
+Behind the scenes: tools for the buildings we clean for.
+
+### Improved
+
+- Groundwork for our team. Nothing changes on your map.
+
+### For admins
+
+- Built but switched off: each building can have an address, a contact, access notes and an outline, in Settings.
+- Built but switched off: the crew picks a building and presses Start, and Finish saves the time. Spots logged in between join that building.
+- A building's spots stay off the resident map until you turn that building on. A neighbor still sees the ones they logged.
+
 ## 1.3 (not live yet)
 
 Better tools for the team that checks and cleans your spots.

@@ -2,8 +2,8 @@
 // Postgres (lib/server/PgDocDb.ts) for the shared Supabase build. Storage, session and live updates are plugged in.
 import type { DocDb } from './docdb';
 import type {
-  Bounds, Building, ChalkNumbers, ClosedReason, CrewMember, CrewRecord, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, MapSettings, NotificationType, Period, Photo, PhotoKind,
-  Point, Profile, PublicTag, SeedData, SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
+  Bounds, Building, BuildingInput, ChalkNumbers, ClosedReason, CrewMember, CrewRecord, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, MapSettings, NotificationType, Period, Photo, PhotoKind,
+  Point, Profile, PublicTag, Round, SeedData, SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type {
   Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, HeatmapReport, MetricsFilters, MyReport, NeighborhoodStats, QueueItem, TeamAccess,
@@ -16,8 +16,10 @@ import { cleanRating, isTest } from '@/lib/rules/spots';
 import { cleanFeedback } from '@/lib/rules/feedback';
 import { cleanDetails, cleanPoint, requestedTagId } from '@/lib/rules/report';
 import { cleanCrewName, crewByCode, hashCrewCode, holdNumber, newCrewCode } from '@/lib/rules/crew';
-import { cleanBuildingName, cleanSpotNumber, numberTaken, sameName, sortBuildings } from '@/lib/rules/labels';
-import { computeBuildingReport, periodDays } from '@/lib/rules/buildingReport';
+import { editBuilding, hiddenFromPublic } from '@/lib/rules/buildings';
+import { cleanSpotNumber, numberTaken, sameName, sortBuildings } from '@/lib/rules/labels';
+import { computeBuildingReport, monthOf, periodDays } from '@/lib/rules/buildingReport';
+import { roundIsStale } from '@/lib/rules/rounds';
 import { csvCell } from '@/lib/rules/csv';
 import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
@@ -326,7 +328,7 @@ export class CoreStore implements DataStore {
   async checkDuplicate(point: Point) {
     // A test never stands in for a real report, so "Same one" can't be pressed on one. A preview compares its own tests.
     const active = (await this.db.tags.where('status').anyOf(...ACTIVE_TAG_STATUSES).toArray()).filter((t) => (!isTest(t) || (this.testBuild && this.ownTest(t))));
-    return findDuplicates(point, active, this.now()).map(toPublic);
+    return findDuplicates(point, await this.withoutClients(active), this.now()).map(toPublic);
   }
 
   async confirmDuplicate(tagId: string) {
@@ -354,6 +356,13 @@ export class CoreStore implements DataStore {
   /** A test this account sent itself. Samples belong to nobody. */
   private ownTest(t: Tag) { return !!t.live && t.reporterId === this.actorId; }
 
+  /** Leaves out spots at a building that is kept off the public map. A phone still sees its own reports. */
+  private async withoutClients(tags: Tag[]): Promise<Tag[]> {
+    if (!tags.some((t) => t.buildingId !== undefined)) return tags;
+    const buildings = await this.buildings();
+    return tags.filter((t) => t.reporterId === this.actorId || !hiddenFromPublic(t, buildings));
+  }
+
   /** The spots a map can show: active ones, and those cleaned within the fade. Older ones stay in the database. */
   private async tagsOnMap(now: string): Promise<Tag[]> {
     const [active, cleaned] = await Promise.all([
@@ -366,7 +375,7 @@ export class CoreStore implements DataStore {
   async listPublicMap(bounds?: Bounds) {
     const now = this.now();
     const showTests = await this.testsShown();
-    const tags: PublicTag[] = (await this.tagsOnMap(now))
+    const tags: PublicTag[] = (await this.withoutClients(await this.tagsOnMap(now)))
       .filter((t) => inBounds(t.point, bounds) && (!isTest(t) || showTests || this.ownTest(t)))
       .map(toPublic);
     const dropoffs = (await this.db.dropoffs.toArray()).filter((d) => inBounds(d.point, bounds));
@@ -655,7 +664,7 @@ export class CoreStore implements DataStore {
     return { id, point, zoneId, spotNumber, size, cleaning, createdAt, stillThereAt, test: isTest(t), loggedBy: names.get(t.reporterId) };
   }
 
-  async logSpot(input: { photo: Blob; point: Point; spotNumber: number; requestId?: string; test?: boolean }) {
+  async logSpot(input: { photo: Blob; point: Point; spotNumber: number; requestId?: string; test?: boolean; roundId?: string }) {
     const me = await this.needCrew();
     const view = (t: Tag) => this.crewView(t, new Map([[me.id, me.displayName]]));
     const now = this.now();
@@ -683,7 +692,7 @@ export class CoreStore implements DataStore {
         const lastHour = await this.db.tags.where('reporterId').equals(me.id).filter((t) => t.createdAt >= addMinutes(now, -60)).count();
         if (lastHour >= RULES.crewReportsPerHour) throw new DataError('rate_limited', 'Too many spots in the last hour');
         await this.useNumber(me, draft);
-        await this.db.tags.add(opened.tag);
+        await this.db.tags.add({ ...opened.tag, ...(await this.roundBuilding(me, input.roundId)) });
         await this.db.events.bulkAdd([{ ...event, meta: { crew: true } }, opened.event]);
         if (photo) await this.db.photos.add(photo);
         await this.db.profiles.where('id').equals(me.id).modify((p) => { p.reportCount += 1; });
@@ -704,7 +713,7 @@ export class CoreStore implements DataStore {
     return spots.map((t) => this.crewView(t, names));
   }
 
-  async cleanSpot(tagId: string, input: { photo: Blob; point: Point; spotNumber?: number; locationWrong?: boolean }) {
+  async cleanSpot(tagId: string, input: { photo: Blob; point: Point; spotNumber?: number; locationWrong?: boolean; roundId?: string }) {
     const me = await this.needCrew();
     const spot = await this.getTagRecord(tagId);
     if (spot.status === 'cleaned') {
@@ -723,9 +732,10 @@ export class CoreStore implements DataStore {
     await this.keepingPhoto(photo, () => this.db.transaction('rw', [this.db.tags, this.db.events, this.db.photos, this.db.settings], async () => {
       const fresh = await this.getTagRecord(tagId);
       if (fresh.spotNumber === undefined) await this.useNumber(me, { ...fresh, spotNumber });
+      const building = await this.roundBuilding(me, input.roundId);
       await this.moveTag(tagId, 'cleaned', me.id, {
         by: 'crew',
-        patch: (t) => ({ spotNumber: t.spotNumber ?? spotNumber, checkedAt: t.checkedAt ?? this.now() }),
+        patch: (t) => ({ ...(t.buildingId === undefined ? building : {}), spotNumber: t.spotNumber ?? spotNumber, checkedAt: t.checkedAt ?? this.now() }),
         meta: { crew: true, afterPhoto: true, distanceM: Math.round(distanceM(point, spot.point)), ...(far ? { locationDisputed: true } : {}) },
       });
       if (photo) await this.db.photos.add(photo);
@@ -743,6 +753,70 @@ export class CoreStore implements DataStore {
   async listCrew(): Promise<CrewMember[]> {
     await this.need(['admin']);
     return (await this.crewRecords()).map(({ id, name, addedAt }) => ({ id, name, addedAt })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private async rounds(when: string): Promise<Round[]> {
+    const row = await this.db.settings.get(`rounds:${when}`);
+    return row && 'rounds' in row ? row.rounds : [];
+  }
+
+  /** Closes a round and files it under the month it started. Call inside a transaction with settings. */
+  private async fileRound(r: Round): Promise<Round> {
+    const done = { ...r, finishedAt: this.now() };
+    const month = monthOf(r.startedAt);
+    await this.db.settings.put({ id: 'rounds:open', rounds: (await this.rounds('open')).filter((o) => o.id !== r.id) });
+    await this.db.settings.put({ id: `rounds:${month}`, rounds: [...(await this.rounds(month)), done] });
+    return done;
+  }
+
+  /**
+   * The building of the round a spot was taken in. The phone names the round, so a photo sent late, after Finish or
+   * during the next round, still joins the right building. Only this person's own, recent round counts.
+   */
+  private async roundBuilding(me: Profile, roundId: unknown): Promise<{ buildingId?: string }> {
+    if (typeof roundId !== 'string') return {};
+    const now = this.now();
+    const months = [...new Set([monthOf(now), monthOf(addMinutes(now, -RULES.roundMaxMinutes))])];
+    const rounds = (await Promise.all(['open', ...months].map((m) => this.rounds(m)))).flat();
+    const r = rounds.find((x) => x.id === roundId && x.crewId === me.id);
+    return r && !roundIsStale(r, now) ? { buildingId: r.buildingId } : {};
+  }
+
+  async getCrewRounds() {
+    const me = await this.needCrew();
+    const open = (await this.rounds('open')).find((r) => r.crewId === me.id) ?? null;
+    return { buildings: sortBuildings(await this.buildings()).map(({ id, name }) => ({ id, name })), open };
+  }
+
+  async startRound(buildingId: string) {
+    const me = await this.needCrew();
+    let round!: Round;
+    await this.db.transaction('rw', this.db.settings, async () => {
+      if (!(await this.buildings()).some((b) => b.id === buildingId)) throw new DataError('not_found', 'No such building');
+      const now = this.now();
+      const mine = (await this.rounds('open')).find((r) => r.crewId === me.id);
+      if (mine && !roundIsStale(mine, now)) {
+        if (mine.buildingId !== buildingId) throw new DataError('conflict', 'Finish the round you have open first');
+        round = mine;
+        return;
+      }
+      if (mine) await this.fileRound(mine);
+      round = { id: newId('rnd'), buildingId, crewId: me.id, startedAt: now, ...(this.testBuild ? { test: true } : {}) };
+      await this.db.settings.put({ id: 'rounds:open', rounds: [...(await this.rounds('open')), round] });
+    });
+    this.emit({ channel: 'tags' });
+    return round;
+  }
+
+  async finishRound() {
+    const me = await this.needCrew();
+    let done: Round | null = null;
+    await this.db.transaction('rw', this.db.settings, async () => {
+      const mine = (await this.rounds('open')).find((r) => r.crewId === me.id);
+      done = mine ? await this.fileRound(mine) : null;
+    });
+    this.emit({ channel: 'tags' });
+    return done;
   }
 
   /** Changes the list inside a transaction, then tells open screens. */
@@ -942,16 +1016,17 @@ export class CoreStore implements DataStore {
     return sortBuildings(await this.buildings());
   }
 
-  async saveBuilding(input: { id?: string; name: string }) {
+  async saveBuilding(input: BuildingInput) {
     await this.need(['admin']);
-    const name = cleanBuildingName(input?.name);
-    if (!name) throw new DataError('bad_label', 'A building needs a short name');
     let saved!: Building;
     await this.db.transaction('rw', this.db.settings, async () => {
       const list = await this.buildings();
-      if (input.id !== undefined && !list.some((b) => b.id === input.id)) throw new DataError('not_found', 'No such building');
-      if (list.some((b) => b.id !== input.id && sameName(b.name, name))) throw new DataError('conflict', 'That building is on the list already');
-      saved = { id: input.id ?? newId('bld'), name };
+      const before = list.find((b) => b.id === input?.id);
+      if (input?.id !== undefined && !before) throw new DataError('not_found', 'No such building');
+      const next = editBuilding(before, input ?? {}, before?.id ?? newId('bld'));
+      if (!next) throw new DataError('bad_label', 'A building needs a short name, and details that fit');
+      if (list.some((b) => b.id !== next.id && sameName(b.name, next.name))) throw new DataError('conflict', 'That building is on the list already');
+      saved = next;
       await this.db.settings.put({ id: 'buildings', list: [...list.filter((b) => b.id !== saved.id), saved] });
     });
     this.emit({ channel: 'tags' }); // every open admin list shows the name
@@ -979,12 +1054,15 @@ export class CoreStore implements DataStore {
 
   async getBuildingReport(buildingId: string, period: string) {
     await this.need(['admin']);
-    if (!periodDays(period)) throw new DataError('bad_label', 'A period is a month, 2027-01, or the Monday of a week, 2027-01-04');
+    const days = periodDays(period);
+    if (!days) throw new DataError('bad_label', 'A period is a month, 2027-01, or the Monday of a week, 2027-01-04');
     const building = (await this.buildings()).find((b) => b.id === buildingId);
     if (!building) throw new DataError('not_found', 'No such building');
     const tags = await this.db.tags.where('buildingId').equals(buildingId).toArray();
     const events = await this.db.events.where('subjectId').anyOf(...tags.map((t) => t.id)).toArray();
-    return computeBuildingReport({ building, period, tags, events });
+    const months = [...new Set([days.from.slice(0, 7), days.to.slice(0, 7)])];
+    const rounds = (await Promise.all(months.map((m) => this.rounds(m)))).flat();
+    return computeBuildingReport({ building, period, tags, events, rounds });
   }
 
   async listFeedback(): Promise<FeedbackRow[]> {
@@ -1157,7 +1235,8 @@ export class CoreStore implements DataStore {
     // In the browser build everything here is this browser's own. In the shared build comments are real people's: they stay.
     if (!this.keepLiveOnReset) {
       await db.feedback.clear();
-      for (const id of ['crew', 'numbers']) await db.settings.delete(id); // the crew's accounts just went
+      const rounds = (await db.settings.toArray()).filter((r) => r.id.startsWith('rounds:')).map((r) => r.id);
+      for (const id of ['crew', 'numbers', ...rounds]) await db.settings.delete(id); // the crew's accounts just went
     }
     this.emit({ channel: 'tags' });
     this.emit({ channel: 'dropoffs' });

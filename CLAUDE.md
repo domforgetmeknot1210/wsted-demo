@@ -37,6 +37,9 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | Chalk numbers | 1 to 9999, counting up; one number is never on two spots still on the street |
 | Crew logging | 30 an hour for each person (Dom, Dec 29) |
 | Photos | deleted after a day; the crew's after 30 days (Dom, Dec 29). The spot's log stays |
+| Rounds | one open for each person; open more than 4 hours means Finish was forgotten, so it counts as a visit without a time |
+| A building's spots | off the resident map until an admin turns that building on |
+| Trouble spot on the building report | 2 spots or more within 10 m of the middle one |
 | Feedback limit | 5 comments an hour from one phone |
 | Terms | shown once per phone, again when `TERMS_VERSION` changes (`lib/rules/terms.ts`, draft until a lawyer reads it) |
 

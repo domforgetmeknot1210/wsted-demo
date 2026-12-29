@@ -209,7 +209,36 @@ export interface MapSettings {
 }
 
 /** A building the team cleans for. Only admins see the list. */
-export interface Building { id: string; name: string }
+export interface Building {
+  id: string;
+  name: string;
+  address?: string;
+  /** Who to call. */
+  contact?: string;
+  /** How to get in, where the bins are. */
+  notes?: string;
+  /** The corners of the building or its lot, [lng, lat], in order. */
+  outline?: [number, number][];
+  /** Its spots show on the resident map. Off unless the client agreed. */
+  onPublicMap?: boolean;
+}
+/** A new building needs a name. For one on the list, a missing field stays and an empty one is taken off. */
+export type BuildingInput = Partial<Building>;
+
+/** One crew member's time at one building. Only the store starts and finishes one. */
+export interface Round {
+  id: string;
+  buildingId: string;
+  crewId: string;
+  startedAt: string;
+  finishedAt?: string;
+  /** Made in a preview, so never in a report. */
+  test?: boolean;
+}
+/** Rounds under way in the row 'rounds:open'; finished ones in one row per New York month they started, 'rounds:2027-01'. */
+export interface RoundList { id: `rounds:${string}`; rounds: Round[] }
+/** What the crew sees: names to pick from, and the round this person has open. */
+export interface CrewRounds { buildings: Pick<Building, 'id' | 'name'>[]; open: Round | null }
 
 /** The list of buildings: one row in settings, id 'buildings', so it needs no table of its own. */
 export interface BuildingList { id: 'buildings'; list: Building[] }
@@ -221,7 +250,7 @@ export type CrewMember = Omit<CrewRecord, 'codeHash'>;
 export interface CrewList { id: 'crew'; list: CrewRecord[] }
 /** The next chalk number, and the ones crew members hold but have not used. One row in settings, id 'numbers'. */
 export interface ChalkNumbers { id: 'numbers'; next: number; held: Record<string, number> }
-export type SettingsRow = MapSettings | BuildingList | CrewList | ChalkNumbers;
+export type SettingsRow = MapSettings | BuildingList | CrewList | ChalkNumbers | RoundList;
 
 /** What the crew sees of a spot still on the street. */
 export interface CrewSpot extends Pick<Tag, 'id' | 'point' | 'zoneId' | 'spotNumber' | 'size' | 'cleaning' | 'createdAt' | 'stillThereAt'> {
