@@ -13,13 +13,15 @@ export const memory = {
   storedAt: new Map<string, string>(),
 };
 
+export const CREW_FILES = 'crew/';
+
 /** Stands in for the Postgres class; same public methods as the ones lib/server uses. */
 export class PgDocDb {
   readonly db = memory.dexie as unknown as DocDb;
   async storePhoto(p: Photo): Promise<Photo> {
     if (!p.blob) return p;
     const { blob, ...rest } = p;
-    const path = `${p.tagId ?? p.dropoffId}/${p.id}.jpg`;
+    const path = `${p.byCrew ? CREW_FILES : ''}${p.tagId ?? p.dropoffId}/${p.id}.jpg`;
     memory.files.set(path, blob);
     memory.storedAt.set(path, new Date().toISOString());
     return { ...rest, path } as Photo;
@@ -27,13 +29,13 @@ export class PgDocDb {
   async removePhotoFiles(photos: Photo[]) {
     for (const p of photos as (Photo & { path?: string })[]) if (p.path) memory.files.delete(p.path);
   }
-  async deleteFilesBefore(cutoff: string) {
-    const old = [...memory.files.keys()].filter((path) => (memory.storedAt.get(path) ?? '') < cutoff);
+  async deleteFilesBefore(cutoff: string, crewCutoff: string) {
+    const old = [...memory.files.keys()].filter((path) => (memory.storedAt.get(path) ?? '') < (path.startsWith(CREW_FILES) ? crewCutoff : cutoff));
     old.forEach((path) => memory.files.delete(path));
     return old.length;
   }
-  async deletePhotosBefore(cutoff: string) {
-    const old = (await memory.dexie.photos.toArray()).filter((p) => p.takenAt < cutoff) as (Photo & { path?: string })[];
+  async deletePhotosBefore(cutoff: string, crewCutoff: string) {
+    const old = (await memory.dexie.photos.toArray()).filter((p) => p.takenAt < (p.byCrew ? crewCutoff : cutoff)) as (Photo & { path?: string })[];
     old.forEach((p) => { if (p.path) memory.files.delete(p.path); });
     await memory.dexie.photos.bulkDelete(old.map((p) => p.id));
     return old.length;

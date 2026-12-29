@@ -35,7 +35,8 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | Test spots | off everyone's map until an admin turns them on (Admin, More); never counted; a phone always sees its own |
 | Report rate limit | 10 per hour from one phone; 60 per hour from one network address |
 | Chalk numbers | 1 to 9999, counting up; one number is never on two spots still on the street |
-| Crew logging | no 10 an hour limit; a safety stop at 100 an hour for each person |
+| Crew logging | 30 an hour for each person (Dom, Dec 29) |
+| Photos | deleted after a day; the crew's after 30 days (Dom, Dec 29). The spot's log stays |
 | Feedback limit | 5 comments an hour from one phone |
 | Terms | shown once per phone, again when `TERMS_VERSION` changes (`lib/rules/terms.ts`, draft until a lawyer reads it) |
 

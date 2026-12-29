@@ -215,6 +215,8 @@ test('a building: its label, its spots and its report', async ({ context }) => {
   await a.getByRole('link', { name: 'Building report' }).click();
   await expect(a.getByRole('heading', { name: 'Sample House' })).toBeVisible();
   await expect(onScreen(a, 'taken for 1 of 1 cleaned spot')).toBeVisible();
+  await expect(a.getByAltText('Number 1, before')).toHaveCount(0); // photos load only when asked for
+  await press(a, 'Add photos (1 spot)');
   await expect(a.getByAltText('Number 1, before')).toBeVisible();
   await expect(a.getByAltText('Number 1, after')).toBeVisible();
   await shot(a, 'report');

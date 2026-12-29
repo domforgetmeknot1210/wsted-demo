@@ -150,7 +150,7 @@ export class CoreStore implements DataStore {
     if (!withinOnSiteRadius(here, target)) throw new DataError('too_far', `You are ${Math.round(d)} m away`, { distanceM: Math.round(d) });
   }
 
-  private async cleanPhoto(kind: PhotoKind, blob: Blob | undefined, point: Point, ref: { tagId?: string; dropoffId?: string }): Promise<Photo | null> {
+  private async cleanPhoto(kind: PhotoKind, blob: Blob | undefined, point: Point, ref: { tagId?: string; dropoffId?: string; byCrew?: true }): Promise<Photo | null> {
     if (!blob) return null;
     const clean = await this.sanitize(blob); // throws before anything is written
     const photo: Photo = { id: newId('ph'), kind, blob: clean, point, takenAt: this.now(), ...ref };
@@ -667,7 +667,7 @@ export class CoreStore implements DataStore {
     const point = cleanPoint(input.point);
     const zone = point && reportZone(point, await this.listZones());
     if (!zone) throw new DataError('outside_area', 'Outside Williamsburg and Greenpoint');
-    const photo = await this.cleanPhoto('before', input.photo, point, { tagId: id });
+    const photo = await this.cleanPhoto('before', input.photo, point, { tagId: id, byCrew: true });
     const { tag: draft, event } = reportTag({
       id, point, h3: h3For(point), zoneId: zone.id, status: 'reported', reporterId: me.id, createdAt: now, checkedAt: now,
       duplicateCount: 0, live: true, spotNumber: number, ...(this.testBuild || input.test === true ? { test: true } : {}),
@@ -717,7 +717,7 @@ export class CoreStore implements DataStore {
     if (far && input.locationWrong !== true) this.assertNear(point, spot.point);
     const spotNumber = spot.spotNumber ?? cleanSpotNumber(input.spotNumber);
     if (spotNumber === null) throw new DataError('bad_label', 'A spot needs its chalk number');
-    const photo = await this.cleanPhoto('after', input.photo, point, { tagId });
+    const photo = await this.cleanPhoto('after', input.photo, point, { tagId, byCrew: true });
     await this.keepingPhoto(photo, () => this.db.transaction('rw', [this.db.tags, this.db.events, this.db.photos, this.db.settings], async () => {
       const fresh = await this.getTagRecord(tagId);
       if (fresh.spotNumber === undefined) await this.useNumber(me, { ...fresh, spotNumber });

@@ -1,7 +1,7 @@
 // Hand-counted: every figure on the monthly report against a month written out by hand.
 import { describe, expect, it } from 'vitest';
 import type { StatusEvent, Tag, TagStatus } from '@/lib/data/types';
-import { computeBuildingReport, isMonth, monthOf, recentMonths } from '@/lib/rules/buildingReport';
+import { computeBuildingReport, photosKept, isMonth, monthOf, recentMonths } from '@/lib/rules/buildingReport';
 
 const building = { id: 'a', name: 'Building A' };
 const tag = (id: string, x: Partial<Tag> = {}) => ({ id, h3: 'h', zoneId: 'z', live: true, buildingId: 'a', status: 'open', createdAt: '', ...x }) as Tag;
@@ -42,6 +42,16 @@ describe('the monthly report', () => {
   it('is empty, not broken, for a quiet month', () => {
     expect(computeBuildingReport({ building, month: '2026-11', tags, events })).toMatchObject({ rows: [], logged: 0, cleaned: 0, medianMinutesToClean: null });
   });
+});
+
+it('crew photos last 30 days, an admin’s after photo one, and a resident’s before photo is never in a report', () => {
+  const row = { loggedAt: '2027-01-01T12:00:00.000Z', cleanedAt: '2027-01-02T12:00:00.000Z', afterPhoto: true, byCrew: true, cleanedByCrew: true };
+  expect(photosKept(row, '2027-01-30T12:00:00.000Z')).toEqual({ before: true, after: true });
+  expect(photosKept(row, '2027-01-31T13:00:00.000Z')).toEqual({ before: false, after: true });
+  expect(photosKept(row, '2027-02-02T13:00:00.000Z')).toEqual({ before: false, after: false });
+  expect(photosKept({ ...row, byCrew: false, cleanedByCrew: false }, '2027-01-02T13:00:00.000Z')).toEqual({ before: false, after: true });
+  expect(photosKept({ ...row, byCrew: false, cleanedByCrew: false }, '2027-01-04T12:00:00.000Z')).toEqual({ before: false, after: false });
+  expect(photosKept({ ...row, afterPhoto: false }, '2027-01-03T12:00:00.000Z').after).toBe(false);
 });
 
 it('months are New York months', () => {

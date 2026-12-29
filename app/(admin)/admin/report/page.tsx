@@ -6,10 +6,10 @@ import { COMMON_ERRORS, errorText } from '@/components/admin/helpers';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { PhotoPair } from '@/components/admin/PhotoPair';
 import { formatDuration } from '@/components/resident/helpers';
-import { BigTitle, BTN_PRIMARY, CARD, FOCUS, NAV_SPACE } from '@/components/resident/ui';
+import { BigTitle, BTN_PRIMARY, BTN_SECONDARY, CARD, FOCUS, NAV_SPACE } from '@/components/resident/ui';
 import { useStore } from '@/components/useStore';
 import type { Building } from '@/lib/data/types';
-import { recentMonths, type BuildingReport, type BuildingReportRow } from '@/lib/rules/buildingReport';
+import { photosKept, recentMonths, type BuildingReport, type BuildingReportRow } from '@/lib/rules/buildingReport';
 import { RULES } from '@/lib/rules/config';
 import { liveReload } from '@/lib/ui/liveReload';
 import { ratingWords } from '@/lib/ui/status';
@@ -22,8 +22,7 @@ const plain = (day: string, how: Intl.DateTimeFormatOptions) => new Date(`${day}
 const monthName = (m: string) => plain(`${m}-01`, { month: 'long', year: 'numeric' });
 const spotName = (r: Pick<BuildingReportRow, 'spotNumber'>) => (r.spotNumber ? `Number ${r.spotNumber}` : 'No number');
 
-/** Photos are gone after a day, so only a spot logged or cleaned since then is worth asking about. */
-const mayHavePhotos = (r: BuildingReportRow, now: string) => Date.parse(now) - Date.parse(r.cleanedAt ?? r.loggedAt) < RULES.photoKeepMinutes * 60_000;
+const hasPhotos = (r: BuildingReportRow, now: string) => { const k = photosKept(r, now); return k.before || k.after; };
 
 function outcome(r: BuildingReportRow): string {
   if (r.state === 'street') return 'Still on the street';
@@ -39,6 +38,7 @@ export default function BuildingReportPage() {
   const [month, setMonth] = useState<string | null>(null);
   const [report, setReport] = useState<BuildingReport | null>(null);
   const [now, setNow] = useState('');
+  const [photos, setPhotos] = useState(false); // a month of photos is a lot to load, so only when asked for
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -59,6 +59,7 @@ export default function BuildingReportPage() {
 
   if (error && !buildings) return <main className="mx-auto w-full max-w-md px-5 py-6"><LoadFailed onRetry={load} /></main>;
 
+  const withPhotos = report?.rows.filter((r) => hasPhotos(r, now)).length ?? 0;
   const underWay = !!report && report.month === months[0];
   const figures: [string, string][] = report ? [
     [String(report.logged), 'spots logged'],
@@ -108,6 +109,8 @@ export default function BuildingReportPage() {
             {report.notCleanable > 0 && <p><span className="font-semibold">Couldn’t be cleaned: </span>{report.notCleanable}</p>}
           </div>
 
+          {withPhotos > 0 && <button type="button" aria-pressed={photos} onClick={() => setPhotos(!photos)} className={`${BTN_SECONDARY} ${FOCUS} print:hidden`}>{photos ? 'Leave photos out' : `Add photos (${withPhotos} ${withPhotos === 1 ? 'spot' : 'spots'})`}</button>}
+
           {report.rows.length === 0 ? <p className={`${CARD} p-5`}>No spots here in {monthName(report.month)}.</p> : (
             <ul aria-label="Spots" className={`${CARD} flex flex-col divide-y divide-rule overflow-hidden print:rounded-none print:shadow-none`}>
               {report.rows.map((r) => (
@@ -118,14 +121,14 @@ export default function BuildingReportPage() {
                       <span className="text-right text-sm text-quiet">{ratingWords(r)}</span>
                     </div>
                     <p className="text-sm text-quiet">Logged {when(r.loggedAt)}</p>
-                    <p className="text-sm">{outcome(r)}{r.state === 'cleaned' && (r.afterPhoto ? '. After photo taken.' : '. No after photo.')}</p>
+                    <p className="text-sm">{outcome(r)}{r.state === 'cleaned' && (!r.afterPhoto ? '. No after photo.' : photosKept(r, now).after ? '. After photo taken.' : '. After photo taken, since deleted.')}</p>
                   </div>
-                  {store && now && mayHavePhotos(r, now) && <PhotoPair store={store} tagId={r.tagId} name={spotName(r)} cleaned={r.state === 'cleaned'} byCrew={r.byCrew} />}
+                  {store && photos && hasPhotos(r, now) && <PhotoPair store={store} tagId={r.tagId} name={spotName(r)} row={r} />}
                 </li>
               ))}
             </ul>
           )}
-          <p className="text-xs text-quiet">Photos are deleted about a day after they’re sent, so they show here only until then. Times are New York times. Tests and rejected reports are left out.</p>
+          <p className="text-xs text-quiet">Photos our crew took are kept for {RULES.crewPhotoKeepMinutes / 1440} days, and any others for a day. The dates and numbers stay. Times are New York times. Tests and rejected reports are left out.</p>
           <button type="button" onClick={() => window.print()} className={`${BTN_PRIMARY} ${FOCUS} print:hidden`}>Print or save as PDF</button>
         </>
       )}

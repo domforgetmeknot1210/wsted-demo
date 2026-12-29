@@ -11,14 +11,12 @@ import { RULES } from '@/lib/rules/config';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 import { DEMO_MODE } from '@/lib/ui/demo';
 import { SHOW_CREW } from '@/lib/ui/features';
-import { PgDocDb, type PhotoFiles } from './PgDocDb';
+import { CREW_FILES, PgDocDb, type PhotoFiles } from './PgDocDb';
 
 export const PASSCODE_REQUIRED = 'Crew and admin views need the team passcode';
 
 export const PHOTO_BUCKET = 'wsted-photos';
 export const REALTIME_TOPIC = 'wsted';
-/** Real street photos are kept this long, then deleted (the tag, time and place stay). */
-export const PHOTO_KEEP_MINUTES = RULES.photoKeepMinutes;
 const JOBS_EVERY_MS = 2 * 60_000;
 const HOUR_MS = 60 * 60_000;
 /** The schedule runs every 15 minutes. If it has not run for this long, app traffic does the jobs instead. */
@@ -69,10 +67,10 @@ function storageFiles(): PhotoFiles {
       const { error } = await supa().storage.from(PHOTO_BUCKET).remove(paths);
       if (error) throw new Error(`Photo delete failed: ${error.message}`);
     },
-    async storedBefore(cutoff, limit) {
+    async storedBefore(cutoff, limit, crew) {
       // Reading Supabase's own list of files is fine; files are only ever deleted through its storage service, above.
       const rows = await pool!<{ name: string }[]>`
-        select name from storage.objects where bucket_id = ${PHOTO_BUCKET} and created_at < ${cutoff} order by created_at limit ${limit}`;
+        select name from storage.objects where bucket_id = ${PHOTO_BUCKET} and created_at < ${cutoff} and starts_with(name, ${CREW_FILES}) = ${crew} order by created_at limit ${limit}`;
       return rows.map((r) => r.name);
     },
   };
@@ -228,25 +226,27 @@ export async function resolveSignIn(caller: Caller, target: string, team: boolea
 }
 
 /**
- * The background jobs: 1-day photo clean-up, overdue alerts, expired claims. The schedule in vercel.json starts them
+ * The background jobs: photo clean-up (1 day, 30 for the crew's), overdue alerts, expired claims. The schedule in vercel.json starts them
  * (app/api/jobs, every 15 minutes, whether or not anyone is using the app); see runLateJobs for when it does not.
  * One job failing never stops the others; `failed` names the ones that did. `claimed`: the caller holds the slot already.
  */
 export async function runJobs(store: CoreStore, claimed = false) {
   const db = hostedDb();
-  const cutoff = new Date(Date.now() - PHOTO_KEEP_MINUTES * 60_000).toISOString();
+  // Photos are kept this long, then deleted; the tag, its times and its place stay. The crew's are kept longer.
+  const before = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const [cutoff, crewCutoff] = [before(RULES.photoKeepMinutes), before(RULES.crewPhotoKeepMinutes)];
   const done = { photosDeleted: 0, strayFilesDeleted: 0, overdueAlerts: 0, claimsReleased: 0, failed: [] as string[] };
   const job = async (name: string, fn: () => Promise<void>) => {
     try { await fn(); } catch (e) { done.failed.push(name); console.error(`[wsted] job failed: ${name}`, e); }
   };
   // Photos first and every time: deleting twice is harmless, and the 1-day promise should not wait on the other jobs.
-  await job('photos', async () => { done.photosDeleted = await db.deletePhotosBefore(cutoff); });
+  await job('photos', async () => { done.photosDeleted = await db.deletePhotosBefore(cutoff, crewCutoff); });
   // The rest at most every couple of minutes, one caller at a time, so nobody is alerted twice.
   let mine = claimed;
   if (!claimed) await job('slot', async () => { mine = await db.claimJobSlot('jobs_at', JOBS_EVERY_MS); });
   if (!mine) return done;
-  // Then any file that is past its day but has no row, so the line above could not know about it.
-  await job('files', async () => { done.strayFilesDeleted = await db.deleteFilesBefore(cutoff); });
+  // Then any file that is past its time but has no row, so the line above could not know about it.
+  await job('files', async () => { done.strayFilesDeleted = await db.deleteFilesBefore(cutoff, crewCutoff); });
   await job('overdue', async () => { done.overdueAlerts = await store.runOverdueScan(); });
   await job('claims', async () => { done.claimsReleased = await store.runClaimExpiry(); });
   await job('tries', () => db.forgetOldTries(HOUR_MS));
