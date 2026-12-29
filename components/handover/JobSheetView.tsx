@@ -53,8 +53,8 @@ export function JobSheetView({ sheet }: { sheet: JobSheet }) {
   const figures: [string, string][] = [
     [sheet.perWeek === null ? '–' : String(sheet.perWeek), 'spots in a typical week'],
     [String(sheet.spots.length), `${sheet.spots.length === 1 ? 'spot' : 'spots'} since ${plain(sheet.from)}`],
-    [String(sheet.cleaningDays), sheet.cleaningDays === 1 ? 'day we cleaned' : 'days we cleaned'],
-    [sheet.minutesPerVisit ? formatDuration(sheet.minutesPerVisit) : '–', 'on site each visit'],
+    sheet.visits ? [String(sheet.visits), sheet.visits === 1 ? 'visit by our crew' : 'visits by our crew'] : [String(sheet.cleaningDays), sheet.cleaningDays === 1 ? 'day we cleaned' : 'days we cleaned'],
+    [sheet.minutesPerVisit ? formatDuration(sheet.minutesPerVisit) : '–', sheet.timed ? 'on site each visit, on average' : 'on site each visit'],
   ];
   const most = Math.max(1, ...sheet.byWeek.map((w) => w.logged));
   const photos = sheet.spots.some((s) => s.before || s.after);

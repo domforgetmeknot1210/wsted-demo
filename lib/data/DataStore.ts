@@ -1,7 +1,7 @@
 // The one interface screens use for data. Frozen after Phase 1: change it only with a note in the PR.
 // Story IDs refer to the PRD; see docs/API.md for the full table.
 import type {
-  AppNotification, Bounds, Building, ClosedReason, CrewMember, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, HandoverInput, HandoverRow, HandoverStatus, JobSheet, Period, Photo, Point, Profile, PublicTag,
+  AppNotification, Bounds, Building, BuildingInput, ClosedReason, CrewMember, CrewRounds, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, HandoverInput, HandoverRow, HandoverStatus, JobSheet, Period, Photo, Point, Profile, PublicTag, Round,
   SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type { Metrics } from '@/lib/rules/metrics';
@@ -96,11 +96,17 @@ export interface DataStore {
   /** The number to chalk next. It stays theirs until they use it. */
   getCrewNumber(): Promise<number>;
   /** One photo, one number, one place: no approval, no "same one?" question. `requestId` as in createTag. */
-  logSpot(input: { photo: Blob; point: Point; spotNumber: number; requestId?: string; test?: boolean }): Promise<CrewSpot>;
+  logSpot(input: { photo: Blob; point: Point; spotNumber: number; requestId?: string; test?: boolean; roundId?: string }): Promise<CrewSpot>;
   /** Real spots still on the street, wherever they are. */
   listCrewSpots(): Promise<CrewSpot[]>;
   /** Straight from open to cleaned, within 25 m. `spotNumber` numbers a spot that has none. */
-  cleanSpot(tagId: string, input: { photo: Blob; point: Point; spotNumber?: number; locationWrong?: boolean }): Promise<void>;
+  cleanSpot(tagId: string, input: { photo: Blob; point: Point; spotNumber?: number; locationWrong?: boolean; roundId?: string }): Promise<void>;
+  /** Buildings by name, and the round this person has open. A spot sent with that round's id joins its building. */
+  getCrewRounds(): Promise<CrewRounds>;
+  /** One round at a time for each person. Starting the same one again changes nothing. */
+  startRound(buildingId: string): Promise<Round>;
+  /** Null when none was open, so pressing it again is not an error. */
+  finishRound(): Promise<Round | null>;
   /** The waste is gone, or can't be reached. */
   closeSpot(tagId: string, reason: ClosedReason): Promise<void>;
   /** The admin's list, under Settings. A code is shown once, when it is made. */
@@ -138,8 +144,8 @@ export interface DataStore {
   markStillThere(tagId: string): Promise<Tag>;
   /** Buildings the team cleans for, by name. */
   listBuildings(): Promise<Building[]>;
-  /** Adds a building, or renames the one with this id. */
-  saveBuilding(input: { id?: string; name: string }): Promise<Building>;
+  /** Adds a building, or changes the one with this id: a missing field stays, an empty one is taken off. */
+  saveBuilding(input: BuildingInput): Promise<Building>;
   /** Writes the chalk number and the building on a spot, cleaned ones included. */
   labelSpot(tagId: string, labels: SpotLabels): Promise<Tag>;
   /** One building in one New York month, 'YYYY-MM', or the week from a Monday, 'YYYY-MM-DD'. Real spots only. */

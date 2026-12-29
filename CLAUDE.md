@@ -15,7 +15,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - All business rules live in `lib/rules/` (dedupe, distance, state machine, cleanup times, metrics) as pure functions with unit tests. Defaults come from `lib/rules/config.ts`, never hard-coded in screens.
 - Tag and drop-off status changes go through `lib/rules/stateMachine.ts`. Every change writes an `events` row. Metrics read events only.
 - In the shared build, phones never write to the database: they call `app/api/store`, which runs the rules (distance checks, status transitions) on the server. Tables have row level security on with no policies, so a modified client cannot skip a rule. A call only parked screens use belongs in `PARKED_METHODS` (`lib/data/wire.ts`).
-- The cleaning service is behind three switches in `lib/ui/features.ts`, all off: `CREW_MODE` (`/crew`, Settings > Crew) `SHOW_BUILDINGS` (building labels, the building report) and `HANDOVER` (a building's private job sheet for another company, `/job`; needs buildings too). The server refuses their calls while they are off (`CREW_MODE_METHODS`, `BUILDING_METHODS`, `HANDOVER_METHODS`). Test them with `pnpm e2e:crew`.
+- The cleaning service is behind three switches in `lib/ui/features.ts`, all off: `CREW_MODE` (`/crew`, Settings > Crew), `SHOW_BUILDINGS` (building labels, the building report) and `HANDOVER` (a building's private job sheet for another company, `/job`; needs buildings too). The server refuses their calls while they are off (`CREW_MODE_METHODS`, `BUILDING_METHODS`, `HANDOVER_METHODS`). Test them with `pnpm e2e:crew`.
 - Raw photos never appear in public views (resident map, community counter). Strip EXIF on the client before upload.
 
 ## Rule defaults (lib/rules/config.ts)
@@ -37,6 +37,9 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | Chalk numbers | 1 to 9999, counting up; one number is never on two spots still on the street |
 | Crew logging | 30 an hour for each person (Dom, Dec 29) |
 | Photos | deleted after a day; the crew's after 30 days (Dom, Dec 29). The spot's log stays |
+| Rounds | one open for each person; open more than 4 hours means Finish was forgotten, so it counts as a visit without a time |
+| A building's spots | off the resident map until an admin turns that building on |
+| Trouble spot on the building report | 2 spots or more within 10 m of the middle one |
 | Job sheet link | needs the building's permission on record; works 14 days; covers the last 8 weeks, with crew photos of up to 12 spots |
 | Feedback limit | 5 comments an hour from one phone |
 | Terms | shown once per phone, again when `TERMS_VERSION` changes (`lib/rules/terms.ts`, draft until a lawyer reads it) |

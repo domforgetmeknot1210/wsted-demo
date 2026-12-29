@@ -209,7 +209,36 @@ export interface MapSettings {
 }
 
 /** A building the team cleans for. Only admins see the list. */
-export interface Building { id: string; name: string }
+export interface Building {
+  id: string;
+  name: string;
+  address?: string;
+  /** Who to call. */
+  contact?: string;
+  /** How to get in, where the bins are. */
+  notes?: string;
+  /** The corners of the building or its lot, [lng, lat], in order. */
+  outline?: [number, number][];
+  /** Its spots show on the resident map. Off unless the client agreed. */
+  onPublicMap?: boolean;
+}
+/** A new building needs a name. For one on the list, a missing field stays and an empty one is taken off. */
+export type BuildingInput = Partial<Building>;
+
+/** One crew member's time at one building. Only the store starts and finishes one. */
+export interface Round {
+  id: string;
+  buildingId: string;
+  crewId: string;
+  startedAt: string;
+  finishedAt?: string;
+  /** Made in a preview, so never in a report. */
+  test?: boolean;
+}
+/** Rounds under way in the row 'rounds:open'; finished ones in one row per New York month they started, 'rounds:2027-01'. */
+export interface RoundList { id: `rounds:${string}`; rounds: Round[] }
+/** What the crew sees: names to pick from, and the round this person has open. */
+export interface CrewRounds { buildings: Pick<Building, 'id' | 'name'>[]; open: Round | null }
 
 /** The list of buildings: one row in settings, id 'buildings', so it needs no table of its own. */
 export interface BuildingList { id: 'buildings'; list: Building[] }
@@ -232,7 +261,8 @@ export interface HandoverInput {
   /** Who at the building agreed to share, and the New York day, 'YYYY-MM-DD'. */
   agreedBy?: string;
   agreedOn?: string;
-  /** On the job sheet: the address or stretch of sidewalk, how to get in, and minutes on site. */
+  /** On the job sheet: the address or stretch of sidewalk, how to get in, and minutes on site. Without `where` it shows the
+   * building's address, and without `minutesPerVisit` the average of its rounds. */
   where?: string;
   access?: string;
   minutesPerVisit?: number;
@@ -270,6 +300,10 @@ export interface JobSheet {
   where?: string;
   access?: string;
   minutesPerVisit?: number;
+  /** The time is the average of finished rounds, not one an admin typed. */
+  timed?: true;
+  /** Finished rounds. */
+  visits: number;
   /** Missing on an admin's preview when no link is on. */
   expiresAt?: string;
   /** New York days, 'YYYY-MM-DD'. */
@@ -283,7 +317,7 @@ export interface JobSheet {
   /** Newest first. */
   spots: JobSheetSpot[];
 }
-export type SettingsRow = MapSettings | BuildingList | CrewList | ChalkNumbers | HandoverList;
+export type SettingsRow = MapSettings | BuildingList | CrewList | ChalkNumbers | RoundList | HandoverList;
 
 /** What the crew sees of a spot still on the street. */
 export interface CrewSpot extends Pick<Tag, 'id' | 'point' | 'zoneId' | 'spotNumber' | 'size' | 'cleaning' | 'createdAt' | 'stillThereAt'> {

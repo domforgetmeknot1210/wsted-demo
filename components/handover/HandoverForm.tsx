@@ -28,6 +28,7 @@ export function HandoverForm({ store, buildings, handover, onSaved, onCancel }: 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => { setF({ ...f, [k]: e.target.value }); setProblem(null); };
+  const building = buildings.find((b) => b.id === f.buildingId);
   const permissionChanged = !!handover?.link && (f.company.trim() !== handover.company || f.agreedBy.trim() !== (handover.agreedBy ?? '') || f.agreedOn !== (handover.agreedOn ?? ''));
 
   async function save(e: React.FormEvent) {
@@ -53,9 +54,10 @@ export function HandoverForm({ store, buildings, handover, onSaved, onCancel }: 
       </fieldset>
       <fieldset className="flex flex-col gap-3.5 border-t border-rule pt-3.5">
         <legend className="float-left w-full pb-1 text-[17px] font-semibold tracking-tight">On the job sheet</legend>
-        <Field label="Address or stretch"><input value={f.where} onChange={set('where')} maxLength={RULES.handoverNoteMaxLength} autoComplete="off" className={INPUT} /></Field>
+        <Field label="Address or stretch" hint={building?.address ? 'Leave it empty to use the building’s address.' : undefined}><input value={f.where} placeholder={building?.address} onChange={set('where')} maxLength={RULES.handoverNoteMaxLength} autoComplete="off" className={INPUT} /></Field>
         <Field label="Getting in" hint="Anyone with the link can read this, so leave out door codes."><textarea value={f.access} onChange={set('access')} maxLength={RULES.handoverNoteMaxLength} rows={2} className={`${INPUT} py-2`} /></Field>
-        <Field label="Minutes on site each visit"><input type="number" inputMode="numeric" min={1} max={RULES.maxVisitMinutes} step={1} value={f.minutes} onChange={set('minutes')} className={INPUT} /></Field>
+        {building?.notes && !f.access && <button type="button" onClick={() => setF({ ...f, access: building.notes! })} className={`min-h-11 self-start rounded-full bg-[#E6E6EA] px-4 text-sm font-semibold ${FOCUS}`}>Copy the building’s notes</button>}
+        <Field label="Minutes on site each visit" hint="Leave it empty to use the average of the crew’s finished rounds."><input type="number" inputMode="numeric" min={1} max={RULES.maxVisitMinutes} step={1} value={f.minutes} onChange={set('minutes')} className={INPUT} /></Field>
       </fieldset>
       <div className="border-t border-rule pt-3.5"><Field label="Fee to WSTED, in dollars" hint="Only admins see this."><input type="number" inputMode="numeric" min={1} max={RULES.maxHandoverFee} step={1} value={f.fee} onChange={set('fee')} className={INPUT} /></Field></div>
       {permissionChanged && <p role="status" className="text-sm font-semibold">Saving this switches the current link off, because the permission changed.</p>}

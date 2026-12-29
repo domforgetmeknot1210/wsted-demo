@@ -13,7 +13,7 @@ export const REMOTE_METHODS: RemoteMethod[] = [
   'getTag', 'listPhotos',
   'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'markTest', 'getTestSpots', 'setTestSpots', 'listBuildings', 'saveBuilding', 'labelSpot', 'getBuildingReport',
   'listHandovers', 'saveHandover', 'setHandoverStatus', 'makeHandoverLink', 'endHandoverLink', 'deleteHandover', 'getJobSheetPreview', 'getJobSheet',
-  'enterCrewCode', 'getCrewMember', 'leaveCrew', 'getCrewNumber', 'logSpot', 'listCrewSpots', 'cleanSpot', 'closeSpot', 'listCrew', 'addCrew', 'renewCrewCode', 'removeCrew', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
+  'enterCrewCode', 'getCrewMember', 'leaveCrew', 'getCrewNumber', 'logSpot', 'listCrewSpots', 'cleanSpot', 'closeSpot', 'listCrew', 'addCrew', 'renewCrewCode', 'removeCrew', 'getCrewRounds', 'startRound', 'finishRound', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
   'setDropoffStatus', 'metrics', 'heatmap', 'heatmapReport', 'exportCsv',
   'runOverdueScan', 'runClaimExpiry', 'resetDemo', 'simulate',
 ];
@@ -32,14 +32,15 @@ export const PUBLIC_METHODS: RemoteMethod[] = [
 ];
 
 /** What a signed-in crew member may call on top. Nothing here changes settings, rejects a report or exports data. */
-export const CREW_METHODS: RemoteMethod[] = ['getCrewNumber', 'logSpot', 'listCrewSpots', 'cleanSpot', 'closeSpot', 'listPhotos'];
+export const CREW_METHODS: RemoteMethod[] = ['getCrewNumber', 'logSpot', 'listCrewSpots', 'cleanSpot', 'closeSpot', 'listPhotos', 'getCrewRounds', 'startRound', 'finishRound'];
 
 /** Refused to everyone while CREW_MODE is off (lib/ui/features.ts). */
 export const CREW_MODE_METHODS: RemoteMethod[] = [
   'enterCrewCode', 'getCrewMember', 'leaveCrew', 'getCrewNumber', 'logSpot', 'listCrewSpots', 'cleanSpot', 'closeSpot', 'listCrew', 'addCrew', 'renewCrewCode', 'removeCrew',
+  'getCrewRounds', 'startRound', 'finishRound',
 ];
 /** Refused to everyone while SHOW_BUILDINGS is off. */
-export const BUILDING_METHODS: RemoteMethod[] = ['listBuildings', 'saveBuilding', 'getBuildingReport'];
+export const BUILDING_METHODS: RemoteMethod[] = ['listBuildings', 'saveBuilding', 'getBuildingReport', 'getCrewRounds', 'startRound', 'finishRound'];
 /** Refused to everyone while HANDOVER is off. */
 export const HANDOVER_METHODS: RemoteMethod[] = [
   'listHandovers', 'saveHandover', 'setHandoverStatus', 'makeHandoverLink', 'endHandoverLink', 'deleteHandover', 'getJobSheetPreview', 'getJobSheet',

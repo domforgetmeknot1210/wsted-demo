@@ -5,9 +5,11 @@
 // - job sheet  = the building's real spots logged in the last `jobSheetWeeks` New York weeks, from events, as in buildingReport.ts.
 // - perWeek    = spots logged in a finished week, on average. Empty until one week has finished: a part week would mislead.
 // - photos     = the crew's only, and only while they are kept. A resident's photo is for checking their log.
-// - never on a job sheet: the fee, who agreed, who logged a spot, or anything about another building.
-import type { Building, Handover, HandoverInput, HandoverStatus, JobSheet, JobSheetSpot, StatusEvent, Tag } from '@/lib/data/types';
-import { dayOf, isDay, photosKept, recentWeeks, computeBuildingReport } from './buildingReport';
+// - where      = what the admin typed, or else the building's address.
+// - minutes    = what the admin typed, or else the average of the visits with a time (rounds.ts).
+// - never on a job sheet: the fee, who agreed, the building's contact and its own notes (they may hold a door code), who logged a spot, or anything about another building.
+import type { Building, Handover, HandoverInput, HandoverStatus, JobSheet, JobSheetSpot, Round, StatusEvent, Tag } from '@/lib/data/types';
+import { computeBuildingReport, dayOf, isDay, recentWeeks } from './buildingReport';
 import { RULES } from './config';
 
 export const HANDOVER_STATUSES: HandoverStatus[] = ['draft', 'sent', 'quoted', 'signed', 'paid'];
@@ -62,12 +64,12 @@ export async function hashLinkToken(token: string): Promise<string> {
 }
 
 /** The sheet without its photos; the store adds those for the spots in `withPhotos`, newest first. */
-export function computeJobSheet({ handover, building, tags, events, now }: {
-  handover: Handover; building: Building; tags: Tag[]; events: StatusEvent[]; now: string;
+export function computeJobSheet({ handover, building, tags, events, rounds = [], now }: {
+  handover: Handover; building: Building; tags: Tag[]; events: StatusEvent[]; rounds?: Round[]; now: string;
 }): { sheet: JobSheet; withPhotos: { tagId: string; at: number; before: boolean; after: boolean }[] } {
   const byId = new Map(tags.map((t) => [t.id, t]));
   const weeks = recentWeeks(now, RULES.jobSheetWeeks).reverse();
-  const reports = weeks.map((period) => computeBuildingReport({ building, period, tags, events }));
+  const reports = weeks.map((period) => computeBuildingReport({ building, period, tags, events, rounds }));
   // The last report knows how each spot stands now; the earlier ones only what was logged and cleaned in their week.
   const rows = new Map(reports.flatMap((r) => r.rows).map((r) => [r.tagId, r]));
   const listed = [...rows.values()].filter((r) => dayOf(r.loggedAt) >= weeks[0]).sort((a, b) => b.loggedAt.localeCompare(a.loggedAt) || a.tagId.localeCompare(b.tagId));
@@ -79,15 +81,22 @@ export function computeJobSheet({ handover, building, tags, events, now }: {
     ...(r.spotNumber ? { spotNumber: r.spotNumber } : {}), ...(r.size ? { size: r.size } : {}), ...(r.cleaning ? { cleaning: r.cleaning } : {}),
     loggedAt: r.loggedAt, ...(r.cleanedAt ? { cleanedAt: r.cleanedAt } : {}), state: r.state,
   }));
+  const byCrew = (id: string, to: 'reported' | 'cleaned') => events.some((e) => e.subjectId === id && e.to === to && e.meta?.crew === true);
+  const kept = (at: string) => Date.parse(now) - Date.parse(at) < RULES.crewPhotoKeepMinutes * 60_000;
   const withPhotos = listed.map((r, at) => {
-    const kept = photosKept(r, now);
-    return { tagId: r.tagId, at, before: kept.before, after: kept.after && r.cleanedByCrew };
+    return { tagId: r.tagId, at, before: byCrew(r.tagId, 'reported') && kept(r.loggedAt), after: r.afterPhoto && byCrew(r.tagId, 'cleaned') && kept(r.cleanedAt!) };
   }).filter((r) => r.before || r.after).slice(0, RULES.jobSheetPhotoSpots);
-  const { company, where, access, minutesPerVisit } = handover;
+  const { company, access } = handover;
+  const where = handover.where ?? building.address;
+  const visits = reports.reduce((s, r) => s + r.visits.visits, 0);
+  const timedVisits = visits - reports.reduce((s, r) => s + r.visits.untimed, 0);
+  const average = timedVisits ? Math.max(1, Math.round(reports.reduce((s, r) => s + r.visits.minutes, 0) / timedVisits)) : undefined;
+  const minutesPerVisit = handover.minutesPerVisit ?? average;
   return {
     withPhotos,
     sheet: {
       building: building.name, company, ...(where ? { where } : {}), ...(access ? { access } : {}), ...(minutesPerVisit ? { minutesPerVisit } : {}),
+      ...(!handover.minutesPerVisit && average ? { timed: true as const } : {}), visits,
       ...(handover.link ? { expiresAt: handover.link.expiresAt } : {}),
       from: weeks[0], to: dayOf(now), byWeek,
       perWeek: finished.length ? Math.round((finished.reduce((s, w) => s + w.logged, 0) / finished.length) * 10) / 10 : null,

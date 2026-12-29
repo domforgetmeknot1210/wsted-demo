@@ -66,6 +66,7 @@ const CLOSED: Partial<Record<RemoteMethod, (ids: { tag: string; dropoff: string 
   listHandovers: () => [], saveHandover: () => [{ buildingId: 'b', company: 'Hacked' }], setHandoverStatus: () => ['h', 'paid'], makeHandoverLink: () => ['h'], endHandoverLink: () => ['h'], deleteHandover: () => ['h'], getJobSheetPreview: () => ['h'],
   getCrewNumber: () => [], logSpot: () => [{ point: DEMO_SPOT, spotNumber: 1 }], listCrewSpots: () => [], cleanSpot: (x) => [x.tag, { point: DEMO_SPOT }], closeSpot: (x) => [x.tag, 'not_found'],
   listCrew: () => [], addCrew: () => ['Hacker'], renewCrewCode: () => ['c'], removeCrew: () => ['c'],
+  getCrewRounds: () => [], startRound: () => ['b'], finishRound: () => [],
   listFeedback: () => [],
   markFeedbackDone: () => ['fb-1', true],
   deleteFeedback: () => ['fb-1'],

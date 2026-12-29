@@ -17,7 +17,33 @@ A small update behind the scenes.
 ### For admins
 
 - Built but switched off: Handover, for passing a building to another cleaning company. You record who at the building agreed, then make a private link to one job sheet. The link stops working after two weeks, or when you switch it off.
-- A job sheet shows the building's spots, how many turn up each week, days cleaned and our crew's own photos. It never shows the fee, who agreed, or a neighbor's photo.
+- A job sheet shows the building's spots, how many turn up each week, visits, time on site and our crew's own photos. It takes the address and the times from the building and its rounds unless you type your own. It never shows the fee, who agreed, the building's contact, or a neighbor's photo.
+
+## 1.5 (not live yet)
+
+Behind the scenes: a clearer report for the buildings we clean for.
+
+### Improved
+
+- Groundwork for our team. Nothing changes on your map.
+
+### For admins
+
+- Built but switched off, with the buildings: the building report is now a page a property manager can read. It shows what built up each week and where, what WSTED did, with visits and time on site, and what the city asks of owners. It prints, and it has no photos.
+
+## 1.4 (not live yet)
+
+Behind the scenes: tools for the buildings we clean for.
+
+### Improved
+
+- Groundwork for our team. Nothing changes on your map.
+
+### For admins
+
+- Built but switched off: each building can have an address, a contact, access notes and an outline, in Settings.
+- Built but switched off: the crew picks a building and presses Start, and Finish saves the time. Spots logged in between join that building.
+- A building's spots stay off the resident map until you turn that building on. A neighbor still sees the ones they logged.
 
 ## 1.3 (not live yet)
 

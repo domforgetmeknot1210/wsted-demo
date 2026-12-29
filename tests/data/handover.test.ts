@@ -133,6 +133,20 @@ describe.each(builds)('%s build', (name, make) => {
     expect((await look()).flat()).toEqual([false, false, false, false]);
   });
 
+  it('fills in the address and time from the building and a finished round', async () => {
+    await store.saveBuilding({ id: building, address: '1 Sample St', contact: 'Call Kim', notes: 'Door code 9911' });
+    const { member } = await store.addCrew('Ana');
+    await store.signInAs(member.id);
+    await store.startRound(building);
+    clock.now = new Date(Date.parse(clock.now) + 35 * 60_000).toISOString();
+    await store.finishRound();
+    await store.signInAs('admin');
+    const { token } = await store.makeHandoverLink((await store.saveHandover(agreed())).id);
+    const sheet = await store.getJobSheet(token);
+    expect(sheet).toMatchObject({ where: '1 Sample St', minutesPerVisit: 35, timed: true, visits: 1 });
+    expect(JSON.stringify(sheet)).not.toMatch(/Kim|9911|Ana/);
+  });
+
   it('is for admins, apart from the sheet itself', async () => {
     const h = await store.saveHandover(agreed());
     expect(await code(store.saveHandover({ ...agreed(), buildingId: 'nope' }))).toBe('not_found');

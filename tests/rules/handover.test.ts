@@ -46,6 +46,21 @@ describe('the job sheet', () => {
     const text = JSON.stringify(sheet);
     for (const secret of ['250', 'Sam', 'someone', 'secret-hash', '"id"', 'tagId', 'accuracyM']) expect(text).not.toContain(secret);
   });
+  it('takes the address and the average time from the building and its rounds, unless typed', () => {
+    const there = { ...building, address: '1 Sample St', contact: 'Call Kim', notes: 'Door code 9911' };
+    const round = (id: string, startedAt: string, minutes: number, x = {}) => ({ id, buildingId: 'a', crewId: 'someone', startedAt, finishedAt: new Date(Date.parse(startedAt) + minutes * 60_000).toISOString(), ...x });
+    const rounds = [
+      round('1', '2027-01-26T14:00:00.000Z', 40), round('2', '2027-02-02T14:00:00.000Z', 61), round('3', '2027-02-09T14:00:00.000Z', 900), // Finish forgotten: a visit with no time
+      round('4', '2027-02-09T14:00:00.000Z', 5, { buildingId: 'b' }), round('5', '2027-02-09T14:00:00.000Z', 5, { test: true }), round('6', '2026-12-01T14:00:00.000Z', 5),
+    ];
+    const { where: _w, minutesPerVisit: _m, ...blank } = { ...handover, where: '' }; void _w; void _m;
+    const filled = computeJobSheet({ handover: blank, building: there, tags, events, rounds, now: NOW }).sheet;
+    expect(filled).toMatchObject({ where: '1 Sample St', minutesPerVisit: 51, timed: true, visits: 3 }); // (40 + 61) / 2, rounded
+    expect(JSON.stringify(filled)).not.toMatch(/Kim|9911/);
+    const typed = computeJobSheet({ handover: { ...handover, where: 'North side only' }, building: there, tags, events, rounds, now: NOW }).sheet;
+    expect(typed).toMatchObject({ where: 'North side only', minutesPerVisit: 45, visits: 3 });
+    expect(typed.timed).toBeUndefined();
+  });
   it('gives no average before a week has finished', () => {
     const fresh = computeJobSheet({ handover, building, tags: [tag('now')], events: events.filter((e) => e.subjectId === 'now'), now: NOW }).sheet;
     expect([fresh.perWeek, fresh.byWeek.length]).toEqual([null, 1]);
@@ -56,7 +71,7 @@ describe('the job sheet', () => {
 describe('what an admin fills in', () => {
   const ok = { buildingId: 'a', company: ' Clean  Co ' };
   it('tidies it and leaves out what is empty', () => expect(cleanHandover({ ...ok, agreedBy: ' ', access: 'Side gate' }, NOW)).toEqual({ company: 'Clean Co', access: 'Side gate' }));
-  it.each([[{ company: '' }], [{ company: 5 }], [{ company: 'x'.repeat(61) }], [{ agreedOn: '2027-02-11' }], [{ agreedOn: '2027-02-30' }], [{ access: 'x'.repeat(301) }], [{ minutesPerVisit: 0 }], [{ minutesPerVisit: 1.5 }], [{ feeDollars: -5 }], [{ feeDollars: '9' }]])('refuses %j', (bad) => {
+  it.each([[{ company: '' }], [{ company: 5 }], [{ company: 'x'.repeat(61) }], [{ agreedOn: '2027-02-11' }], [{ agreedOn: '2027-02-30' }], [{ access: 'x'.repeat(501) }], [{ minutesPerVisit: 0 }], [{ minutesPerVisit: 1.5 }], [{ feeDollars: -5 }], [{ feeDollars: '9' }]])('refuses %j', (bad) => {
     expect(cleanHandover({ ...ok, ...bad } as never, NOW)).toBeNull();
   });
   it('needs a name and a day before anything is shared', () => {

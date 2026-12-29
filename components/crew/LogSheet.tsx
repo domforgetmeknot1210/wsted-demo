@@ -10,13 +10,15 @@ import { hereNow } from '@/lib/ui/hereNow';
 import { crewError, NO_PLACE, PLACE_HINT, stillToSend } from './words';
 
 /** A photo waiting to be saved: its number and place are fixed when it is taken, so trying again changes nothing. */
-interface Waiting { file: File; spotNumber: number; point?: Point; requestId: string }
+interface Waiting { file: File; spotNumber: number; point?: Point; requestId: string; roundId?: string }
 
-export function LogSheet({ store, takenBy, onWaiting, number, failed, place, here, pinned, demo, onSaved }: {
+export function LogSheet({ store, takenBy, onWaiting, roundId, number, failed, place, here, pinned, demo, onSaved }: {
   store: DataStore;
   /** A number Clean has chalked and not sent yet. */
   takenBy: number | null; onWaiting: (n: number | null) => void;
   /** `failed`: the last load didn't come through. `place`: whether the phone knows where it is. */
+  /** The round this person has open: the photo joins its building, even when it is sent after Finish. */
+  roundId?: string;
   number: number | null; failed: boolean; place: keyof typeof PLACE_HINT; here: Point | null; pinned: boolean; demo: boolean; onSaved: () => Promise<void> | void;
 }) {
   const [waiting, setWaiting] = useState<Waiting | null>(null);
@@ -37,7 +39,7 @@ export function LogSheet({ store, takenBy, onWaiting, number, failed, place, her
       if (!point) { setError(NO_PLACE); return; }
       const ready = { ...w, point };
       setWaiting(ready);
-      await withRetry(() => store.logSpot({ photo: ready.file, point, spotNumber: ready.spotNumber, requestId: ready.requestId, ...(demo ? { test: true } : {}) }));
+      await withRetry(() => store.logSpot({ photo: ready.file, point, spotNumber: ready.spotNumber, requestId: ready.requestId, roundId: ready.roundId, ...(demo ? { test: true } : {}) }));
       setWaiting(null); setLast(w.spotNumber);
       await onSaved();
     } catch (e) {
@@ -66,7 +68,7 @@ export function LogSheet({ store, takenBy, onWaiting, number, failed, place, her
           <button type="button" onClick={() => send(waiting)} className={`${BTN_PRIMARY} ${FOCUS}`}>Send again</button>
         </div>
       ) : busy || blocked || number === null ? <div className={`${BTN_PRIMARY} opacity-40`}>{busy ? 'Sending…' : blocked ? 'Take photo' : failed ? 'No number yet' : 'Loading…'}</div>
-        : <PhotoButton className={BTN_PRIMARY} onPhoto={(file) => send({ file, spotNumber: number, requestId: crypto.randomUUID() })}><CameraIcon />Take photo</PhotoButton>}
+        : <PhotoButton className={BTN_PRIMARY} onPhoto={(file) => send({ file, spotNumber: number, requestId: crypto.randomUUID(), roundId })}><CameraIcon />Take photo</PhotoButton>}
     </div>
   );
 }

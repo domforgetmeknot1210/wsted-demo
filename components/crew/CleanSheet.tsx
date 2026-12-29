@@ -21,7 +21,7 @@ const CLOSE: { reason: ClosedReason; label: string; title: string; text: string 
 const SHOW = 30;
 const SMALL = `h-12 rounded-full border border-ink bg-card px-4 text-sm font-semibold disabled:opacity-40 ${FOCUS}`;
 /** `spotNumber` is set only when this clean gives the spot its number; `name` is what to call the spot either way. */
-interface Waiting { tagId: string; file: File; name?: number; spotNumber?: number; point?: Point; far?: number; locationWrong?: boolean }
+interface Waiting { tagId: string; file: File; name?: number; spotNumber?: number; point?: Point; far?: number; locationWrong?: boolean; roundId?: string }
 
 const Number_ = ({ n, big = false }: { n?: number; big?: boolean }) => (
   <span className={`flex shrink-0 items-center justify-center rounded-full bg-ink px-2 font-bold tabular-nums text-card ${big ? 'h-14 min-w-14 text-2xl' : 'h-11 min-w-11 text-[17px]'}`}>
@@ -29,12 +29,14 @@ const Number_ = ({ n, big = false }: { n?: number; big?: boolean }) => (
   </span>
 );
 
-export function CleanSheet({ store, takenBy, onWaiting, onUnsent, loaded, failed, spots, chosen, onChoose, number, here, now, zoneName, onSaved }: {
+export function CleanSheet({ store, takenBy, onWaiting, onUnsent, roundId, loaded, failed, spots, chosen, onChoose, number, here, now, zoneName, onSaved }: {
   store: DataStore;
   /** A number Log has chalked and not sent yet. */
   takenBy: number | null; onWaiting: (n: number | null) => void;
   /** Whether an after photo is still to send. */
   onUnsent: (yes: boolean) => void;
+  /** The round this person has open: a spot with no building joins its building. */
+  roundId?: string;
   /** `loaded`: the list has arrived at least once. `failed`: the last load didn't come through. */
   loaded: boolean; failed: boolean;
   spots: CrewSpot[]; chosen: string | null; onChoose: (id: string | null) => void; number: number | null; here: Point | null; now: string;
@@ -69,7 +71,7 @@ export function CleanSheet({ store, takenBy, onWaiting, onUnsent, loaded, failed
       const point = w.point ?? await hereNow() ?? here;
       if (!point) { setError(NO_PLACE); return; }
       setWaiting({ ...w, point });
-      await withRetry(() => store.cleanSpot(w.tagId, { photo: w.file, point, spotNumber: w.spotNumber, locationWrong: w.locationWrong ?? false }));
+      await withRetry(() => store.cleanSpot(w.tagId, { photo: w.file, point, spotNumber: w.spotNumber, locationWrong: w.locationWrong ?? false, roundId: w.roundId }));
       setWaiting(null); open(null); setDone('Marked cleaned');
       await onSaved();
     } catch (e) {
@@ -168,7 +170,7 @@ export function CleanSheet({ store, takenBy, onWaiting, onUnsent, loaded, failed
           {mine.far !== undefined && <button type="button" onClick={() => save({ ...mine, far: undefined, locationWrong: true })} className={`${BTN_SECONDARY} ${FOCUS}`}>My location is wrong, save it</button>}
         </div>
       ) : busy || blocked || !chalk ? <div className={`${BTN_PRIMARY} opacity-40`}>{busy ? 'Saving…' : blocked ? 'Take after photo' : failed ? 'No number yet' : 'Loading…'}</div>
-        : <PhotoButton className={BTN_PRIMARY} onPhoto={(file) => save({ tagId: spot.id, file, name: chalk, spotNumber: spot.spotNumber ? undefined : chalk })}><CameraIcon />Take after photo</PhotoButton>}
+        : <PhotoButton className={BTN_PRIMARY} onPhoto={(file) => save({ tagId: spot.id, file, name: chalk, spotNumber: spot.spotNumber ? undefined : chalk, roundId })}><CameraIcon />Take after photo</PhotoButton>}
       <div className="flex gap-2.5">
         {CLOSE.map((c) => <button key={c.reason} type="button" disabled={busy} onClick={() => setAsking(c)} className={`${SMALL} flex-1`}>{c.label}</button>)}
       </div>
