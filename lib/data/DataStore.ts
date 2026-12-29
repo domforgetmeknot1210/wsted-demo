@@ -1,10 +1,11 @@
 // The one interface screens use for data. Frozen after Phase 1: change it only with a note in the PR.
 // Story IDs refer to the PRD; see docs/API.md for the full table.
 import type {
-  AppNotification, Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
-  StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
+  AppNotification, Bounds, Building, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
+  SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type { Metrics } from '@/lib/rules/metrics';
+import type { BuildingReport } from '@/lib/rules/buildingReport';
 
 export type HeatmapLayer = 'volume' | 'cleanups' | 'median_minutes';
 export interface HeatCell { h3: string; value: number }
@@ -105,10 +106,21 @@ export interface DataStore {
   getTestSpots(): Promise<TestSpots>;
   /** Puts test spots on everyone's map, or takes them off. */
   setTestSpots(shown: boolean): Promise<void>;
-  /** An admin saw that the waste is gone. The person who reported it hears about it. */
-  markCleaned(tagId: string): Promise<Tag>;
+  /**
+   * An admin saw that the waste is gone. The person who reported it hears about it. `after`: a photo of the clean spot
+   * and where the phone was. Too far away does not stop it; the Live log says so.
+   */
+  markCleaned(tagId: string, after?: { photo: Blob; point?: Point }): Promise<Tag>;
   /** An admin looked and the waste is still there. The status stays; the map shows when. */
   markStillThere(tagId: string): Promise<Tag>;
+  /** Buildings the team cleans for, by name. */
+  listBuildings(): Promise<Building[]>;
+  /** Adds a building, or renames the one with this id. */
+  saveBuilding(input: { id?: string; name: string }): Promise<Building>;
+  /** Writes the chalk number and the building on a spot, cleaned ones included. */
+  labelSpot(tagId: string, labels: SpotLabels): Promise<Tag>;
+  /** One building in one New York month, 'YYYY-MM'. Real spots only. */
+  getBuildingReport(buildingId: string, month: string): Promise<BuildingReport>;
   /** Comments from the Feedback form, newest first. */
   listFeedback(): Promise<FeedbackRow[]>;
   markFeedbackDone(id: string, done: boolean): Promise<void>;

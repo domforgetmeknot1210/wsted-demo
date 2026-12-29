@@ -2,8 +2,8 @@
 // Postgres (lib/server/PgDocDb.ts) for the shared Supabase build. Storage, session and live updates are plugged in.
 import type { DocDb } from './docdb';
 import type {
-  Bounds, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, NotificationType, Period, Photo, PhotoKind,
-  Point, Profile, PublicTag, SeedData, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
+  Bounds, Building, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, MapSettings, NotificationType, Period, Photo, PhotoKind,
+  Point, Profile, PublicTag, SeedData, SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type {
   Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, HeatmapReport, MetricsFilters, MyReport, NeighborhoodStats, QueueItem, TeamAccess,
@@ -15,6 +15,8 @@ import { distanceM, h3For, reportZone, withinOnSiteRadius } from '@/lib/rules/ge
 import { cleanRating, isTest } from '@/lib/rules/spots';
 import { cleanFeedback } from '@/lib/rules/feedback';
 import { cleanDetails, cleanPoint, requestedTagId } from '@/lib/rules/report';
+import { cleanBuildingName, cleanSpotNumber, numberTaken, sameName, sortBuildings } from '@/lib/rules/labels';
+import { computeBuildingReport, isMonth } from '@/lib/rules/buildingReport';
 import { csvCell } from '@/lib/rules/csv';
 import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
@@ -28,8 +30,11 @@ const inPeriod = (at: string, p: Period) => at >= p.from && at < p.to;
 const toPublic = ({ id, point, status, createdAt, cleanedAt, stillThereAt, size, cleaning, live, test }: Tag): PublicTag => ({
   id, point, status, createdAt, cleanedAt, stillThereAt, size, steerClear: cleaning === 'hard', test: isTest({ live, test }),
 });
-/** Who else confirmed a spot is not for the person who reported it, or for the crew. */
-const withoutConfirmers = (t: Tag): Tag => { const { confirmedBy: _c, ...rest } = t; void _c; return rest; };
+/** Who else confirmed a spot, and the team's own labels, are not for the person who reported it, or for the crew. */
+const forOthers = (t: Tag): Tag => {
+  const { confirmedBy: _c, spotNumber: _n, buildingId: _b, ...rest } = t; void _c; void _n; void _b;
+  return rest;
+};
 const capBags = (n: number, max: number) => Math.min(max, Math.max(1, Math.round(Number.isFinite(n) ? n : 1)));
 const inBounds = (p: Point, b?: Bounds) => !b || (p.lat <= b.north && p.lat >= b.south && p.lng <= b.east && p.lng >= b.west);
 
@@ -339,7 +344,7 @@ export class CoreStore implements DataStore {
 
   /** Off until an admin turns it on, and off when the setting can't be read: tests must never pass for real waste. */
   private async testsShown(): Promise<boolean> {
-    return (await this.db.settings.get('map').catch(() => undefined))?.showTests === true;
+    return ((await this.db.settings.get('map').catch(() => undefined)) as MapSettings | undefined)?.showTests === true;
   }
 
   /** A test this account sent itself. Samples belong to nobody. */
@@ -367,7 +372,7 @@ export class CoreStore implements DataStore {
   async listMyReports(): Promise<MyReport[]> {
     const me = await this.actor();
     const mine = await this.db.tags.where('reporterId').equals(me.id).toArray();
-    return mine.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((tag) => ({ tag: withoutConfirmers(tag), minutesToClean: minutesToClean(tag) }));
+    return mine.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((tag) => ({ tag: forOthers(tag), minutesToClean: minutesToClean(tag) }));
   }
 
   async logDrop(dropoffId: string, point: Point, bags = 1) {
@@ -592,7 +597,7 @@ export class CoreStore implements DataStore {
     const me = await this.actor();
     const t = await this.getTagRecord(tagId);
     if (!this.canSeeTag(me, t)) throw new DataError('forbidden', 'Not your tag');
-    return me.role === 'admin' ? t : withoutConfirmers(t);
+    return me.role === 'admin' ? t : forOthers(t);
   }
 
   async listPhotos(ref: { tagId?: string; dropoffId?: string }) {
@@ -659,13 +664,28 @@ export class CoreStore implements DataStore {
     } catch (e) { console.error('[wsted] photo of a rejected report not deleted yet', e); }
   }
 
-  async markCleaned(tagId: string) {
+  async markCleaned(tagId: string, after?: { photo: Blob; point?: Point }) {
     const me = await this.need(['admin']);
-    const next = await this.moveTag(tagId, 'cleaned', me.id, {
+    const spot = await this.getTagRecord(tagId);
+    if (after && !(after.photo instanceof Blob)) throw new DataError('bad_photo', 'That is not a photo');
+    const here = after ? cleanPoint(after.point) : null;
+    const photo = after ? await this.cleanPhoto('after', after.photo, here ?? spot.point, { tagId }) : null;
+    const meta = {
       byAdmin: true,
-      patch: (t) => ({ claimedUntil: undefined, checkedAt: t.checkedAt ?? this.now() }),
-      meta: { byAdmin: true },
-    });
+      ...(photo ? { afterPhoto: true } : {}),
+      ...(here ? { distanceM: Math.round(distanceM(here, spot.point)) } : {}),
+      ...(here && !withinOnSiteRadius(here, spot.point) ? { locationDisputed: true } : {}),
+    };
+    // The photo and the cleanup are saved together, or not at all.
+    const next = await this.keepingPhoto(photo, () => this.db.transaction('rw', [this.db.tags, this.db.events, this.db.photos], async () => {
+      const cleaned = await this.moveTag(tagId, 'cleaned', me.id, {
+        byAdmin: true,
+        patch: (t) => ({ claimedUntil: undefined, checkedAt: t.checkedAt ?? this.now() }),
+        meta,
+      });
+      if (photo) await this.db.photos.add(photo);
+      return cleaned;
+    }));
     await this.notify([next.reporterId], 'tag_cleaned', { tagId });
     return next;
   }
@@ -704,6 +724,61 @@ export class CoreStore implements DataStore {
     });
     this.emit({ channel: 'tags', id: tagId });
     return saved;
+  }
+
+  private async buildings(): Promise<Building[]> {
+    const row = await this.db.settings.get('buildings');
+    return row?.id === 'buildings' ? row.list : [];
+  }
+
+  async listBuildings() {
+    await this.need(['admin']);
+    return sortBuildings(await this.buildings());
+  }
+
+  async saveBuilding(input: { id?: string; name: string }) {
+    await this.need(['admin']);
+    const name = cleanBuildingName(input?.name);
+    if (!name) throw new DataError('bad_label', 'A building needs a short name');
+    let saved!: Building;
+    await this.db.transaction('rw', this.db.settings, async () => {
+      const list = await this.buildings();
+      if (input.id !== undefined && !list.some((b) => b.id === input.id)) throw new DataError('not_found', 'No such building');
+      if (list.some((b) => b.id !== input.id && sameName(b.name, name))) throw new DataError('conflict', 'That building is on the list already');
+      saved = { id: input.id ?? newId('bld'), name };
+      await this.db.settings.put({ id: 'buildings', list: [...list.filter((b) => b.id !== saved.id), saved] });
+    });
+    this.emit({ channel: 'tags' }); // every open admin list shows the name
+    return saved;
+  }
+
+  async labelSpot(tagId: string, labels: SpotLabels) {
+    await this.need(['admin']);
+    const { spotNumber, buildingId } = labels ?? {};
+    if (spotNumber != null && cleanSpotNumber(spotNumber) === null) throw new DataError('bad_label', `A spot number goes from 1 to ${RULES.maxSpotNumber}`);
+    let saved!: Tag;
+    await this.db.transaction('rw', [this.db.tags, this.db.settings], async () => {
+      if (buildingId != null && !(await this.buildings()).some((b) => b.id === buildingId)) throw new DataError('not_found', 'No such building');
+      saved = { ...(await this.getTagRecord(tagId)) };
+      if (saved.status === 'rejected') throw new DataError('bad_transition', 'Tag is already rejected');
+      if (spotNumber !== undefined) { if (spotNumber === null) delete saved.spotNumber; else saved.spotNumber = spotNumber; }
+      if (buildingId !== undefined) { if (buildingId === null) delete saved.buildingId; else saved.buildingId = buildingId; }
+      const others = saved.spotNumber === undefined ? [] : await this.db.tags.where('status').anyOf('reported', ...ACTIVE_TAG_STATUSES).toArray();
+      if (numberTaken(saved, others)) throw new DataError('number_taken', `Number ${saved.spotNumber} is on another spot here`);
+      await this.db.tags.put(saved);
+    });
+    this.emit({ channel: 'tags', id: tagId });
+    return saved;
+  }
+
+  async getBuildingReport(buildingId: string, month: string) {
+    await this.need(['admin']);
+    if (!isMonth(month)) throw new DataError('bad_label', 'A month looks like 2027-01');
+    const building = (await this.buildings()).find((b) => b.id === buildingId);
+    if (!building) throw new DataError('not_found', 'No such building');
+    const tags = await this.db.tags.where('buildingId').equals(buildingId).toArray();
+    const events = await this.db.events.where('subjectId').anyOf(...tags.map((t) => t.id)).toArray();
+    return computeBuildingReport({ building, month, tags, events });
   }
 
   async listFeedback(): Promise<FeedbackRow[]> {
@@ -780,10 +855,11 @@ export class CoreStore implements DataStore {
     await this.need(['admin']);
     const tags = await this.db.tags.where('createdAt').between(period.from, period.to).toArray();
     const logs = await this.db.dropoffLogs.where('at').between(period.from, period.to).toArray();
+    const names = new Map((await this.buildings()).map((b) => [b.id, b.name]));
     const lines = [
-      'record,id,zone_or_dropoff,status_or_kind,lat,lng,created_or_at,cleaned_at,minutes_to_clean,bags,size,cleaning,test',
-      ...tags.map((t) => ['tag', t.id, t.zoneId, t.status, t.point.lat, t.point.lng, t.createdAt, t.cleanedAt, minutesToClean(t)?.toFixed(0), '', t.size, t.cleaning, isTest(t) ? 'yes' : 'no'].map(csvCell).join(',')),
-      ...logs.map((l) => ['dropoff_log', l.id, l.dropoffId, l.kind, '', '', l.at, '', '', l.bags, '', '', ''].map(csvCell).join(',')),
+      'record,id,zone_or_dropoff,status_or_kind,lat,lng,created_or_at,cleaned_at,minutes_to_clean,bags,size,cleaning,test,spot_number,building',
+      ...tags.map((t) => ['tag', t.id, t.zoneId, t.status, t.point.lat, t.point.lng, t.createdAt, t.cleanedAt, minutesToClean(t)?.toFixed(0), '', t.size, t.cleaning, isTest(t) ? 'yes' : 'no', t.spotNumber, t.buildingId && names.get(t.buildingId)].map(csvCell).join(',')),
+      ...logs.map((l) => ['dropoff_log', l.id, l.dropoffId, l.kind, '', '', l.at, '', '', l.bags, '', '', '', '', ''].map(csvCell).join(',')),
     ];
     return lines.join('\n');
   }

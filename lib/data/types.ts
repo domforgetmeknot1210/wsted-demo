@@ -96,6 +96,10 @@ export interface Tag {
   stillThereAt?: string;
   /** The crew said their phone's location was wrong and went ahead without the distance check. Admins see it in the Live log. */
   locationDisputed?: boolean;
+  /** The number chalked or stenciled beside it. Only admins get this field. */
+  spotNumber?: number;
+  /** The building it belongs to. Only admins get this field. */
+  buildingId?: string;
   /** A real report made through the app, not generated demo data. Kept by Reset demo in the shared build. */
   live?: boolean;
 }
@@ -199,6 +203,16 @@ export interface MapSettings {
   changedAt: string;
   changedBy: string;
 }
+
+/** A building the team cleans for. Only admins see the list. */
+export interface Building { id: string; name: string }
+
+/** The list of buildings: one row in settings, id 'buildings', so it needs no table of its own. */
+export interface BuildingList { id: 'buildings'; list: Building[] }
+export type SettingsRow = MapSettings | BuildingList;
+
+/** What an admin can write on a spot. A missing field stays as it is; null takes the label off. */
+export interface SpotLabels { spotNumber?: number | null; buildingId?: string | null }
 
 /** The admin's switch: are test spots on everyone's map, and how many there are. */
 export interface TestSpots { shown: boolean; count: number }

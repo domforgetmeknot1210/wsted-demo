@@ -7,6 +7,7 @@ import { CoreStore } from '@/lib/data/CoreStore';
 import type { ChangeMessage } from '@/lib/data/DataStore';
 import type { Profile } from '@/lib/data/types';
 import { DataError } from '@/lib/data/errors';
+import { RULES } from '@/lib/rules/config';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 import { DEMO_MODE } from '@/lib/ui/demo';
 import { SHOW_CREW } from '@/lib/ui/features';
@@ -17,7 +18,7 @@ export const PASSCODE_REQUIRED = 'Crew and admin views need the team passcode';
 export const PHOTO_BUCKET = 'wsted-photos';
 export const REALTIME_TOPIC = 'wsted';
 /** Real street photos are kept this long, then deleted (the tag, time and place stay). */
-export const PHOTO_KEEP_MINUTES = 24 * 60;
+export const PHOTO_KEEP_MINUTES = RULES.photoKeepMinutes;
 const JOBS_EVERY_MS = 2 * 60_000;
 const HOUR_MS = 60 * 60_000;
 /** The schedule runs every 15 minutes. If it has not run for this long, app traffic does the jobs instead. */

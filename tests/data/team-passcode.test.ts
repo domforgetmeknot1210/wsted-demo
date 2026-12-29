@@ -60,6 +60,7 @@ const CLOSED: Partial<Record<RemoteMethod, (ids: { tag: string; dropoff: string 
   moderate: ({ tag }) => [tag, 'reject'], markCleaned: (x) => [x.tag], markStillThere: (x) => [x.tag],
   markTest: (x) => [x.tag, true], getTestSpots: () => [], setTestSpots: () => [true],
   upsertZone: () => [{ id: 'north-side', name: 'Hacked', polygon: [], overdueMinutes: 1 }],
+  listBuildings: () => [], saveBuilding: () => [{ name: 'Hacked' }], labelSpot: (x) => [x.tag, { spotNumber: 1 }], getBuildingReport: () => ['b', '2027-01'],
   listFeedback: () => [],
   markFeedbackDone: () => ['fb-1', true],
   deleteFeedback: () => ['fb-1'],

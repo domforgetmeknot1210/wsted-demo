@@ -108,9 +108,9 @@ test('the five-minute demo', async ({ context }) => {
     const download = a.waitForEvent('download');
     await a.getByRole('button', { name: 'Export CSV' }).click();
     const csv = await readFile(await (await download).path(), 'utf8');
-    const real = csv.split('\n').filter((line) => line.startsWith('tag,') && line.endsWith(',no'));
+    const real = csv.split('\n').filter((line) => line.startsWith('tag,') && line.endsWith(',no,,'));
     expect(real).toHaveLength(1);
-    expect(real[0]).toMatch(/,north-side,cleaned,.*,large,hard,no$/);
+    expect(real[0]).toMatch(/,north-side,cleaned,.*,large,hard,no,,$/);
   });
 
   headers.expectNothingBlocked();

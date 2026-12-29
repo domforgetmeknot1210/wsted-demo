@@ -423,9 +423,9 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect(seen).toMatchObject({ size: 'large', steerClear: true, test: false });
     expect(Object.keys(seen)).not.toContain('reporterId');
     const [head, ...rows] = (await store.exportCsv({ from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' })).split('\n');
-    expect(head).toMatch(/,size,cleaning,test$/);
-    expect(rows.find((r) => r.includes(t.id))).toMatch(/,large,hard,no$/);
-    expect(rows.find((r) => r.includes(',old,'))).toMatch(/,yes$/);
+    expect(head).toMatch(/,size,cleaning,test,spot_number,building$/);
+    expect(rows.find((r) => r.includes(t.id))).toMatch(/,large,hard,no,,$/);
+    expect(rows.find((r) => r.includes(',old,'))).toMatch(/,yes,,$/);
     for (const r of rows) expect(r.split(',')).toHaveLength(head.split(',').length);
   });
 

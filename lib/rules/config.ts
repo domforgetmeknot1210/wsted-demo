@@ -25,6 +25,11 @@ export const RULES = {
   /** Bags one resident can log in one drop, and one crew service can record. Larger values are capped. */
   maxBagsPerDrop: 10,
   maxBagsPerService: 100,
+  /** The highest number an admin can give a spot, to match the chalk or stencil beside it. */
+  maxSpotNumber: 999,
+  buildingNameMaxLength: 60,
+  /** Photos are deleted this long after they are sent. The terms promise about a day (lib/rules/terms.ts), so change both together. */
+  photoKeepMinutes: 24 * 60,
   h3Resolution: 10,
   /** The waste card on the resident map counts spots this close: about a 5-minute walk. */
   wasteNearM: 400,
