@@ -1,4 +1,4 @@
-// Spot numbers, buildings, after photos and the monthly report, through the store. The browser build always; the shared
+// Spot numbers, buildings, after photos and the building report, through the store. The browser build always; the shared
 // build's Postgres when WSTED_TEST_PG_URL is set.
 import 'fake-indexeddb/auto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -138,7 +138,9 @@ describe.each(builds)('%s build', (name, make) => {
     await store.markCleaned(ids[0], { photo: photo() });
     const r = await store.getBuildingReport(a.id, '2027-01');
     expect(r).toMatchObject({ building: a, logged: 2, cleaned: 1, stillThere: 1, withAfterPhoto: 1, medianMinutesToClean: 60 });
+    expect((await store.getBuildingReport(a.id, '2027-01-04')).rows).toHaveLength(r.rows.length);
     expect((await store.getBuildingReport(a.id, '2026-12')).rows).toEqual([]);
+    expect(await code(store.getBuildingReport(a.id, '2027-01-05'))).toBe('bad_label'); // a Tuesday
     expect(await code(store.getBuildingReport('nope', '2027-01'))).toBe('not_found');
     expect(await code(store.getBuildingReport(a.id, 'January'))).toBe('bad_label');
     const [head, ...rows] = (await store.exportCsv({ from: '2027-01-01', to: '2027-02-01' })).split('\n');

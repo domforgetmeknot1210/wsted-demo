@@ -41,7 +41,7 @@ export function Buildings({ store }: { store: DataStore }) {
   return (
     <section id="buildings" aria-labelledby="buildings-title" className="flex flex-col gap-3">
       <h2 id="buildings-title" className="text-2xl font-bold tracking-[-0.04em]">Buildings</h2>
-      <p className="text-sm text-quiet">Label a spot with its building in Spots, then see that building’s month under Building report. Only admins see these names.</p>
+      <p className="text-sm text-quiet">Label a spot with its building in Spots, then see its month or week under Building report. Only admins see these names.</p>
       <div className={`${CARD} flex flex-col gap-3.5 p-[18px]`}>
         {failed && <p role="alert" className="text-sm">Problem: couldn’t load the buildings. Check your signal.</p>}
         {list?.map((b) => <NameForm key={`${b.id}:${b.name}`} store={store} building={b} onSaved={load} />)}

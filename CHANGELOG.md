@@ -19,7 +19,7 @@ Better tools for the team that checks and cleans your spots.
 - Take a photo of the clean spot before you press Cleaned up. It's optional, only admins see it, and it's deleted after a day like every other photo.
 - Give a spot a number, to match the one chalked beside it on the street.
 - Export CSV has two more columns at the end, for the number and the building.
-- Built but switched off: a crew screen for logging and cleaning with chalk numbers, building names on spots, and a monthly report for each building.
+- Built but switched off: a crew screen for logging and cleaning with chalk numbers, building names on spots, and a report on each building for any month or week of the past year.
 
 ## 1.2.2 (December 28, 2026)
 

@@ -1,7 +1,7 @@
-// Hand-counted: every figure on the monthly report against a month written out by hand.
+// Hand-counted: every figure on the building report against a month written out by hand.
 import { describe, expect, it } from 'vitest';
 import type { StatusEvent, Tag, TagStatus } from '@/lib/data/types';
-import { computeBuildingReport, photosKept, isMonth, monthOf, recentMonths } from '@/lib/rules/buildingReport';
+import { computeBuildingReport, photosKept, isMonth, monthOf, periodDays, recentMonths, recentWeeks } from '@/lib/rules/buildingReport';
 
 const building = { id: 'a', name: 'Building A' };
 const tag = (id: string, x: Partial<Tag> = {}) => ({ id, h3: 'h', zoneId: 'z', live: true, buildingId: 'a', status: 'open', createdAt: '', ...x }) as Tag;
@@ -26,21 +26,28 @@ const events = [
   ev('gone', 'reported', jan(9)), ev('gone', 'open', jan(9)), ev('gone', 'not_cleanable', jan(9, 17)),
 ];
 
-describe('the monthly report', () => {
+describe('the building report', () => {
   it('counts one building in one month', () => {
-    const r = computeBuildingReport({ building, month: '2027-01', tags, events });
+    const r = computeBuildingReport({ building, period: '2027-01', tags, events });
     expect(r.rows.map((x) => x.tagId)).toEqual(['carried', 'jan1', 'gone', 'jan2', 'street', 'late']);
-    expect(r).toMatchObject({ logged: 5, cleaned: 3, stillThere: 2, notCleanable: 1, withAfterPhoto: 2, cleanupDays: ['2027-01-05', '2027-01-12'], medianMinutesToClean: 180 });
+    expect(r).toMatchObject({ logged: 5, alreadyThere: 1, cleaned: 3, stillThere: 2, notCleanable: 1, withAfterPhoto: 2, cleanupDays: ['2027-01-05', '2027-01-12'], medianMinutesToClean: 180 });
     expect(r.rows[1]).toMatchObject({ spotNumber: 1, size: 'small', state: 'cleaned', minutesToClean: 60, afterPhoto: true, byCrew: false });
   });
   it('shows a month as it ended: cleaned in February is still on the street in January', () => {
-    const late = (month: string) => computeBuildingReport({ building, month, tags, events }).rows.find((r) => r.tagId === 'late');
+    const late = (month: string) => computeBuildingReport({ building, period: month, tags, events }).rows.find((r) => r.tagId === 'late');
     expect(late('2027-01')).toMatchObject({ state: 'street', minutesToClean: null, afterPhoto: false });
     expect(late('2027-01')).not.toHaveProperty('cleanedAt');
     expect(late('2027-02')).toMatchObject({ state: 'cleaned', afterPhoto: true });
   });
+  it('counts a week the same way, Monday to Sunday', () => {
+    const week = (period: string) => computeBuildingReport({ building, period, tags, events });
+    expect(week('2027-01-04')).toMatchObject({ logged: 2, alreadyThere: 1, cleaned: 2, stillThere: 0, notCleanable: 1, cleanupDays: ['2027-01-05'] });
+    expect(week('2027-01-11')).toMatchObject({ logged: 1, alreadyThere: 0, cleaned: 1, stillThere: 0, notCleanable: 0 });
+    expect(week('2027-01-25')).toMatchObject({ logged: 1, alreadyThere: 1, cleaned: 0, stillThere: 2 });
+    expect(week('2027-02-01')).toMatchObject({ logged: 1, alreadyThere: 2, cleaned: 1, stillThere: 2 }); // the late one is cleaned on Tuesday
+  });
   it('is empty, not broken, for a quiet month', () => {
-    expect(computeBuildingReport({ building, month: '2026-11', tags, events })).toMatchObject({ rows: [], logged: 0, cleaned: 0, medianMinutesToClean: null });
+    expect(computeBuildingReport({ building, period: '2026-11', tags, events })).toMatchObject({ rows: [], logged: 0, cleaned: 0, medianMinutesToClean: null });
   });
 });
 
@@ -59,4 +66,12 @@ it('months are New York months', () => {
   expect(monthOf('2027-02-01T05:00:00.000Z')).toBe('2027-02');
   expect(recentMonths('2027-02-01T04:59:00.000Z', 3)).toEqual(['2027-01', '2026-12', '2026-11']);
   expect(['2027-01', '2027-13', '2027-1', '', null].map(isMonth)).toEqual([true, false, false, false, false]);
+});
+
+it('weeks run from Monday to Sunday in New York, across months and years', () => {
+  expect(periodDays('2026-12-28')).toEqual({ from: '2026-12-28', to: '2027-01-03' });
+  expect(periodDays('2027-02')).toEqual({ from: '2027-02-01', to: '2027-02-28' });
+  expect(['2027-01-05', '2027-02-30', '2027-1-4', 'x', null].map(periodDays)).toEqual([null, null, null, null, null]);
+  expect(recentWeeks('2027-01-04T04:59:00.000Z', 2)).toEqual(['2026-12-28', '2026-12-21']); // still Sunday night
+  expect(recentWeeks('2027-01-04T05:00:00.000Z', 1)).toEqual(['2027-01-04']);
 });
