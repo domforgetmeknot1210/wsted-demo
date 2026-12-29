@@ -3,7 +3,7 @@
 import type { DocDb } from './docdb';
 import type {
   Bounds, Building, ChalkNumbers, ClosedReason, CrewMember, CrewRecord, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, MapSettings, NotificationType, Period, Photo, PhotoKind,
-  Point, Profile, PublicTag, SeedData, SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
+  Point, Profile, PublicTag, SeedData, SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, TrainingAnswer, TrainingDetails, TrainingPhoto, TrainingRow, TrainingShot, TrainingSpot, Zone,
 } from './types';
 import type {
   Channel, ChangeMessage, DataStore, HeatCell, HeatmapLayer, HeatmapReport, MetricsFilters, MyReport, NeighborhoodStats, QueueItem, TeamAccess,
@@ -19,6 +19,7 @@ import { cleanCrewName, crewByCode, hashCrewCode, holdNumber, newCrewCode } from
 import { cleanBuildingName, cleanSpotNumber, numberTaken, sameName, sortBuildings } from '@/lib/rules/labels';
 import { computeBuildingReport, periodDays } from '@/lib/rules/buildingReport';
 import { csvCell } from '@/lib/rules/csv';
+import { cleanAnswer, cleanInitials, cleanTrainingDetails, settledBy, splitTraining, toTrainingRow, trainingState } from '@/lib/rules/training';
 import { TERMS_VERSION } from '@/lib/rules/terms';
 import { findDuplicates } from '@/lib/rules/dedupe';
 import { claimExpired, isOverdue, minutesToClean, needsRealert, visibleOnPublicMap } from '@/lib/rules/sla';
@@ -69,6 +70,8 @@ export interface CoreDeps {
   storePhoto?: (photo: Photo) => Promise<Photo>;
   /** Shared build: deletes the stored bytes of these photos. */
   removePhotoFiles?: (photos: Photo[]) => Promise<void>;
+  /** Shared build: private storage for the team's training photos. The browser build keeps them in the row. */
+  trainingFiles?: { put(path: string, blob: Blob): Promise<void>; signedUrl(path: string): Promise<string>; remove(paths: string[]): Promise<void> };
   /** Shared build without the team passcode: whoever is signed in counts as a resident, whatever their record says. */
   residentOnly?: boolean;
   /** A preview of the app: every report made here is a test. */
@@ -87,6 +90,7 @@ export class CoreStore implements DataStore {
   private keepLiveOnReset: boolean;
   private storePhoto?: (photo: Photo) => Promise<Photo>;
   private removePhotoFiles: (photos: Photo[]) => Promise<void>;
+  private trainingFiles: CoreDeps['trainingFiles'];
   private residentOnly: boolean;
   private testBuild: boolean;
   private photoRequired: boolean;
@@ -104,6 +108,7 @@ export class CoreStore implements DataStore {
     this.keepLiveOnReset = deps.keepLiveOnReset ?? false;
     this.storePhoto = deps.storePhoto;
     this.removePhotoFiles = deps.removePhotoFiles ?? (async () => {});
+    this.trainingFiles = deps.trainingFiles;
     this.residentOnly = deps.residentOnly ?? false;
     this.testBuild = deps.testBuild ?? false;
     this.photoRequired = deps.photoRequired ?? false;
@@ -1014,6 +1019,129 @@ export class CoreStore implements DataStore {
     await this.need(['admin']);
     await this.db.feedback.delete(id);
     this.emit({ channel: 'feedback' });
+  }
+
+  // ---------- training photos (1.3.1): no events, no map, no counts ----------
+
+  async listTraining(): Promise<TrainingRow[]> {
+    await this.need(['admin']);
+    return (await this.db.training.toArray()).sort((a, b) => b.takenAt.localeCompare(a.takenAt)).map(toTrainingRow);
+  }
+
+  /** Previews share the live database: trying the page there must not change the real collection. */
+  private async needTrainingEditor() {
+    await this.need(['admin']);
+    if (this.testBuild) throw new DataError('not_implemented', 'Previews don\u2019t change training photos');
+  }
+
+  private async trainingSpot(id: string): Promise<TrainingSpot> {
+    const s = await this.db.training.get(id);
+    if (!s) throw new DataError('not_found', 'No such training photo');
+    return s;
+  }
+
+  async getTrainingPhotos(id: string): Promise<TrainingPhoto[]> {
+    await this.need(['admin']);
+    const { files } = await this.trainingSpot(id);
+    return Promise.all((Object.entries(files) as [TrainingShot, string | Blob][]).map(async ([shot, f]) =>
+      (typeof f === 'string' ? { shot, url: await this.trainingFiles!.signedUrl(f) } : { shot, blob: f })));
+  }
+
+  private async removeTrainingFiles(files: TrainingSpot['files']) {
+    const paths = Object.values(files).filter((f): f is string => typeof f === 'string');
+    if (paths.length) await this.trainingFiles?.remove(paths);
+  }
+
+  async addTraining(input: TrainingDetails & { plain: Blob; markerPhoto?: Blob; by: string; answer?: TrainingAnswer; requestId?: string }): Promise<TrainingRow> {
+    await this.needTrainingEditor();
+    const id = requestedTagId(input?.requestId)?.replace(/^tag_/, 'trn_') ?? newId('trn');
+    const before = await this.db.training.get(id);
+    if (before) return toTrainingRow(before);
+    const details = cleanTrainingDetails(input);
+    const by = cleanInitials(input?.by);
+    const answer = cleanAnswer(input?.answer);
+    if (!details || !by || (details.kind === 'waste' && !answer)) throw new DataError('bad_training', 'Something is missing');
+    const marked = details.kind === 'waste' && input.markerPhoto instanceof Blob;
+    if (marked !== !!details.marker) throw new DataError('bad_training', 'The second photo and what shows the size go together');
+    if (!(input.plain instanceof Blob)) throw new DataError('bad_photo', 'Needs a plain photo');
+    const now = this.now();
+    const ratings = details.kind === 'waste' ? [{ ...answer!, by, at: now }] : [];
+    const settled = settledBy(ratings);
+    const files: TrainingSpot['files'] = {};
+    try {
+      for (const [shot, blob] of [['plain', input.plain], ['marker', marked ? input.markerPhoto : undefined]] as const) {
+        if (!blob) continue;
+        const clean = await this.sanitize(blob); // location data comes off before anything is stored
+        if (!this.trainingFiles) { files[shot] = clean; continue; }
+        const path = `${id}/${newId(shot)}.jpg`; // new for each try, so a failed one never removes a saved one's file
+        files[shot] = path;
+        await this.trainingFiles.put(path, clean);
+      }
+      const spot: TrainingSpot = { ...details, id, takenAt: now, by, ratings, ...(settled ? { answer: settled } : {}), files };
+      await this.db.training.add(spot);
+      return toTrainingRow(spot);
+    } catch (e) {
+      await this.removeTrainingFiles(files).catch(() => {});
+      const twin = await this.db.training.get(id).catch(() => undefined); // the same save, sent twice, and the other one won
+      if (twin) return toTrainingRow(twin);
+      throw e;
+    }
+  }
+
+  /** Reads the row again inside the transaction, so two phones rating at once can't both win. */
+  private async editTraining(id: string, edit: (s: TrainingSpot) => TrainingSpot): Promise<TrainingRow> {
+    await this.needTrainingEditor();
+    let saved!: TrainingSpot;
+    await this.db.transaction('rw', [this.db.training], async () => {
+      saved = edit(await this.trainingSpot(id));
+      await this.db.training.put(saved);
+    });
+    return toTrainingRow(saved);
+  }
+
+  async rateTraining(id: string, by: string, answer: TrainingAnswer) {
+    const rater = cleanInitials(by);
+    const a = cleanAnswer(answer);
+    if (!rater || !a) throw new DataError('bad_training', 'Needs initials and both ratings');
+    return this.editTraining(id, (s) => {
+      if (trainingState(s) !== 'second') throw new DataError('conflict', 'Already rated twice');
+      if (s.ratings.some((r) => r.by === rater)) throw new DataError('same_rater', 'Someone else has to rate this one');
+      const ratings = [...s.ratings, { ...a, by: rater, at: this.now() }];
+      const settled = settledBy(ratings);
+      return { ...s, ratings, ...(settled ? { answer: settled } : {}) };
+    });
+  }
+
+  async settleTraining(id: string, answer: TrainingAnswer) {
+    const a = cleanAnswer(answer);
+    if (!a) throw new DataError('bad_training', 'Needs both ratings');
+    return this.editTraining(id, (s) => {
+      if (trainingState(s) !== 'differ') throw new DataError('conflict', 'Nothing to settle');
+      return { ...s, answer: a };
+    });
+  }
+
+  async splitTraining() {
+    await this.needTrainingEditor();
+    const done = { tuning: 0, final: 0 };
+    await this.db.transaction('rw', [this.db.training], async () => {
+      const spots = await this.db.training.toArray();
+      const sets = splitTraining(spots);
+      for (const s of spots) {
+        const set = sets.get(s.id);
+        if (!set) continue;
+        await this.db.training.put({ ...s, set });
+        done[set] += 1;
+      }
+    });
+    return done;
+  }
+
+  async deleteTraining(id: string) {
+    await this.needTrainingEditor();
+    const { files } = await this.trainingSpot(id);
+    await this.removeTrainingFiles(files); // files first: if that fails, the row still shows there is something to delete
+    await this.db.training.delete(id);
   }
 
   async upsertZone(zone: Zone) {

@@ -16,6 +16,8 @@ import { CREW_FILES, PgDocDb, type PhotoFiles } from './PgDocDb';
 export const PASSCODE_REQUIRED = 'Crew and admin views need the team passcode';
 
 export const PHOTO_BUCKET = 'wsted-photos';
+/** The team's own photos for testing the photo check. The daily clean-up only ever looks in PHOTO_BUCKET. */
+export const TRAINING_BUCKET = 'wsted-training';
 export const REALTIME_TOPIC = 'wsted';
 const JOBS_EVERY_MS = 2 * 60_000;
 const HOUR_MS = 60 * 60_000;
@@ -43,34 +45,34 @@ function supa(): SupabaseClient {
   return admin;
 }
 
-function storageFiles(): PhotoFiles {
+function storageFiles(bucket: string): PhotoFiles {
   let bucketReady = false;
   const ensureBucket = async () => {
     if (bucketReady) return;
-    const { data } = await supa().storage.getBucket(PHOTO_BUCKET);
-    if (!data) await supa().storage.createBucket(PHOTO_BUCKET, { public: false, fileSizeLimit: 5 * 1024 * 1024, allowedMimeTypes: ['image/jpeg'] });
+    const { data } = await supa().storage.getBucket(bucket);
+    if (!data) await supa().storage.createBucket(bucket, { public: false, fileSizeLimit: 5 * 1024 * 1024, allowedMimeTypes: ['image/jpeg'] });
     bucketReady = true;
   };
   return {
     async put(path, blob) {
       await ensureBucket();
-      const { error } = await supa().storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
+      const { error } = await supa().storage.from(bucket).upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
       if (error) throw new Error(`Photo upload failed: ${error.message}`);
     },
     async signedUrl(path) {
-      const { data, error } = await supa().storage.from(PHOTO_BUCKET).createSignedUrl(path, 10 * 60);
+      const { data, error } = await supa().storage.from(bucket).createSignedUrl(path, 10 * 60);
       if (error || !data) return '';
       return data.signedUrl;
     },
     async remove(paths) {
       if (!paths.length) return;
-      const { error } = await supa().storage.from(PHOTO_BUCKET).remove(paths);
+      const { error } = await supa().storage.from(bucket).remove(paths);
       if (error) throw new Error(`Photo delete failed: ${error.message}`);
     },
     async storedBefore(cutoff, limit, crew) {
       // Reading Supabase's own list of files is fine; files are only ever deleted through its storage service, above.
       const rows = await pool!<{ name: string }[]>`
-        select name from storage.objects where bucket_id = ${PHOTO_BUCKET} and created_at < ${cutoff} and starts_with(name, ${CREW_FILES}) = ${crew} order by created_at limit ${limit}`;
+        select name from storage.objects where bucket_id = ${bucket} and created_at < ${cutoff} and starts_with(name, ${CREW_FILES}) = ${crew} order by created_at limit ${limit}`;
       return rows.map((r) => r.name);
     },
   };
@@ -81,7 +83,7 @@ export function hostedDb(): PgDocDb {
     const local = /127\.0\.0\.1|localhost/.test(env.db!);
     // Transaction-mode poolers do not support prepared statements.
     pool = postgres(env.db!, { max: 3, prepare: false, ssl: local ? false : 'require', idle_timeout: 20, onnotice: () => {} });
-    docs = new PgDocDb(pool, storageFiles());
+    docs = new PgDocDb(pool, storageFiles(PHOTO_BUCKET));
   }
   return docs;
 }
@@ -155,6 +157,7 @@ export async function callerStore(deviceToken: string, actingAs: string | null, 
     sanitizePhoto: checkPhoto,
     storePhoto: (p) => db.storePhoto(p),
     removePhotoFiles: (ps) => db.removePhotoFiles(ps),
+    trainingFiles: storageFiles(TRAINING_BUCKET),
     residentOnly: !team && !asCrew,
     // Previews share the live database, so nothing sent from one may count as real waste.
     testBuild: isTestBuild(process.env.VERCEL_ENV),

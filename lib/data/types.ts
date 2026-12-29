@@ -233,6 +233,50 @@ export interface CrewSpot extends Pick<Tag, 'id' | 'point' | 'zoneId' | 'spotNum
 /** What an admin can write on a spot. A missing field stays as it is; null takes the label off. */
 export interface SpotLabels { spotNumber?: number | null; buildingId?: string | null }
 
+/** A photo set the team took to test the AI photo check. Kept apart from spots: no place on the map, no events, no counts. */
+export type TrainingKind = 'waste' | 'no_waste' | 'unclear';
+export type TrainingPlace = 'sidewalk' | 'tree_pit' | 'curb' | 'park' | 'private';
+/** What is in the second photo to show size. */
+export type TrainingMarker = 'plate' | 'shoe';
+export type TrainingShot = 'plain' | 'marker';
+/** 'unsure': the photo doesn't show enough to say. */
+export interface TrainingAnswer { size: TagSize | 'unsure'; cleaning: TagCleaning | 'unsure' }
+export interface TrainingRating extends TrainingAnswer { by: string; at: string }
+export type TrainingSet = 'tuning' | 'final';
+
+export interface TrainingDetails {
+  kind: TrainingKind;
+  place?: TrainingPlace;
+  wet: boolean;
+  dark: boolean;
+  /** Waste only: the widest point by tape measure, and how many pieces. */
+  inches?: number;
+  pieces?: number;
+  marker?: TrainingMarker;
+}
+
+export interface TrainingSpot extends TrainingDetails {
+  id: string;
+  takenAt: string;
+  /** Who took the photos and rated first: initials, not an account. */
+  by: string;
+  /** Waste only. The first two are made without seeing each other. */
+  ratings: TrainingRating[];
+  /** What the raters settled on. Unset until then; never set for photos without waste or too unclear to judge. */
+  answer?: TrainingAnswer;
+  /** Unset until the photos are split. */
+  set?: TrainingSet;
+  /** Shared build: where each file is. Browser build: the photos themselves. */
+  files: Partial<Record<TrainingShot, string | Blob>>;
+}
+
+/** What the admin page lists. While a second rating is due, the first one and the measurements stay on the server. */
+export interface TrainingRow extends Omit<TrainingSpot, 'files'> {
+  shots: TrainingShot[];
+  state: 'second' | 'differ' | 'settled';
+}
+export interface TrainingPhoto { shot: TrainingShot; blob?: Blob; url?: string }
+
 /** The admin's switch: are test spots on everyone's map, and how many there are. */
 export interface TestSpots { shown: boolean; count: number }
 

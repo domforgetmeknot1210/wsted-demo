@@ -25,6 +25,7 @@ const NAV: BarItem[] = [
 ];
 const MORE = [
   ...(SHOW_BUILDINGS ? [{ href: '/admin/report', label: 'Building report' }] : []),
+  { href: '/admin/training', label: 'Training photos' },
   { href: '/admin/settings', label: 'Settings' },
   ...(SHOW_CREW ? [
     { href: '/admin/crew', label: 'Crew dispatch' },

@@ -38,8 +38,9 @@ describe('figures for a period', () => {
     const r = await store.heatmapReport('volume', period);
     expect(r.overall).toEqual(computeMetrics(all));
     for (const { zone, m } of r.byZone) expect(m).toEqual(computeMetrics({ ...all, zoneId: zone.id }));
-    for (const layer of ['volume', 'cleanups', 'median_minutes'] as const) expect(await store.heatmap(layer, period)).toEqual(computeHeatmap(layer, all));
-  });
+    expect(r.cells).toEqual(computeHeatmap('volume', all));
+    for (const layer of ['cleanups', 'median_minutes'] as const) expect(await store.heatmap(layer, period)).toEqual(computeHeatmap(layer, all));
+  }, 30_000); // the stand-in for the browser's database is slow at looking up many spots
   it('the week has something to compare', async () => {
     const r = await store.heatmapReport('volume', { from: ago(7), to: NOW });
     expect(r.overall.reports).toBeGreaterThan(10);

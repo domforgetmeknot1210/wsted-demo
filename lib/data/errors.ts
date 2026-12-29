@@ -12,6 +12,10 @@ export type DataErrorCode =
   | 'bad_label'
   /** Another spot at the same building, still on the street, has this number. */
   | 'number_taken'
+  /** A training photo with a missing measurement, rating or set of initials. */
+  | 'bad_training'
+  /** The second rating has to come from someone else. */
+  | 'same_rater'
   /** Feedback with no category or no words. */
   | 'bad_feedback'
   /** Crew and admin calls in the shared build, until the team passcode has been entered on this phone. */
