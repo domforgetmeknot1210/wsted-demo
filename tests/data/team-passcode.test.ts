@@ -13,6 +13,7 @@ vi.mock('next/server', () => ({ after: () => {} }));
 vi.hoisted(() => {
   process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
   process.env.NEXT_PUBLIC_CREW_MODE = 'true'; process.env.NEXT_PUBLIC_BUILDINGS = 'true';
+  process.env.NEXT_PUBLIC_HANDOVER = 'true';
   process.env.NEXT_PUBLIC_SHOW_CREW = 'true'; // the crew side too; tests/data/parked.test.ts covers it switched off
   process.env.SUPABASE_URL = 'http://supabase.invalid';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only-key';
