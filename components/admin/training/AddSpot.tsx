@@ -11,10 +11,10 @@ import { RULES } from '@/lib/rules/config';
 import { cleanAnswer, cleanInitials, cleanTrainingDetails, TRAINING_KINDS, TRAINING_PLACES } from '@/lib/rules/training';
 import { savedInitials, saveInitials } from '@/lib/ui/initials';
 import { TRAINING_KIND_WORDS, TRAINING_PLACE_WORDS } from '@/lib/ui/status';
-import { AnswerFields, Choice, Initials, INPUT, LocalPhoto, Toggle } from './fields';
+import { AnswerFields, Choice, Initials, INPUT, LocalPhoto, PREVIEW_ERROR, Toggle } from './fields';
 
 const PLATE = `${RULES.training.plateHoleInches}-inch plate`;
-const ERRORS = { ...COMMON_ERRORS, bad_training: 'Something is missing. Check the measurements and both ratings.', not_implemented: 'Previews don’t save training photos. Use the live app.' };
+const ERRORS = { ...COMMON_ERRORS, bad_training: 'Something is missing. Check the measurements and both ratings.', ...PREVIEW_ERROR };
 
 export function AddSpot({ store, first, onDone, onCancel }: { store: DataStore; first: File; onDone: () => void; onCancel: () => void }) {
   const [plain, setPlain] = useState<File>(first);

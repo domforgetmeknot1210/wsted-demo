@@ -7,6 +7,7 @@ import type { TrainingAnswer, TrainingShot } from '@/lib/data/types';
 import { CLEANINGS, SIZES } from '@/lib/rules/spots';
 import { CLEANING_NOTES, CLEANING_WORDS, SIZE_WORDS } from '@/lib/ui/status';
 
+export const PREVIEW_ERROR = { not_implemented: 'Previews don’t change training photos. Use the live app.' };
 export const INPUT = 'h-12 w-full rounded-2xl border border-quiet bg-card px-3.5 tabular-nums';
 
 /** One choice from a few. Nothing is picked to begin with, so a rating is always someone's own. */

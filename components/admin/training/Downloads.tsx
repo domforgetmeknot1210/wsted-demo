@@ -3,10 +3,12 @@
 // when a spot is opened, to keep the monthly data use small.
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { errorText } from '@/components/admin/helpers';
 import { BTN_SECONDARY, CARD, FOCUS } from '@/components/resident/ui';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { TrainingRow, TrainingSet } from '@/lib/data/types';
 import { trainingCsv, trainingFile } from '@/lib/rules/training';
+import { PREVIEW_ERROR } from './fields';
 import { zip, type ZipEntry } from '@/lib/ui/zip';
 
 const GROUPS: { set: TrainingSet | undefined; label: string; file: string }[] = [
@@ -51,7 +53,7 @@ export function Downloads({ store, rows, onChanged }: { store: DataStore; rows: 
   }
   async function split() {
     setError(null); setBusy('Splitting…');
-    try { await store.splitTraining(); await onChanged(); } catch { setError('Couldn’t split them. Check your signal, then try again.'); }
+    try { await store.splitTraining(); await onChanged(); } catch (e) { setError(errorText(e, PREVIEW_ERROR, 'Couldn’t split them. Check your signal, then try again.')); }
     setBusy(null);
   }
 

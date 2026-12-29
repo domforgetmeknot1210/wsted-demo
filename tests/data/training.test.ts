@@ -155,6 +155,13 @@ describe.skipIf(!pg)('shared build only', () => {
     const preview = (await builds[1][1]({ testBuild: true })).store;
     await preview.resetDemo(); await preview.signInAs('admin');
     expect(await code(preview.addTraining(waste()))).toBe('not_implemented');
+    // Nor may it change what the live app saved.
+    const live = (await builds[1][1]()).store;
+    await live.resetDemo(); await live.signInAs('admin');
+    const { id } = await live.addTraining(waste());
+    const other = new CoreStore({ db: pg!.db, session: { get: () => 'admin', set: () => {} }, sanitizePhoto: async (b) => b, trainingFiles: files, testBuild: true });
+    for (const p of [() => other.rateTraining(id, 'MJ', A), () => other.settleTraining(id, A), () => other.splitTraining(), () => other.deleteTraining(id)]) expect(await code(p())).toBe('not_implemented');
+    expect(await live.listTraining()).toMatchObject([{ id, state: 'second' }]);
     const { store } = await builds[1][1]();
     await store.resetDemo(); await store.signInAs('admin');
     const add = vi.spyOn(pg!.db.training, 'add').mockRejectedValueOnce(new Error('down'));

@@ -9,10 +9,10 @@ import type { TrainingAnswer, TrainingRow } from '@/lib/data/types';
 import { cleanAnswer, cleanInitials } from '@/lib/rules/training';
 import { savedInitials, saveInitials } from '@/lib/ui/initials';
 import { TRAINING_KIND_WORDS, TRAINING_PLACE_WORDS } from '@/lib/ui/status';
-import { AnswerFields, answerWords, Initials, SavedPhotos } from './fields';
+import { AnswerFields, answerWords, Initials, PREVIEW_ERROR, SavedPhotos } from './fields';
 
 const ERRORS = {
-  ...COMMON_ERRORS,
+  ...COMMON_ERRORS, ...PREVIEW_ERROR,
   same_rater: 'You rated this one first. Someone else has to rate it now.',
   conflict: 'Someone just rated this one. Go back to see it.',
 };

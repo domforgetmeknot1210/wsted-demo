@@ -1012,6 +1012,12 @@ export class CoreStore implements DataStore {
     return (await this.db.training.toArray()).sort((a, b) => b.takenAt.localeCompare(a.takenAt)).map(toTrainingRow);
   }
 
+  /** Previews share the live database: trying the page there must not change the real collection. */
+  private async needTrainingEditor() {
+    await this.need(['admin']);
+    if (this.testBuild) throw new DataError('not_implemented', 'Previews don\u2019t change training photos');
+  }
+
   private async trainingSpot(id: string): Promise<TrainingSpot> {
     const s = await this.db.training.get(id);
     if (!s) throw new DataError('not_found', 'No such training photo');
@@ -1031,9 +1037,7 @@ export class CoreStore implements DataStore {
   }
 
   async addTraining(input: TrainingDetails & { plain: Blob; markerPhoto?: Blob; by: string; answer?: TrainingAnswer; requestId?: string }): Promise<TrainingRow> {
-    await this.need(['admin']);
-    // Previews share the live database: trying the page there must not add to the real collection.
-    if (this.testBuild) throw new DataError('not_implemented', 'Previews don\u2019t save training photos');
+    await this.needTrainingEditor();
     const id = requestedTagId(input?.requestId)?.replace(/^tag_/, 'trn_') ?? newId('trn');
     const before = await this.db.training.get(id);
     if (before) return toTrainingRow(before);
@@ -1070,7 +1074,7 @@ export class CoreStore implements DataStore {
 
   /** Reads the row again inside the transaction, so two phones rating at once can't both win. */
   private async editTraining(id: string, edit: (s: TrainingSpot) => TrainingSpot): Promise<TrainingRow> {
-    await this.need(['admin']);
+    await this.needTrainingEditor();
     let saved!: TrainingSpot;
     await this.db.transaction('rw', [this.db.training], async () => {
       saved = edit(await this.trainingSpot(id));
@@ -1102,7 +1106,7 @@ export class CoreStore implements DataStore {
   }
 
   async splitTraining() {
-    await this.need(['admin']);
+    await this.needTrainingEditor();
     const done = { tuning: 0, final: 0 };
     await this.db.transaction('rw', [this.db.training], async () => {
       const spots = await this.db.training.toArray();
@@ -1118,7 +1122,7 @@ export class CoreStore implements DataStore {
   }
 
   async deleteTraining(id: string) {
-    await this.need(['admin']);
+    await this.needTrainingEditor();
     const { files } = await this.trainingSpot(id);
     await this.removeTrainingFiles(files); // files first: if that fails, the row still shows there is something to delete
     await this.db.training.delete(id);
