@@ -15,7 +15,7 @@ import { DataError } from '@/lib/data/errors';
 import type { Profile } from '@/lib/data/types';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 import { DEMO_SPOT, readDemoLocation, writeDemoLocation } from '@/lib/ui/demo';
-import { SHOW_CREW } from '@/lib/ui/features';
+import { SHOW_BUILDINGS, SHOW_CREW } from '@/lib/ui/features';
 
 const NAV: BarItem[] = [
   { id: '/admin', href: '/admin', label: 'Spots', icon: PIN_ICON },
@@ -24,6 +24,7 @@ const NAV: BarItem[] = [
   { id: '/admin/heatmaps', href: '/admin/heatmaps', label: 'Heat maps', icon: () => <path d="M12.5 3c.5 3.6 5.5 5.4 5.5 10.8A6 6 0 0 1 12 20a6 6 0 0 1-6-6.2c0-2.3 1.2-3.9 2.3-5 .3 1.6 1 2.4 1.9 2.9C9.8 8.2 10.8 5 12.5 3z" /> },
 ];
 const MORE = [
+  ...(SHOW_BUILDINGS ? [{ href: '/admin/report', label: 'Building report' }] : []),
   { href: '/admin/settings', label: 'Settings' },
   ...(SHOW_CREW ? [
     { href: '/admin/crew', label: 'Crew dispatch' },
@@ -98,7 +99,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="relative z-30 mx-auto flex w-full max-w-md items-start justify-between px-5 pt-[max(0.875rem,env(safe-area-inset-top))] lg:mx-0 lg:max-w-none lg:px-6 lg:pt-6">
+      <header className="print:hidden relative z-30 mx-auto flex w-full max-w-md items-start justify-between px-5 pt-[max(0.875rem,env(safe-area-inset-top))] lg:mx-0 lg:max-w-none lg:px-6 lg:pt-6">
         <Link href="/admin" aria-label="Admin, spots" className={`rounded-lg text-ink lg:ml-5 lg:mt-5 ${FOCUS}`}><span aria-hidden="true" className="wsted-mark block h-[46px] w-[48px]" /></Link>
         <div className="flex gap-2.5">
           <button type="button" aria-expanded={more} aria-controls="admin-more" onClick={() => { setMore(!more); setDemoSpot(!!readDemoLocation()); }} className={`${PILL} ${FOCUS}`}>More</button>
@@ -116,7 +117,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         )}
       </header>
       {isAdmin && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-md px-5 pb-[max(1.125rem,env(safe-area-inset-bottom))] lg:absolute lg:inset-x-auto lg:bottom-auto lg:right-[13rem] lg:top-3 lg:w-[23rem] lg:p-0">
+        <div className="print:hidden pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-md px-5 pb-[max(1.125rem,env(safe-area-inset-bottom))] lg:absolute lg:inset-x-auto lg:bottom-auto lg:right-[13rem] lg:top-3 lg:w-[23rem] lg:p-0">
           <Bar label="Admin" className="pointer-events-auto" current={pathname} items={NAV.map((n) => (n.id === '/admin/feedback' ? { ...n, badge: unread } : n))} />
         </div>
       )}

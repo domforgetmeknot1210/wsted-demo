@@ -1,24 +1,27 @@
 'use client';
 // The admin's two jobs: check that a new spot is real, one at a time, then mark whether it is still there or cleaned up.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AfterPhoto, useAfterPhoto } from '@/components/admin/AfterPhoto';
 import { AdminMap } from '@/components/admin/AdminMap';
 import { BeforePhoto } from '@/components/admin/BeforePhoto';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { RatingPicker } from '@/components/admin/RatingPicker';
+import { atBuilding, BuildingFilter, draftLabels, LABEL_ERRORS, labelDraft, LabelFields, labelWords, sameLabels, type LabelDraft } from '@/components/admin/SpotLabels';
 import { ageMinutes, COMMON_ERRORS, errorText } from '@/components/admin/helpers';
 import { formatAgo } from '@/components/resident/helpers';
-import { CARD, FOCUS, NAV_SPACE, SpotIcon } from '@/components/resident/ui';
+import { CARD, FOCUS, NAV_SPACE, PILL, SpotIcon } from '@/components/resident/ui';
 import { useStore } from '@/components/useStore';
-import type { Tag, TagRating, Zone } from '@/lib/data/types';
+import type { Building, Tag, TagRating, Zone } from '@/lib/data/types';
 import { adminLists } from '@/lib/rules/checks';
 import { isTest } from '@/lib/rules/spots';
 import { ratingWords } from '@/lib/ui/status';
 import { spotMark } from '@/lib/ui/spots';
 import { useWide } from '@/lib/ui/useWide';
+import { SHOW_BUILDINGS } from '@/lib/ui/features';
 import { liveReload } from '@/lib/ui/liveReload';
 
 type Tab = 'check' | 'street';
-type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real';
+type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real' | 'label';
 
 const PAGE = 20;
 const DAY_MIN = 24 * 60;
@@ -29,7 +32,7 @@ const SMALL = `h-11 shrink-0 rounded-full px-1.5 text-sm font-semibold sm:px-2 d
 const SCROLL = 'lg:-mx-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-5 lg:pb-5';
 /** The photo of a spot to check, or the map in its place. Short enough that Approve fits on most phones. */
 const MEDIA = 'h-[clamp(190px,calc(100dvh-474px),304px)]';
-const DONE: Record<Act, string> = { approve: 'Approved.', reject: 'Rejected. It’s off the map.', still: 'Marked still there.', cleaned: 'Marked cleaned up.', test: 'Marked as a test. It’s out of the count.', real: 'Marked as real.' };
+const DONE: Record<Act, string> = { approve: 'Approved.', reject: 'Rejected. It’s off the map.', still: 'Marked still there.', cleaned: 'Marked cleaned up.', test: 'Marked as a test. It’s out of the count.', real: 'Marked as real.', label: 'Labels saved.' };
 const NO_ZONES: Zone[] = [];
 
 export default function AdminSpots() {
@@ -38,6 +41,11 @@ export default function AdminSpots() {
   const [tags, setTags] = useState<Tag[]>([]);
   const [showTests, setShowTests] = useState(false);
   const [ratings, setRatings] = useState<Record<string, TagRating>>({});
+  const [buildings, setBuildings] = useState<Building[]>([]);
+  const [labels, setLabels] = useState<Record<string, LabelDraft>>({});
+  const [labelling, setLabelling] = useState<string | null>(null); // the spot whose number and building are being written
+  const [at, setAt] = useState(''); // the building filter
+  const after = useAfterPhoto();
   const [zones, setZones] = useState<Zone[]>([]);
   const [now, setNow] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -56,8 +64,8 @@ export default function AdminSpots() {
   const load = useCallback(async () => {
     if (!store) return;
     try {
-      const [t, z, tests] = await Promise.all([store.listTags({ statuses: ['reported', 'open', 'overdue', 'assigned', 'on_site'] }), store.listZones(), store.getTestSpots().catch(() => ({ shown: false }))]);
-      setNow(new Date().toISOString()); setTags(t); setZones(z); setShowTests(tests.shown); setLoaded(true); setFailed(false);
+      const [t, z, tests, b] = await Promise.all([store.listTags({ statuses: ['reported', 'open', 'overdue', 'assigned', 'on_site'] }), store.listZones(), store.getTestSpots().catch(() => ({ shown: false })), SHOW_BUILDINGS ? store.listBuildings().catch(() => null) : null]);
+      setNow(new Date().toISOString()); setTags(t); setZones(z); if (b) setBuildings(b); setShowTests(tests.shown); setLoaded(true); setFailed(false);
     } catch { setFailed(true); } // signed out mid-load: the shell shows its own notice instead of this page
   }, [store]);
 
@@ -72,14 +80,16 @@ export default function AdminSpots() {
   // Skipped spots go to the back, the last one skipped at the very end. The spot picked on the map comes first.
   const rows = useMemo(() => (tab === 'check'
     ? [...toCheck].sort((a, b) => skipped.indexOf(a.id) - skipped.indexOf(b.id))
-    : [...street].sort((a, b) => Number(b.id === chosen) - Number(a.id === chosen))), [tab, toCheck, street, chosen, skipped]);
+    : atBuilding(street, at).sort((a, b) => Number(b.id === chosen) - Number(a.id === chosen))), [tab, toCheck, street, chosen, skipped, at]);
   const first: Tag | undefined = rows[0];
 
   /** Starts on Small and Easy, so a simple spot takes one tap. */
   const ratingOf = (t: Tag): TagRating => ratings[t.id] ?? { size: t.size ?? 'small', cleaning: t.cleaning ?? 'easy' };
 
+  const labelsOf = (t: Tag): LabelDraft => labels[t.id] ?? labelDraft(t);
+
   // The spot being checked is drawn as it is rated so far.
-  const onMap = (tab === 'check' ? (first ? [{ ...first, ...ratingOf(first) }] : []) : street).map((t) => ({ ...t, status: 'open' as const }));
+  const onMap = (tab === 'check' ? (first ? [{ ...first, ...ratingOf(first) }] : []) : rows).map((t) => ({ ...t, status: 'open' as const }));
   const details = (t: Tag) => `${ratingWords(t) ? `${ratingWords(t)}. ` : ''}Logged ${formatAgo(t.createdAt, now)}.`;
 
   async function act(t: Tag, what: Act) {
@@ -88,15 +98,21 @@ export default function AdminSpots() {
     setBusyId(id); setNote('');
     setErrors((e) => { const n = { ...e }; delete n[id]; return n; });
     try {
+      if ((what === 'approve' || what === 'label') && !sameLabels(t, labelsOf(t))) await store.labelSpot(id, draftLabels(labelsOf(t)));
       if (what === 'approve') await store.moderate(id, what, undefined, ratingOf(t));
       else if (what === 'reject') await store.moderate(id, what);
       else if (what === 'test' || what === 'real') await store.markTest(id, what === 'test');
       else if (what === 'still') await store.markStillThere(id);
-      else await store.markCleaned(id);
+      else if (what === 'cleaned') {
+        const shot = after.shot?.tagId === id ? after.shot : null;
+        await (shot ? store.markCleaned(id, { photo: shot.file, point: await shot.here }) : store.markCleaned(id));
+        if (shot) after.forget();
+      }
+      if (what === 'approve' || what === 'label') { setLabelling(null); setLabels((x) => { const n = { ...x }; delete n[id]; return n; }); }
       setNote(DONE[what]); setWhere(false);
       await load();
     } catch (e) {
-      setErrors((x) => ({ ...x, [id]: errorText(e, { ...COMMON_ERRORS, bad_transition: 'Someone already closed this one.' }, 'Couldn’t save. Check your signal, then try again.') }));
+      setErrors((x) => ({ ...x, [id]: errorText(e, { ...COMMON_ERRORS, ...LABEL_ERRORS, bad_transition: 'Someone already closed this one.' }, 'Couldn’t save. Check your signal, then try again.') }));
     }
     setBusyId(null);
   }
@@ -128,10 +144,12 @@ export default function AdminSpots() {
         <p role="status" className="sr-only">{note}</p>
         {failed && <p role="alert" className="order-1 rounded-2xl border border-ink bg-card px-4 py-3 text-sm">Problem: couldn’t refresh. You’re seeing the last list that loaded.</p>}
 
+        {tab === 'street' && buildings.length > 0 && <div className="order-1 shrink-0"><BuildingFilter value={at} onChange={(v) => { setAt(v); setChosen(null); setShown(PAGE); }} buildings={buildings} /></div>}
+
         {!loaded && <p className="order-3 py-6 text-quiet">Loading…</p>}
         {loaded && rows.length === 0 && (
           <div className={`${CARD} order-3 p-5`}>
-            <p className="text-[17px] font-semibold tracking-tight">{tab === 'check' ? 'Nothing to check.' : 'Nothing on the street.'}</p>
+            <p className="text-[17px] font-semibold tracking-tight">{tab === 'check' ? 'Nothing to check.' : at ? 'Nothing on the street here.' : 'Nothing on the street.'}</p>
             <p className="text-sm text-quiet">{tab === 'check' ? 'New spots land here as soon as someone logs them.' : 'Spots you approve show up here until they’re cleaned up.'}</p>
           </div>
         )}
@@ -139,7 +157,12 @@ export default function AdminSpots() {
         {store && first && tab === 'check' && (
           <ul className={`order-3 flex flex-1 flex-col ${SCROLL}`}>
             <li className="flex flex-1 shrink-0 flex-col gap-3 lg:flex-none">
-              {(wide || !where) && <BeforePhoto key={first.id} store={store} tagId={first.id} className={`${MEDIA} shrink-0 rounded-[28px]`} />}
+              {(wide || !where) && (
+                <div className="relative shrink-0">
+                  <BeforePhoto key={first.id} store={store} tagId={first.id} className={`${MEDIA} rounded-[28px]`} />
+                  {!wide && labelling !== first.id && <button type="button" onClick={() => setLabelling(first.id)} className={`${PILL} absolute right-2.5 top-2.5 ${FOCUS}`}>{SHOW_BUILDINGS ? 'Number or building' : 'Number'}</button>}
+                </div>
+              )}
               <div className={`frost relative z-10 mx-2.5 flex items-center gap-1 rounded-[22px] py-2 pl-4 pr-2 ${where && !wide ? '-mt-[5.75rem]' : '-mt-[5.25rem]'}`}>
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold leading-tight tracking-tight">{zoneName(first.zoneId)}</p>
@@ -151,6 +174,7 @@ export default function AdminSpots() {
                 {rows.length > 1 && <button type="button" onClick={() => { setSkipped((s) => [...s.filter((id) => id !== first.id), first.id]); setWhere(false); }} className={SMALL}>Skip</button>}
               </div>
               <RatingPicker value={ratingOf(first)} onChange={(r) => setRatings((x) => ({ ...x, [first.id]: r }))} />
+              {(wide || labelling === first.id) && <LabelFields value={labelsOf(first)} onChange={(d) => setLabels((x) => ({ ...x, [first.id]: d }))} buildings={buildings} />}
               <div className="mt-auto flex gap-2.5">
                 <button type="button" disabled={busyId === first.id} onClick={() => act(first, 'reject')} className={NO}>Reject</button>
                 <button type="button" disabled={busyId === first.id} onClick={() => act(first, 'approve')} className={YES}>Approve</button>
@@ -169,8 +193,19 @@ export default function AdminSpots() {
                   {isTest(t) && <span className="text-right text-sm font-semibold">Test spot, not in the count</span>}
                 </div>
                 <p className="text-sm text-quiet">{details(t)}</p>
+                {labelling === t.id ? (
+                  <div className="my-2 flex flex-col gap-2.5">
+                    <LabelFields value={labelsOf(t)} onChange={(d) => setLabels((x) => ({ ...x, [t.id]: d }))} buildings={buildings} />
+                    <button type="button" disabled={busyId === t.id} onClick={() => act(t, 'label')} className={`h-11 rounded-full border border-ink bg-card text-[15px] font-semibold disabled:opacity-40 ${FOCUS}`}>Save labels</button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => { setChosen(t.id); setLabelling(t.id); }} className={`-mx-1 flex min-h-11 items-center gap-2 self-start rounded-lg px-1 text-left text-sm font-semibold ${FOCUS}`}>
+                    {labelWords(t, buildings) || (SHOW_BUILDINGS ? 'Add number or building' : 'Add number')}{labelWords(t, buildings) && <span className="font-normal text-quiet underline underline-offset-4">Edit</span>}
+                  </button>
+                )}
                 <p className="text-sm text-quiet">{t.stillThereAt ? `Still there ${formatAgo(t.stillThereAt, now)}` : 'Not looked at since'}</p>
                 {t.id === chosen && ageMinutes(t.createdAt, now) < DAY_MIN && <BeforePhoto key={t.id} store={store} tagId={t.id} optional className="mt-3 h-[190px] rounded-[20px]" />}
+                <AfterPhoto shot={after.shot?.tagId === t.id ? after.shot : null} onTake={(f) => { setChosen(t.id); after.take(t.id, f); }} wanted={!!t.buildingId} />
                 <div className="mt-3.5 flex gap-2.5">
                   <button type="button" disabled={busyId === t.id} onClick={() => act(t, 'still')} className={NO}>Still there</button>
                   <button type="button" disabled={busyId === t.id} onClick={() => act(t, 'cleaned')} className={YES}>Cleaned up</button>
@@ -183,6 +218,7 @@ export default function AdminSpots() {
                   <SpotIcon mark={spotMark({ status: 'open', size: t.size, steerClear: t.cleaning === 'hard', test: isTest(t) })} />
                   <span className="min-w-0 flex-1 border-t border-rule py-3 pr-[18px] group-nth-2:border-t-0">
                     <span className="block text-[17px] font-semibold leading-snug tracking-tight">{zoneName(t.zoneId)}</span>
+                    {labelWords(t, buildings) && <span className="block text-sm font-semibold">{labelWords(t, buildings)}</span>}
                     <span className="block text-sm text-quiet">{details(t)}{isTest(t) && ' Test spot, not in the count.'}</span>
                   </span>
                 </button>
