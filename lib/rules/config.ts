@@ -37,6 +37,10 @@ export const RULES = {
   outlineMaxCorners: 24,
   /** A round open longer than this had its Finish forgotten: it counts as a visit, without a time. */
   roundMaxMinutes: 240,
+  /** Spots this close to one another are one trouble spot on the building report. */
+  clusterRadiusM: 10,
+  /** When the city starts checking sidewalks at homes, New York time: 8 to 9 AM and 6 to 7 PM, every day. */
+  cityCheckHours: [8, 18],
   /** Photos are deleted this long after they are sent. The terms promise about a day (lib/rules/terms.ts), so change both together. */
   photoKeepMinutes: 24 * 60,
   /** Photos the crew took. The spot's place, times and names stay after the photo goes. */

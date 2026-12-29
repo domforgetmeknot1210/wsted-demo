@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { COMMON_ERRORS, errorText } from '@/components/admin/helpers';
 import { LoadFailed } from '@/components/admin/LoadFailed';
-import { PhotoPair } from '@/components/admin/PhotoPair';
+import { clusterLetter, SitePlan } from '@/components/admin/SitePlan';
 import { formatDuration } from '@/components/resident/helpers';
 import { BigTitle, BTN_PRIMARY, BTN_SECONDARY, CARD, ErrorNote, FOCUS, NAV_SPACE } from '@/components/resident/ui';
 import { useStore } from '@/components/useStore';
 import type { Building } from '@/lib/data/types';
-import { isMonth, periodDays, photosKept, recentMonths, recentWeeks, type BuildingReport, type BuildingReportRow } from '@/lib/rules/buildingReport';
+import { isMonth, periodDays, recentMonths, recentWeeks, type BuildingReport, type BuildingReportRow } from '@/lib/rules/buildingReport';
 import { RULES } from '@/lib/rules/config';
 import { liveReload } from '@/lib/ui/liveReload';
 import { ratingWords } from '@/lib/ui/status';
@@ -35,7 +35,28 @@ const choices = (kind: Kind, now: string) => (kind === 'month' ? recentMonths(no
 const short = (minutes: number) => (minutes < 1 ? '<1 min' : formatDuration(minutes));
 const spotName = (r: Pick<BuildingReportRow, 'spotNumber'>) => (r.spotNumber ? `Number ${r.spotNumber}` : 'No number');
 
-const hasPhotos = (r: BuildingReportRow, now: string) => { const k = photosKept(r, now); return k.before || k.after; };
+/** What the city says, read on these pages in December 2026. */
+const CITY = {
+  waste: 'https://www.nyc.gov/site/dsny/what-we-do/cleaning/animal-waste.page',
+  sidewalk: 'https://www.nyc.gov/site/dsny/what-we-do/cleaning/sidewalks-gutters.page',
+};
+const LINK = `break-words underline underline-offset-2 ${FOCUS}`;
+
+function Part({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className={`${CARD} flex break-inside-avoid flex-col gap-3 p-[18px] print:border print:border-rule print:shadow-none`}><h3 className="text-xl font-bold tracking-[-0.03em]">{title}</h3>{children}</section>;
+}
+function Figures({ list }: { list: [string, string][] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-4 print:grid-cols-4">
+      {list.map(([n, label]) => (
+        <div key={label} className="flex flex-col-reverse justify-end">
+          <dt className="text-sm font-semibold leading-snug text-quiet">{label}</dt>
+          <dd className="text-[34px] font-bold leading-tight tracking-[-0.045em] tabular-nums">{n}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function outcome(r: BuildingReportRow): string {
   if (r.state === 'street') return 'Still on the street';
@@ -52,7 +73,6 @@ export default function BuildingReportPage() {
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<BuildingReport | null>(null);
   const [now, setNow] = useState('');
-  const [photos, setPhotos] = useState(false); // a month of photos is a lot to load, so only when asked for
   const [error, setError] = useState<string | null>(null);
 
   const turn = useRef(0); // only the last one asked for may show, however late an earlier answer comes
@@ -81,11 +101,10 @@ export default function BuildingReportPage() {
 
   if (error && !buildings) return <main className="mx-auto w-full max-w-md px-5 py-6"><LoadFailed onRetry={load} /></main>;
 
-  const withPhotos = report?.rows.filter((r) => hasPhotos(r, now)).length ?? 0;
   const words = WORDS[report && !isMonth(report.period) ? 'week' : 'month'];
   const periods = now ? choices(kind, now) : [];
   const underWay = !!report && report.period === (isMonth(report.period) ? recentMonths(now, 1) : recentWeeks(now, 1))[0];
-  const quiet = !!report && report.rows.length === 0;
+  const quiet = !!report && report.rows.length === 0 && report.visits.visits === 0;
   function print() {
     if (!report) return;
     const title = document.title;
@@ -93,12 +112,24 @@ export default function BuildingReportPage() {
     window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
     window.print();
   }
-  const figures: [string, string][] = report ? [
-    [String(report.logged), 'spots logged'],
-    [String(report.cleaned), 'cleaned up'],
+  const built: [string, string][] = report ? [
+    [String(report.logged), report.logged === 1 ? 'spot found' : 'spots found'],
+    ...(report.alreadyThere ? [[String(report.alreadyThere), `already there when the ${words.tab.toLowerCase()} began`] as [string, string]] : []),
     [String(report.stillThere), underWay ? 'still there now' : `still there at ${words.end} end`],
+  ] : [];
+  const { visits, minutes, untimed } = report?.visits ?? { visits: 0, minutes: 0, untimed: 0 };
+  const did: [string, string][] = report ? [
+    [visits ? String(visits) : '–', visits === 1 ? 'visit' : 'visits'],
+    [visits > untimed ? short(Math.round(minutes)) : '–', 'on site'],
+    [String(report.cleaned), report.cleaned === 1 ? 'spot cleaned' : 'spots cleaned'],
     [report.medianMinutesToClean === null ? '–' : short(report.medianMinutesToClean), 'typical time to clean'],
   ] : [];
+  const most = Math.max(1, ...(report?.weeks ?? []).map((w) => w.logged));
+  const letterOf = (r: BuildingReportRow) => { const i = report!.clusters.findIndex((c) => c.some((n) => report!.rows[n].tagId === r.tagId)); return i < 0 ? '' : clusterLetter(i); };
+  const weekName = (w: { from: string; to: string }) => {
+    const [a, b] = [w.from, w.to].map((d) => plain(d, { month: 'short', day: 'numeric' }));
+    return w.from === w.to ? a : `${a} to ${a.split(' ')[0] === b.split(' ')[0] ? b.split(' ')[1] : b}`;
+  };
 
   return (
     <main className={`mx-auto flex w-full max-w-md flex-1 flex-col gap-3.5 px-5 pt-4 lg:max-w-3xl ${NAV_SPACE} lg:pb-10 print:max-w-none print:p-0`}>
@@ -128,51 +159,89 @@ export default function BuildingReportPage() {
           <header className="flex items-start justify-between gap-4 pt-2">
             <div>
               <h2 className="text-[28px] font-bold leading-tight tracking-[-0.04em]">{report.building.name}</h2>
+              {report.building.address && <p>{report.building.address}</p>}
               <p role="status" className="text-quiet">{periodName(report.period)}{underWay && `, so far (${when(now)})`}</p>
             </div>
             <div className="hidden print:block"><span role="img" aria-label="WSTED" className="wsted-mark h-[46px] w-[48px]" style={{ printColorAdjust: 'exact' }} /></div>
           </header>
 
-          {!quiet && <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 print:grid-cols-4">
-            {figures.map(([n, label]) => (
-              <div key={label} className={`${CARD} flex flex-col-reverse justify-end px-[18px] pb-4 pt-3 print:border print:border-rule print:shadow-none`}>
-                <dt className="text-sm font-semibold leading-snug text-quiet">{label}</dt>
-                <dd className="text-[34px] font-bold leading-tight tracking-[-0.045em] tabular-nums">{n}</dd>
-              </div>
-            ))}
-          </dl>}
-          {!quiet && <div className="text-sm">
-            {report.alreadyThere > 0 && <p><span className="font-semibold">Already there when the {words.tab.toLowerCase()} began: </span>{report.alreadyThere}</p>}
-            <p><span className="font-semibold">Cleanup days: </span>{report.cleanupDays.length ? report.cleanupDays.map((d) => plain(d, { month: 'short', day: 'numeric' })).join(', ') : 'none yet'}</p>
-            {report.cleaned > 0 && <p><span className="font-semibold">After photos: </span>taken for {report.withAfterPhoto} of {report.cleaned} cleaned {report.cleaned === 1 ? 'spot' : 'spots'}</p>}
-            {report.notCleanable > 0 && <p><span className="font-semibold">Couldn’t be cleaned: </span>{report.notCleanable}</p>}
-          </div>}
+          {!quiet && (
+            <>
+              <Part title="What built up">
+                <Figures list={built} />
+                <div className="flex flex-col gap-3 print:flex-row print:gap-6 print:*:flex-1">
+                {report.weeks.length > 1 && (
+                  <div>
+                    <h4 className="pb-1 text-sm font-semibold">Spots found each week</h4>
+                    <ul className="flex flex-col gap-1.5">
+                      {report.weeks.map((w) => (
+                        <li key={w.from} className="grid grid-cols-[7.5rem_1fr_1.75rem] items-center gap-2 text-sm">
+                          <span>{weekName(w)}</span>
+                          <span aria-hidden="true" className="h-3"><span className="block h-full rounded-full bg-ink" style={{ width: `${(w.logged / most) * 100}%`, printColorAdjust: 'exact' }} /></span>
+                          <span className="text-right font-semibold tabular-nums">{w.logged}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {report.rows.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <h4 className="text-sm font-semibold">Where they were</h4>
+                    <SitePlan report={report} />
+                    {report.clusters.length ? (
+                      <ul aria-label="Trouble spots" className="text-sm">
+                        {report.clusters.map((c, i) => <li key={i}><span className="font-semibold">{clusterLetter(i)}: </span>{c.length} spots within a few steps of each other</li>)}
+                      </ul>
+                    ) : <p className="text-sm">No two spots were close together.</p>}
+                  </div>
+                )}
+                </div>
+              </Part>
 
-          {withPhotos > 0 && <button type="button" aria-pressed={photos} onClick={() => setPhotos(!photos)} className={`${BTN_SECONDARY} ${FOCUS} print:hidden`}>{photos ? 'Leave photos out' : `Add photos (${withPhotos} ${withPhotos === 1 ? 'spot' : 'spots'})`}</button>}
+              <Part title="What WSTED did">
+                <Figures list={did} />
+                <div className="text-sm">
+                  <p><span className="font-semibold">Cleanup days: </span>{report.cleanupDays.length ? report.cleanupDays.map((d) => plain(d, { month: 'short', day: 'numeric' })).join(', ') : 'none yet'}</p>
+                  {report.cleaned > 0 && <p><span className="font-semibold">After photos: </span>taken for {report.withAfterPhoto} of {report.cleaned} cleaned {report.cleaned === 1 ? 'spot' : 'spots'}</p>}
+                  {report.notCleanable > 0 && <p><span className="font-semibold">Couldn’t be cleaned: </span>{report.notCleanable}</p>}
+                  {untimed > 0 && <p><span className="font-semibold">Visits with no time saved: </span>{untimed}</p>}
+                </div>
+              </Part>
+
+              <Part title="What the city asks">
+                <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+                  <li>Owners keep the sidewalk, tree pits and gutter clean. That includes animal waste, even when it isn’t from their own pet.</li>
+                  <li>A dirty sidewalk can bring a fine of up to $100.</li>
+                  <li>At homes, the city checks from 8 to 9 AM and from 6 to 7 PM, every day.</li>
+                </ul>
+                {report.cleaned > 0 && <p className="text-sm font-semibold">{report.cleanedBeforeCheck} of {report.cleaned} cleaned {report.cleaned === 1 ? 'spot was' : 'spots were'} gone before the next checking hour after {report.cleaned === 1 ? 'it was' : 'they were'} found.</p>}
+                <p className="text-xs text-quiet">From the Department of Sanitation, read in December 2026: <a href={CITY.waste} target="_blank" rel="noreferrer" className={LINK}>animal waste</a> and <a href={CITY.sidewalk} target="_blank" rel="noreferrer" className={LINK}>sidewalks and gutters</a>.</p>
+              </Part>
+            </>
+          )}
 
           {quiet ? (
             <div className={`${CARD} flex flex-col gap-1.5 p-5`}>
               <p className="text-[17px] font-semibold tracking-tight">{underWay ? `No spots here ${words.now} so far.` : `No spots here in ${isMonth(report.period) ? periodName(report.period) : 'that week'}.`}</p>
               <p className="text-sm text-quiet">Nothing was logged, and nothing was left from before. A spot counts once it has this building’s label in Spots.</p>
             </div>
-          ) : (
+          ) : report.rows.length > 0 && (
             <ul aria-label="Spots" className={`${CARD} flex flex-col divide-y divide-rule overflow-hidden print:rounded-none print:shadow-none`}>
               {report.rows.map((r) => (
                 <li key={r.tagId} className="flex break-inside-avoid flex-col gap-2.5 px-[18px] py-3.5 print:px-0">
                   <div>
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="text-[17px] font-semibold tracking-tight">{spotName(r)}</h3>
+                      <h3 className="text-[17px] font-semibold tracking-tight">{spotName(r)}{letterOf(r) && <span className="text-quiet"> · {letterOf(r)}</span>}</h3>
                       <span className="text-right text-sm text-quiet">{ratingWords(r)}</span>
                     </div>
                     <p className="text-sm text-quiet">Logged {when(r.loggedAt)}</p>
-                    <p className="text-sm">{outcome(r)}{r.state === 'cleaned' && (!r.afterPhoto ? '. No after photo.' : photosKept(r, now).after ? '. After photo taken.' : '. After photo taken, since deleted.')}</p>
+                    <p className="text-sm">{outcome(r)}{r.state === 'cleaned' && (r.afterPhoto ? '. After photo taken.' : '. No after photo.')}</p>
                   </div>
-                  {store && photos && hasPhotos(r, now) && <PhotoPair store={store} tagId={r.tagId} name={spotName(r)} row={r} />}
                 </li>
               ))}
             </ul>
           )}
-          <p className="text-xs text-quiet">Photos our crew took are kept for {RULES.crewPhotoKeepMinutes / 1440} days, and any others for a day. The dates and numbers stay. Times are New York times. Tests and rejected reports are left out.</p>
+          <p className="text-xs text-quiet">A visit is a round the crew started and finished here. Times are New York times. Tests and rejected reports are left out.</p>
           <button type="button" disabled={loading} onClick={print} className={`${BTN_PRIMARY} ${FOCUS} print:hidden`}>Print or save as PDF</button>
         </div>
       )}

@@ -1054,12 +1054,15 @@ export class CoreStore implements DataStore {
 
   async getBuildingReport(buildingId: string, period: string) {
     await this.need(['admin']);
-    if (!periodDays(period)) throw new DataError('bad_label', 'A period is a month, 2027-01, or the Monday of a week, 2027-01-04');
+    const days = periodDays(period);
+    if (!days) throw new DataError('bad_label', 'A period is a month, 2027-01, or the Monday of a week, 2027-01-04');
     const building = (await this.buildings()).find((b) => b.id === buildingId);
     if (!building) throw new DataError('not_found', 'No such building');
     const tags = await this.db.tags.where('buildingId').equals(buildingId).toArray();
     const events = await this.db.events.where('subjectId').anyOf(...tags.map((t) => t.id)).toArray();
-    return computeBuildingReport({ building, period, tags, events });
+    const months = [...new Set([days.from.slice(0, 7), days.to.slice(0, 7)])];
+    const rounds = (await Promise.all(months.map((m) => this.rounds(m)))).flat();
+    return computeBuildingReport({ building, period, tags, events, rounds });
   }
 
   async listFeedback(): Promise<FeedbackRow[]> {

@@ -8,14 +8,20 @@
 // - cleaned      = its 'cleaned' event is in the period.
 // - stillThere   = not closed by the end of the period (or by now, for the one under way).
 // - left out     = tests, samples, rejected reports.
-import type { Building, StatusEvent, Tag, TagCleaning, TagSize, TagStatus } from '@/lib/data/types';
+// - visits       = finished rounds that started in the period (rounds.ts). Rounds are the one thing not read from events.
+// - weeks        = spots logged in each week, Monday to Sunday, cut to the period.
+// - cleanedBeforeCheck = cleaned before the next hour the city starts checking homes (RULES.cityCheckHours).
+import type { Building, Point, Round, StatusEvent, Tag, TagCleaning, TagSize, TagStatus } from '@/lib/data/types';
 import { RULES } from './config';
 import { median, tagHistories } from './metrics';
+import { visitsFrom } from './rounds';
+import { clusterSpots } from './sitePlan';
 import { isTest } from './spots';
 import { CLOSED_TAG_STATUSES } from './stateMachine';
 
 export interface BuildingReportRow {
   tagId: string;
+  point: Point;
   spotNumber?: number;
   loggedAt: string;
   /** Only when it was cleaned by the end of the period. */
@@ -24,10 +30,6 @@ export interface BuildingReportRow {
   minutesToClean: number | null;
   /** An after photo was taken, whether or not it has been deleted since. */
   afterPhoto: boolean;
-  /** Logged by the crew. A resident's photo is only for checking their log, so it never goes in a report. */
-  byCrew: boolean;
-  /** Cleaned by the crew, so its after photo is kept as long as their other photos. */
-  cleanedByCrew: boolean;
   size?: TagSize;
   cleaning?: TagCleaning;
 }
@@ -45,6 +47,12 @@ export interface BuildingReport {
   /** New York days with at least one cleanup, 'YYYY-MM-DD', oldest first. */
   cleanupDays: string[];
   medianMinutesToClean: number | null;
+  /** Finished rounds, and the minutes there. `untimed`: visits whose Finish was forgotten. */
+  visits: { visits: number; minutes: number; untimed: number };
+  weeks: { from: string; to: string; logged: number }[];
+  /** Trouble spots, largest first: which rows are in each. */
+  clusters: number[][];
+  cleanedBeforeCheck: number;
   rows: BuildingReportRow[];
 }
 
@@ -67,6 +75,23 @@ export function periodDays(period: unknown): { from: string; to: string } | null
   return isDay(period) && weekday(period) === 0 ? { from: period, to: addDays(period, 6) } : null;
 }
 
+/** The weeks a period touches, each cut to the period. */
+function weeksIn({ from, to }: { from: string; to: string }): { from: string; to: string }[] {
+  const weeks = [];
+  for (let monday = addDays(from, -weekday(from)); monday <= to; monday = addDays(monday, 7)) {
+    const sunday = addDays(monday, 6);
+    weeks.push({ from: monday < from ? from : monday, to: sunday > to ? to : sunday });
+  }
+  return weeks;
+}
+
+const localHour = new Intl.DateTimeFormat('en-US', { timeZone: RULES.timeZone, hour: 'numeric', hourCycle: 'h23' });
+/** How many times the city had started checking by then, counted from some day long ago. */
+const checksBy = (iso: string) => Date.parse(`${dayOf(iso)}T00:00:00Z`) / 86_400_000 * RULES.cityCheckHours.length
+  + RULES.cityCheckHours.filter((h) => Number(localHour.format(new Date(iso))) >= h).length;
+/** No checking hour started between the two. */
+export const beforeNextCheck = (loggedAt: string, cleanedAt: string) => checksBy(loggedAt) === checksBy(cleanedAt);
+
 /** This week and the ones before it, each as its Monday, newest first. */
 export function recentWeeks(now: string, count = 12): string[] {
   const today = dayOf(now);
@@ -80,16 +105,7 @@ export function recentMonths(now: string, count = 12): string[] {
   return Array.from({ length: count }, (_, i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));
 }
 
-/** Which of a spot's photos may be shown in a report and are still kept. The rest of the row reads the same without them. */
-export function photosKept(r: Pick<BuildingReportRow, 'loggedAt' | 'cleanedAt' | 'afterPhoto' | 'byCrew' | 'cleanedByCrew'>, now: string): { before: boolean; after: boolean } {
-  const within = (at: string, minutes: number) => Date.parse(now) - Date.parse(at) < minutes * 60_000;
-  return {
-    before: r.byCrew && within(r.loggedAt, RULES.crewPhotoKeepMinutes),
-    after: r.afterPhoto && !!r.cleanedAt && within(r.cleanedAt, r.cleanedByCrew ? RULES.crewPhotoKeepMinutes : RULES.photoKeepMinutes),
-  };
-}
-
-export function computeBuildingReport({ building, period, tags, events }: { building: Building; period: string; tags: Tag[]; events: StatusEvent[] }): BuildingReport {
+export function computeBuildingReport({ building, period, tags, events, rounds = [] }: { building: Building; period: string; tags: Tag[]; events: StatusEvent[]; rounds?: Round[] }): BuildingReport {
   const { from, to } = periodDays(period)!;
   const mine = tags.filter((t) => t.buildingId === building.id && !isTest(t));
   const byId = new Map(mine.map((t) => [t.id, t]));
@@ -103,13 +119,11 @@ export function computeBuildingReport({ building, period, tags, events }: { buil
     const t = byId.get(h.id)!;
     const cleaned = state === 'cleaned';
     rows.push({
-      tagId: h.id, spotNumber: t.spotNumber, loggedAt: h.reportedAt, size: t.size, cleaning: t.cleaning,
+      tagId: h.id, point: t.point, spotNumber: t.spotNumber, loggedAt: h.reportedAt, size: t.size, cleaning: t.cleaning,
       state: cleaned ? 'cleaned' : closed ? 'not_cleanable' : 'street',
       ...(cleaned ? { cleanedAt: last.at } : {}),
       minutesToClean: cleaned ? (Date.parse(last.at) - Date.parse(h.reportedAt)) / 60_000 : null,
-      byCrew: h.events.some((e) => e.to === 'reported' && e.meta?.crew === true),
       afterPhoto: cleaned && last.meta?.afterPhoto === true,
-      cleanedByCrew: cleaned && last.meta?.crew === true,
     });
   }
   rows.sort((a, b) => a.loggedAt.localeCompare(b.loggedAt) || (a.spotNumber ?? 0) - (b.spotNumber ?? 0) || a.tagId.localeCompare(b.tagId));
@@ -123,6 +137,10 @@ export function computeBuildingReport({ building, period, tags, events }: { buil
     notCleanable: rows.filter((r) => r.state === 'not_cleanable').length,
     withAfterPhoto: done.filter((r) => r.afterPhoto).length,
     cleanupDays: [...new Set(done.map((r) => dayOf(r.cleanedAt!)))].sort(),
+    visits: visitsFrom(rounds.filter((r) => r.buildingId === building.id && !r.test && dayOf(r.startedAt) >= from && dayOf(r.startedAt) <= to)),
+    weeks: weeksIn({ from, to }).map((w) => ({ ...w, logged: rows.filter((r) => dayOf(r.loggedAt) >= w.from && dayOf(r.loggedAt) <= w.to).length })),
+    clusters: clusterSpots(rows.map((r) => r.point)),
+    cleanedBeforeCheck: done.filter((r) => beforeNextCheck(r.loggedAt, r.cleanedAt!)).length,
     medianMinutesToClean: median(done.map((r) => r.minutesToClean!)),
   };
 }

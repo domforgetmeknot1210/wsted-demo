@@ -274,10 +274,8 @@ test('a building: its label, its spots and its report', async ({ context }) => {
   await a.getByRole('link', { name: 'Building report' }).click();
   await expect(a.getByRole('heading', { name: 'Sample House' })).toBeVisible();
   await expect(onScreen(a, 'taken for 1 of 1 cleaned spot')).toBeVisible();
-  await expect(a.getByAltText('Number 1, before')).toHaveCount(0); // photos load only when asked for
-  await press(a, 'Add photos (1 spot)');
-  await expect(a.getByAltText('Number 1, before')).toBeVisible();
-  await expect(a.getByAltText('Number 1, after')).toBeVisible();
+  await expect(a.getByRole('main').locator('img')).toHaveCount(0); // no photos in a report
+  await expect(onScreen(a, 'A dirty sidewalk can bring a fine of up to $100.')).toBeVisible();
   await shot(a, 'report');
   await press(a, 'Week');
   await expect(a.getByRole('combobox', { name: 'Week' })).toBeVisible();
@@ -332,6 +330,17 @@ test('a round at one building, from Start to Finish', async ({ context }) => {
   await ana.getByRole('dialog').getByRole('button', { name: 'Finish' }).click();
   await expect(round).toContainText('Saved: less than a minute at Sample House.');
   await shot(ana, 'round-done');
+
+  const page = await context.newPage();
+  await page.goto('/r');
+  await admin.open(page);
+  await page.waitForURL('**/admin');
+  await admin.more(page);
+  await page.getByRole('link', { name: 'Building report' }).click();
+  const did = page.locator('section').filter({ has: page.getByRole('heading', { name: 'What WSTED did' }) });
+  await expect(did.locator('dl > div').filter({ hasText: 'visit' })).toContainText('1');
+  await expect(did.locator('dl > div').filter({ hasText: 'on site' })).toContainText('<1 min');
+  await expect(page.getByRole('img', { name: /^Plan of 1 spot/ })).toBeVisible();
 
   // Off the resident map until an admin turns the building on.
   await r.goto('/r');
