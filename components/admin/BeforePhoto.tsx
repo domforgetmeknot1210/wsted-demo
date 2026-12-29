@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { DataStore } from '@/lib/data/DataStore';
 
-/** The reporter's photo. The server deletes photos after a day, so an older spot has none. `optional`: leave no gap then. */
+/** The reporter's photo. The server deletes a resident's photo after a day and the crew's after 30, so an older spot has none. `optional`: leave no gap then. */
 export function BeforePhoto({ store, tagId, className, optional = false }: { store: DataStore; tagId: string; className: string; optional?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'none'>('loading');

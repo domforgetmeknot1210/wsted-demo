@@ -74,8 +74,8 @@ test('Admin: a failed load says so and recovers', async ({ page }) => {
 });
 
 test('the parked crew screens stay closed', async ({ page }) => {
-  for (const url of ['/op', '/admin/crew', '/admin/moderation', '/admin/dropoffs']) {
+  for (const url of ['/crew', '/admin/report', '/op', '/admin/crew', '/admin/moderation', '/admin/dropoffs']) {
     await page.goto(url);
-    await expect(page.getByText(/Your queue|Williamsburg, live|Moderation/)).toHaveCount(0);
+    await expect(page.getByText(/Your queue|Williamsburg, live|Moderation|Your code|Building report/)).toHaveCount(0);
   }
 });

@@ -51,6 +51,16 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `listPhotos({ tagId \| dropoffId })` | Admin, crew | Before, after and service photos; never for public views | `forbidden` | A5, C4, C5 |
 | `moderate(tagId, decision, reason?, rating?)` | Admin | Reported to Open or Rejected. Approve can save `{ size, cleaning }`: small, medium or large, and easy, tricky or hard | | A5 |
 | `markTest(tagId, test)` | Admin | Marks a spot as a test, or as real again | `bad_transition`, `forbidden` | |
+| `markCleaned(tagId, after?)` | Admin | Any spot on the street to Cleaned, with an optional after photo `{ photo, point? }` | `bad_transition`, `bad_photo`, `forbidden` | |
+| `labelSpot(tagId, { spotNumber?, buildingId? })` | Admin | The chalk number and the building on a spot; null clears one. Never sent to residents | `number_taken`, `bad_label`, `not_found` | |
+| `listBuildings()`, `saveBuilding({ id?, name })` | Admin, while `SHOW_BUILDINGS` is on | The buildings the team cleans for | `conflict`, `bad_label` | |
+| `getBuildingReport(buildingId, period)` | Admin, while `SHOW_BUILDINGS` is on | One building in one New York month (`2027-01`) or week (its Monday, `2027-01-04`), from events. Real spots only | `not_found` | |
+| `enterCrewCode(code)`, `getCrewMember()`, `leaveCrew()` | All, while `CREW_MODE` is on | A crew member's own sign-in on this phone | `passcode_wrong`, `rate_limited` | C4 |
+| `getCrewNumber()` | Crew | The next chalk number, held for this person until used | `forbidden` | C4 |
+| `logSpot({ photo, point, spotNumber, requestId?, test? })` | Crew | A spot that needs no approval: Reported, then Open. Up to 30 an hour for each person. The same `requestId` returns the first | `number_taken`, `outside_area`, `bad_photo`, `rate_limited` | C4 |
+| `listCrewSpots()`, `cleanSpot(tagId, { photo, point, spotNumber?, locationWrong? })` | Crew | Every spot on the street; 25 m check, after photo, to Cleaned. A resident's spot gets its number here | `too_far`, `bad_transition`, `number_taken` | C5 |
+| `closeSpot(tagId, reason)` | Crew | To Not cleanable: gone, or out of reach | `bad_transition` | C6 |
+| `listCrew()`, `addCrew(name)`, `renewCrewCode(id)`, `removeCrew(id)` | Admin, while `CREW_MODE` is on | Who is on the crew. A code is shown once; only its hash is kept | `conflict`, `bad_label`, `not_found` | |
 | `getTestSpots()`, `setTestSpots(shown)` | Admin | The switch for test spots on everyone's map, and how many there are | `forbidden`, `passcode_required` | |
 | `upsertZone(zone)` | Admin | Polygon and overdue minutes | | A6 |
 | `upsertDropoff(dropoff)` | Admin | Add or move; never changes status | | A7 |
@@ -60,7 +70,7 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `heatmapReport(layer, period)` | Admin | All the Heat maps page shows (cells, metrics, metrics per zone) from one read of the history | | A3, A4 |
 | `exportCsv(range)` | Admin | Tags and drop-off logs | | A8 |
 | `subscribe(channel, handler)` | All | Live updates; returns an unsubscribe function | | All |
-| `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build; in the shared build `vercel.json` calls `GET /api/jobs` every 15 minutes with `CRON_SECRET`, which also deletes photos older than a day. If that has not run for 25 minutes, app traffic runs it | | C3, V2 |
+| `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build; in the shared build `vercel.json` calls `GET /api/jobs` every 15 minutes with `CRON_SECRET`, which also deletes photos older than a day (the crew's after 30 days). If that has not run for 25 minutes, app traffic runs it | | C3, V2 |
 | `whoami()`, `signInAs(id)`, `signOut()` | All | Demo session; magic links in Supabase | | Demo |
 | `teamAccess()`, `unlockTeam(passcode)`, `lockTeam()` | All | Whether this phone may act as crew or admin; enter or forget the team passcode. Always `open` in the browser build | `passcode_wrong`, `rate_limited`, `passcode_required` | Demo |
 | `simulate(on)`, `resetDemo()` | Admin, demo mode | Demo controls; reset is allowed on an empty database or for an admin | | Demo |
@@ -70,6 +80,10 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 `app/api/store` checks every call. Methods in `PUBLIC_METHODS` (`lib/data/wire.ts`) are open to any phone; all others answer `passcode_required` until the phone has entered the team passcode, before the database is touched. A new method is closed until it is added to that list. The passcode is `WSTED_TEAM_PASSCODE` on the server; if it is not set, nobody gets in. A correct passcode sets a signed cookie for that phone, valid for 4 hours or until the passcode changes. Ten wrong tries from one network address in 15 minutes pause further tries. Role checks in `CoreStore` still apply on top.
 
 While the crew side is parked (`NEXT_PUBLIC_SHOW_CREW` not `true`), the calls in `PARKED_METHODS` answer `forbidden` to everyone, and the passcode opens the admin account only. The admin account does not depend on demo mode.
+
+## Crew sign-in (shared build)
+
+Each crew member has a code of their own. `enterCrewCode` checks it on the server and sets a signed cookie for that phone, valid for 30 days or until an admin removes the person or makes a new code. It opens `CREW_METHODS` only, never an admin call. Wrong tries are limited like the team passcode's.
 
 ## Events
 

@@ -84,7 +84,9 @@ function describe(e: StatusEvent, ctx: ActivityContext): Omit<ActivityLine, 'rea
       return { ...base, what: base.checkLocation ? `arrived on site, though their phone said ${e.meta?.distanceM} m away` : 'arrived on site', where, tagId: e.subjectId, live };
     case 'cleaned': {
       const took = t ? ` in ${duration(minutes(t.createdAt, e.at))}` : '';
-      return { ...base, what: `cleaned a tag${took}`, where, tagId: e.subjectId, live };
+      const photo = e.meta?.afterPhoto ? ', with an after photo' : '';
+      const far = base.checkLocation && e.meta?.afterPhoto ? `, though their phone said ${e.meta?.distanceM} m away` : '';
+      return { ...base, what: `cleaned a tag${took}${photo}${far}`, where, tagId: e.subjectId, live };
     }
     case 'not_cleanable': {
       const why = t?.closedReason ? `: ${CLOSED_REASON_WORDS[t.closedReason].toLowerCase()}` : '';
