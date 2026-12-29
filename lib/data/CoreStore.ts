@@ -17,7 +17,7 @@ import { cleanFeedback } from '@/lib/rules/feedback';
 import { cleanDetails, cleanPoint, requestedTagId } from '@/lib/rules/report';
 import { cleanCrewName, crewByCode, hashCrewCode, holdNumber, newCrewCode } from '@/lib/rules/crew';
 import { cleanBuildingName, cleanSpotNumber, numberTaken, sameName, sortBuildings } from '@/lib/rules/labels';
-import { computeBuildingReport, isMonth } from '@/lib/rules/buildingReport';
+import { computeBuildingReport, periodDays } from '@/lib/rules/buildingReport';
 import { csvCell } from '@/lib/rules/csv';
 import { cleanAnswer, cleanInitials, cleanTrainingDetails, settledBy, splitTraining, toTrainingRow, trainingState } from '@/lib/rules/training';
 import { TERMS_VERSION } from '@/lib/rules/terms';
@@ -980,14 +980,14 @@ export class CoreStore implements DataStore {
     return saved;
   }
 
-  async getBuildingReport(buildingId: string, month: string) {
+  async getBuildingReport(buildingId: string, period: string) {
     await this.need(['admin']);
-    if (!isMonth(month)) throw new DataError('bad_label', 'A month looks like 2027-01');
+    if (!periodDays(period)) throw new DataError('bad_label', 'A period is a month, 2027-01, or the Monday of a week, 2027-01-04');
     const building = (await this.buildings()).find((b) => b.id === buildingId);
     if (!building) throw new DataError('not_found', 'No such building');
     const tags = await this.db.tags.where('buildingId').equals(buildingId).toArray();
     const events = await this.db.events.where('subjectId').anyOf(...tags.map((t) => t.id)).toArray();
-    return computeBuildingReport({ building, month, tags, events });
+    return computeBuildingReport({ building, period, tags, events });
   }
 
   async listFeedback(): Promise<FeedbackRow[]> {

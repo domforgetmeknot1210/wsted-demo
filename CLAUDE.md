@@ -16,7 +16,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - Tag and drop-off status changes go through `lib/rules/stateMachine.ts`. Every change writes an `events` row. Metrics read events only.
 - In the shared build, phones never write to the database: they call `app/api/store`, which runs the rules (distance checks, status transitions) on the server. Tables have row level security on with no policies, so a modified client cannot skip a rule. A call only parked screens use belongs in `PARKED_METHODS` (`lib/data/wire.ts`).
 - Training photos (`/admin/training`, rules in `lib/rules/training.ts`) are the team's own and stay apart from spots: table `wsted_training`, storage bucket `wsted-training`, no events. Residents' photos never go in: the terms allow them only for checking a log.
-- The cleaning service is behind two switches in `lib/ui/features.ts`, both off: `CREW_MODE` (`/crew`, Settings > Crew) and `SHOW_BUILDINGS` (building labels, the monthly report). The server refuses their calls while they are off (`CREW_MODE_METHODS`, `BUILDING_METHODS`). Test them with `pnpm e2e:crew`.
+- The cleaning service is behind two switches in `lib/ui/features.ts`, both off: `CREW_MODE` (`/crew`, Settings > Crew) and `SHOW_BUILDINGS` (building labels, the building report). The server refuses their calls while they are off (`CREW_MODE_METHODS`, `BUILDING_METHODS`). Test them with `pnpm e2e:crew`.
 - Raw photos never appear in public views (resident map, community counter). Strip EXIF on the client before upload.
 
 ## Rule defaults (lib/rules/config.ts)
