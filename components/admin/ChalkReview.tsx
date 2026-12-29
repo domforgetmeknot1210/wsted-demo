@@ -2,10 +2,11 @@
 // Crew photos whose chalk doesn't match what was tapped, one at a time. What the crew member tapped stays the record:
 // this only asks an admin to look. Samples build only, and nothing here is saved.
 import { useState } from 'react';
-import { BigTitle, BTN_PRIMARY, BTN_SECONDARY, CARD, FOCUS, NAV_SPACE } from '@/components/resident/ui';
+import { BigTitle, BTN_SECONDARY, CARD, FOCUS, NAV_SPACE } from '@/components/resident/ui';
 import { chalkFlags, chalkWords, readChalk } from '@/lib/rules/chalkCheck';
 import { CHALK_SAMPLES, type ChalkSample } from '@/lib/seed/chalkSamples';
 
+const BTN = 'h-[52px] flex-1 rounded-full px-3 text-[17px] font-semibold tracking-tight';
 const TO_LOOK = CHALK_SAMPLES.map((s) => ({ s, seen: readChalk(s.answer) })).filter(({ s, seen }) => chalkFlags(s.tap, seen).length > 0);
 
 /** A stand-in for the photo: sidewalk, a chalk ring with its number, and the tick or the waste. */
@@ -32,7 +33,7 @@ export function ChalkReview() {
   return (
     <main className={`mx-auto flex w-full max-w-md flex-1 flex-col gap-3.5 px-5 pt-4 ${NAV_SPACE} lg:pb-10`}>
       <BigTitle second={left ? `${left} to look at` : 'Nothing to look at'}>Crew photos</BigTitle>
-      <p className="text-sm text-quiet">The chalk in these doesn’t match what was tapped. The tap stays the record until you say otherwise. These are drawings with made-up answers, and nothing is saved.</p>
+      <p className="text-sm text-quiet">The chalk in these doesn’t match what was tapped. The tap stays the record. These are drawings with made-up answers, and nothing is saved.</p>
       <p role="status" className="text-sm font-semibold empty:hidden">{note}</p>
       {now?.seen && (
         <section aria-label="Photo to look at" className={`${CARD} flex flex-col gap-3 p-[18px]`}>
@@ -44,8 +45,10 @@ export function ChalkReview() {
           <ul className="flex flex-col gap-1">
             {chalkFlags(now.s.tap, now.seen).map((f) => <li key={f} className="font-semibold"><span aria-hidden="true">! </span>{chalkWords(f, now.s.tap, now.seen!)}</li>)}
           </ul>
-          <button type="button" onClick={() => next(`Number ${now.s.tap.spotNumber} stays as it was saved.`)} className={`${BTN_PRIMARY} ${FOCUS}`}>The tap is right</button>
-          <button type="button" onClick={() => next(`Number ${now.s.tap.spotNumber} needs someone to go and look.`)} className={`${BTN_SECONDARY} ${FOCUS}`}>Someone should look</button>
+          <div className="flex gap-2.5">
+            <button type="button" onClick={() => next(`Number ${now.s.tap.spotNumber} needs someone to go and look.`)} className={`${BTN} bg-[#E6E6EA] ${FOCUS}`}>Go and look</button>
+            <button type="button" onClick={() => next(`Number ${now.s.tap.spotNumber} stays as it was saved.`)} className={`${BTN} bg-ink text-card ${FOCUS}`}>Tap is right</button>
+          </div>
         </section>
       )}
       {!now && <button type="button" onClick={() => { setAt(0); setNote(''); }} className={`${BTN_SECONDARY} ${FOCUS}`}>Start again</button>}
