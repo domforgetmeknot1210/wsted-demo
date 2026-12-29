@@ -37,6 +37,10 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `acceptTerms(version)` | Resident | Records the version of the terms and the time on the phone's own account | `conflict` | |
 | `sendFeedback({ kind, text })` | Resident | Saves a comment for the team; up to 5 an hour from one phone | `bad_feedback`, `rate_limited` | |
 | `listFeedback()`, `markFeedbackDone(id, done)`, `deleteFeedback(id)` | Admin | Comments, newest first, with the phone's made-up name | `forbidden`, `passcode_required` | |
+| `listTraining()`, `getTrainingPhotos(id)` | Admin | The team's training photos, newest first, and the files of one. While a second rating is due, the first rating and the measurements are left out | `forbidden`, `not_found` | |
+| `addTraining({ kind, place, wet, dark, inches, pieces, marker, plain, markerPhoto, by, answer, requestId? })` | Admin | Saves photos in storage of their own (`wsted-training`), with a first rating. No place, no events, never counted. Refused on previews | `bad_training`, `bad_photo`, `not_implemented` | |
+| `rateTraining(id, by, answer)`, `settleTraining(id, answer)` | Admin | A second, blind rating from someone else; then one agreed answer if the two differ | `same_rater`, `conflict`, `bad_training` | |
+| `splitTraining()`, `deleteTraining(id)` | Admin | Puts settled photos in the tuning or final set at random, for good; deletes a spot with its files | `forbidden`, `not_found` | |
 | `setShift(on)` | Contractor | Toggles `onShift` | | C1 |
 | `listQueue()` | Contractor, volunteer | Assigned first, then open in zone (contractor) or radius (volunteer), by age then distance | | C2, V1 |
 | `assignTag(tagId, userId)` | Admin, contractor (self) | Open or Overdue to Assigned | `bad_transition` | A2, C4 |

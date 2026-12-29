@@ -1,5 +1,5 @@
 // The words for every status, shared by all roles so the same state reads the same everywhere.
-import type { Dropoff, DropoffStatus, Role, Tag, TagCleaning, TagSize, TagStatus, TagSurface } from '@/lib/data/types';
+import type { Dropoff, DropoffStatus, Role, Tag, TagCleaning, TagSize, TagStatus, TagSurface, TrainingKind, TrainingPlace } from '@/lib/data/types';
 
 const TAG_WORDS: Record<TagStatus, string> = {
   reported: 'In review',
@@ -28,6 +28,9 @@ export const SIZE_WORDS: Record<TagSize, string> = { small: 'Small', medium: 'Me
 export const CLEANING_WORDS: Record<TagCleaning, string> = { easy: 'Easy', tricky: 'Tricky', hard: 'Hard' };
 export const CLEANING_NOTES: Record<TagCleaning, string> = { easy: 'A bag will do', tricky: 'Needs a scraper or water', hard: 'Needs a crew' };
 export const SURFACE_WORDS: Record<TagSurface, string> = { sidewalk: 'Sidewalk', tree_pit: 'Tree pit', grass: 'Grass', curb: 'Curb' };
+
+export const TRAINING_PLACE_WORDS: Record<TrainingPlace, string> = { sidewalk: 'Sidewalk', tree_pit: 'Tree pit', curb: 'Curb or street', park: 'Park', private: 'Private property' };
+export const TRAINING_KIND_WORDS: Record<TrainingKind, string> = { waste: 'Waste', no_waste: 'No waste', unclear: 'Hard to judge' };
 
 export const CLOSED_REASON_WORDS: Record<NonNullable<Tag['closedReason']>, string> = {
   not_found: 'Not found',

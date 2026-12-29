@@ -33,6 +33,28 @@ export const RULES = {
   buildingNameMaxLength: 60,
   /** Photos are deleted this long after they are sent. The terms promise about a day (lib/rules/terms.ts), so change both together. */
   photoKeepMinutes: 24 * 60,
+  /** Photos the team takes to test the AI photo check (Admin, Training photos). Nothing here affects residents. */
+  training: {
+    /** The hole in the size plate that goes in the second photo. Change it here if the plate changes. */
+    plateHoleInches: 8,
+    /** Someone else rates each spot without seeing the first answer. False: one person's rating is enough. */
+    secondRater: true,
+    maxInches: 120,
+    maxPieces: 99,
+    /** Share of settled photos set aside for the final score: 50 of 80 spots, 12 of 20 other photos. */
+    finalShare: { waste: 50 / 80, other: 12 / 20 },
+    /** How many of each the collection plan asks for. */
+    goals: {
+      size: { small: 30, medium: 30, large: 20 },
+      cleaning: { easy: 30, tricky: 30, hard: 20 },
+      place: { sidewalk: 25, tree_pit: 20, curb: 15, park: 10, private: 10 },
+      kind: { waste: 80, no_waste: 10, unclear: 10 },
+      dark: 15,
+      wet: 15,
+      /** Spots this close to the line between small and medium, in inches, where the check goes wrong most. */
+      nearLine: { from: 6, to: 10, count: 20 },
+    },
+  },
   h3Resolution: 10,
   /** The waste card on the resident map counts spots this close: about a 5-minute walk. */
   wasteNearM: 400,
