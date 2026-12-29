@@ -51,6 +51,17 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); delete process.env.CRON_SECRET; });
 
 describe('a scheduled run', () => {
+  it('keeps the crew’s photos for 30 days, files included', async () => {
+    const day = 24 * 60;
+    for (const [id, min] of [['crew-new', 29 * day], ['crew-old', 30 * day + 1]] as const) {
+      const p = await new PgDocDb().storePhoto({ id, kind: 'after', byCrew: true, blob: new Blob(['x']), point: DEMO_SPOT, takenAt: ago(min), tagId: 'fresh' } as Photo);
+      memory.storedAt.set((p as Photo & { path: string }).path, ago(min));
+      await memory.dexie.photos.add(p);
+    }
+    await run(`Bearer ${SECRET}`);
+    expect((await memory.dexie.photos.toArray()).map((p) => p.id).sort()).toEqual(['crew-new', 'new']);
+    expect([...memory.files.keys()].sort()).toEqual(['crew/fresh/crew-new.jpg', 'fresh/new.jpg']);
+  });
   it('deletes day-old photos and their files, marks overdue tags, alerts, and releases expired claims', async () => {
     const r = await run(`Bearer ${SECRET}`);
     expect(r).toEqual({ status: 200, body: { ok: true, photosDeleted: 1, strayFilesDeleted: 0, overdueAlerts: 1, claimsReleased: 1, failed: [] } });

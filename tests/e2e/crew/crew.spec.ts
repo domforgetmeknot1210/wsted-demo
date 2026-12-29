@@ -66,8 +66,9 @@ test('one person logs five spots and another cleans them', async ({ context }) =
     }
     await shot(ana, 'crew-logged');
     // All five are at one corner, so their marks sit on one another, not in a column.
-    const marks = await ana.getByRole('button', { name: /^Spot number/ }).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(marks).toHaveLength(5);
+    const onMap = ana.getByRole('button', { name: /^Spot number/ });
+    await expect(onMap).toHaveCount(5);
+    const marks = await onMap.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(new Set(marks).size).toBe(1);
   });
 
@@ -214,6 +215,8 @@ test('a building: its label, its spots and its report', async ({ context }) => {
   await a.getByRole('link', { name: 'Building report' }).click();
   await expect(a.getByRole('heading', { name: 'Sample House' })).toBeVisible();
   await expect(onScreen(a, 'taken for 1 of 1 cleaned spot')).toBeVisible();
+  await expect(a.getByAltText('Number 1, before')).toHaveCount(0); // photos load only when asked for
+  await press(a, 'Add photos (1 spot)');
   await expect(a.getByAltText('Number 1, before')).toBeVisible();
   await expect(a.getByAltText('Number 1, after')).toBeVisible();
   await shot(a, 'report');

@@ -12,6 +12,7 @@ import { formatAgo } from '@/components/resident/helpers';
 import { CARD, FOCUS, NAV_SPACE, PILL, SpotIcon } from '@/components/resident/ui';
 import { useStore } from '@/components/useStore';
 import type { Building, Tag, TagRating, Zone } from '@/lib/data/types';
+import { RULES } from '@/lib/rules/config';
 import { adminLists } from '@/lib/rules/checks';
 import { isTest } from '@/lib/rules/spots';
 import { ratingWords } from '@/lib/ui/status';
@@ -24,7 +25,6 @@ type Tab = 'check' | 'street';
 type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real' | 'label';
 
 const PAGE = 20;
-const DAY_MIN = 24 * 60;
 const YES = `h-[52px] flex-1 rounded-full bg-ink px-3 text-[17px] font-semibold tracking-tight text-card shadow-[0_8px_22px_rgba(0,0,0,0.22)] disabled:opacity-40 ${FOCUS}`;
 const NO = `h-[52px] flex-1 rounded-full bg-[#E6E6EA] px-3 text-[17px] font-semibold tracking-tight disabled:opacity-40 ${FOCUS}`;
 const SMALL = `h-11 shrink-0 rounded-full px-1.5 text-sm font-semibold sm:px-2 disabled:opacity-40 ${FOCUS}`;
@@ -204,7 +204,7 @@ export default function AdminSpots() {
                   </button>
                 )}
                 <p className="text-sm text-quiet">{t.stillThereAt ? `Still there ${formatAgo(t.stillThereAt, now)}` : 'Not looked at since'}</p>
-                {t.id === chosen && ageMinutes(t.createdAt, now) < DAY_MIN && <BeforePhoto key={t.id} store={store} tagId={t.id} optional className="mt-3 h-[190px] rounded-[20px]" />}
+                {t.id === chosen && ageMinutes(t.createdAt, now) < RULES.crewPhotoKeepMinutes && <BeforePhoto key={t.id} store={store} tagId={t.id} optional className="mt-3 h-[190px] rounded-[20px]" />}
                 <AfterPhoto shot={after.shot?.tagId === t.id ? after.shot : null} onTake={(f) => { setChosen(t.id); after.take(t.id, f); }} wanted={!!t.buildingId} />
                 <div className="mt-3.5 flex gap-2.5">
                   <button type="button" disabled={busyId === t.id} onClick={() => act(t, 'still')} className={NO}>Still there</button>

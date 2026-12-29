@@ -133,6 +133,8 @@ export interface Photo {
   tagId?: string;
   dropoffId?: string;
   kind: PhotoKind;
+  /** Taken by the crew, so it is kept longer than a resident's (RULES.crewPhotoKeepMinutes). */
+  byCrew?: true;
   blob?: Blob;
   /** Shared build: a short-lived link to the stored photo, turned into `blob` before it reaches a screen. */
   url?: string;

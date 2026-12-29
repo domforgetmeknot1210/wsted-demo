@@ -7,6 +7,7 @@ import { CoreStore } from '@/lib/data/CoreStore';
 import { LocalStore } from '@/lib/data/LocalStore';
 import { DataError } from '@/lib/data/errors';
 import type { SeedData } from '@/lib/data/types';
+import { RULES } from '@/lib/rules/config';
 import { ZONES } from '@/lib/geo/williamsburg';
 import { PgDocDb } from '@/lib/server/PgDocDb';
 
@@ -111,6 +112,13 @@ describe.each(builds)('%s build', (name, make) => {
     expect(await store.listCrewSpots()).toHaveLength(1);
     await as(ben);
     expect(await code(send())).toBe('conflict');
+  });
+
+  it('stops at the crew’s own hourly limit, and opens again after the hour', async () => {
+    for (let i = 0; i < RULES.crewReportsPerHour; i++) await log(i % 5);
+    expect(await code(log(0))).toBe('rate_limited');
+    clock.now = '2027-01-05T16:01:00.000Z';
+    expect(await code(log(0))).toBe('ok');
   });
 
   it('has no limit of 10 an hour, and refuses what is not a spot', async () => {

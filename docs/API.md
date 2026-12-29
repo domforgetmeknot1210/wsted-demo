@@ -61,7 +61,7 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `getBuildingReport(buildingId, month)` | Admin, while `SHOW_BUILDINGS` is on | One building in one New York month, from events. Real spots only | `not_found` | |
 | `enterCrewCode(code)`, `getCrewMember()`, `leaveCrew()` | All, while `CREW_MODE` is on | A crew member's own sign-in on this phone | `passcode_wrong`, `rate_limited` | C4 |
 | `getCrewNumber()` | Crew | The next chalk number, held for this person until used | `forbidden` | C4 |
-| `logSpot({ photo, point, spotNumber, requestId?, test? })` | Crew | A spot that needs no approval: Reported, then Open. The same `requestId` returns the first | `number_taken`, `outside_area`, `bad_photo`, `rate_limited` | C4 |
+| `logSpot({ photo, point, spotNumber, requestId?, test? })` | Crew | A spot that needs no approval: Reported, then Open. Up to 30 an hour for each person. The same `requestId` returns the first | `number_taken`, `outside_area`, `bad_photo`, `rate_limited` | C4 |
 | `listCrewSpots()`, `cleanSpot(tagId, { photo, point, spotNumber?, locationWrong? })` | Crew | Every spot on the street; 25 m check, after photo, to Cleaned. A resident's spot gets its number here | `too_far`, `bad_transition`, `number_taken` | C5 |
 | `closeSpot(tagId, reason)` | Crew | To Not cleanable: gone, or out of reach | `bad_transition` | C6 |
 | `listCrew()`, `addCrew(name)`, `renewCrewCode(id)`, `removeCrew(id)` | Admin, while `CREW_MODE` is on | Who is on the crew. A code is shown once; only its hash is kept | `conflict`, `bad_label`, `not_found` | |
@@ -74,7 +74,7 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `heatmapReport(layer, period)` | Admin | All the Heat maps page shows (cells, metrics, metrics per zone) from one read of the history | | A3, A4 |
 | `exportCsv(range)` | Admin | Tags and drop-off logs | | A8 |
 | `subscribe(channel, handler)` | All | Live updates; returns an unsubscribe function | | All |
-| `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build; in the shared build `vercel.json` calls `GET /api/jobs` every 15 minutes with `CRON_SECRET`, which also deletes photos older than a day. If that has not run for 25 minutes, app traffic runs it | | C3, V2 |
+| `runOverdueScan()`, `runClaimExpiry()` | Jobs | Overdue moves and re-alerts; releases expired claims. The admin tab runs them in the browser build; in the shared build `vercel.json` calls `GET /api/jobs` every 15 minutes with `CRON_SECRET`, which also deletes photos older than a day (the crew's after 30 days). If that has not run for 25 minutes, app traffic runs it | | C3, V2 |
 | `whoami()`, `signInAs(id)`, `signOut()` | All | Demo session; magic links in Supabase | | Demo |
 | `teamAccess()`, `unlockTeam(passcode)`, `lockTeam()` | All | Whether this phone may act as crew or admin; enter or forget the team passcode. Always `open` in the browser build | `passcode_wrong`, `rate_limited`, `passcode_required` | Demo |
 | `simulate(on)`, `resetDemo()` | Admin, demo mode | Demo controls; reset is allowed on an empty database or for an admin | | Demo |

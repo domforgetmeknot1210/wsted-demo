@@ -143,8 +143,8 @@ describe.skipIf(!pg)('shared build only', () => {
     await store.resetDemo(); await store.signInAs('admin');
     const { id } = await store.addTraining(waste());
     expect(residentFiles.m.size).toBe(0);
-    await pg!.deletePhotosBefore('2099-01-01T00:00:00.000Z');
-    await pg!.deleteFilesBefore('2099-01-01T00:00:00.000Z');
+    await pg!.deletePhotosBefore('2099-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z');
+    await pg!.deleteFilesBefore('2099-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z');
     expect(files.m.size).toBe(2);
     const [row] = await sql!`select data::text as t from wsted_training where id = ${id}`;
     expect(row.t).not.toMatch(/"(lat|lng|blob|point)"/);

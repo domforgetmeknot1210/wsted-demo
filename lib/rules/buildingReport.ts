@@ -25,6 +25,8 @@ export interface BuildingReportRow {
   afterPhoto: boolean;
   /** Logged by the crew. A resident's photo is only for checking their log, so it never goes in a report. */
   byCrew: boolean;
+  /** Cleaned by the crew, so its after photo is kept as long as their other photos. */
+  cleanedByCrew: boolean;
   size?: TagSize;
   cleaning?: TagCleaning;
 }
@@ -55,6 +57,15 @@ export function recentMonths(now: string, count = 12): string[] {
   return Array.from({ length: count }, (_, i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));
 }
 
+/** Which of a spot's photos may be shown in a report and are still kept. The rest of the row reads the same without them. */
+export function photosKept(r: Pick<BuildingReportRow, 'loggedAt' | 'cleanedAt' | 'afterPhoto' | 'byCrew' | 'cleanedByCrew'>, now: string): { before: boolean; after: boolean } {
+  const within = (at: string, minutes: number) => Date.parse(now) - Date.parse(at) < minutes * 60_000;
+  return {
+    before: r.byCrew && within(r.loggedAt, RULES.crewPhotoKeepMinutes),
+    after: r.afterPhoto && !!r.cleanedAt && within(r.cleanedAt, r.cleanedByCrew ? RULES.crewPhotoKeepMinutes : RULES.photoKeepMinutes),
+  };
+}
+
 export function computeBuildingReport({ building, month, tags, events }: { building: Building; month: string; tags: Tag[]; events: StatusEvent[] }): BuildingReport {
   const mine = tags.filter((t) => t.buildingId === building.id && !isTest(t));
   const byId = new Map(mine.map((t) => [t.id, t]));
@@ -74,6 +85,7 @@ export function computeBuildingReport({ building, month, tags, events }: { build
       minutesToClean: cleaned ? (Date.parse(last.at) - Date.parse(h.reportedAt)) / 60_000 : null,
       byCrew: h.events.some((e) => e.to === 'reported' && e.meta?.crew === true),
       afterPhoto: cleaned && last.meta?.afterPhoto === true,
+      cleanedByCrew: cleaned && last.meta?.crew === true,
     });
   }
   rows.sort((a, b) => a.loggedAt.localeCompare(b.loggedAt) || (a.spotNumber ?? 0) - (b.spotNumber ?? 0) || a.tagId.localeCompare(b.tagId));
