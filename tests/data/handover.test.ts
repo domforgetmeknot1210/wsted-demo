@@ -138,6 +138,6 @@ describe.each(builds)('%s build', (name, make) => {
     expect(await code(store.saveHandover({ ...agreed(), buildingId: 'nope' }))).toBe('not_found');
     expect(await code(store.saveHandover({ ...agreed(), company: '' }))).toBe('bad_label');
     await store.signInAs('res');
-    for (const p of [store.listHandovers(), store.saveHandover(agreed()), store.setHandoverStatus(h.id, 'paid'), store.makeHandoverLink(h.id), store.endHandoverLink(h.id), store.deleteHandover(h.id), store.getJobSheetPreview(h.id)]) expect(await code(p)).toBe('forbidden');
+    for (const p of [() => store.listHandovers(), () => store.saveHandover(agreed()), () => store.setHandoverStatus(h.id, 'paid'), () => store.makeHandoverLink(h.id), () => store.endHandoverLink(h.id), () => store.deleteHandover(h.id), () => store.getJobSheetPreview(h.id)]) expect(await code(p())).toBe('forbidden');
   });
 });

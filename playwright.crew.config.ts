@@ -1,4 +1,4 @@
-// pnpm e2e:crew: the cleaning service (crew, buildings, the building report) in a real browser, with its switches on.
+// pnpm e2e:crew: the cleaning service (crew, buildings, the building report, the handover) in a real browser, with its switches on.
 // Browser-only build on this computer, like playwright.config.ts: it never reaches a preview, the live app or a database.
 import { defineConfig } from '@playwright/test';
 import base from './playwright.config';
@@ -16,6 +16,6 @@ export default defineConfig({ // spread, not defineConfig(base, …): that would
     command: `pnpm build && pnpm start -p ${PORT}`,
     url: `http://localhost:${PORT}`,
     timeout: 240_000,
-    env: { ...server.env, NEXT_PUBLIC_CREW_MODE: 'true', NEXT_PUBLIC_BUILDINGS: 'true' },
+    env: { ...server.env, NEXT_PUBLIC_CREW_MODE: 'true', NEXT_PUBLIC_BUILDINGS: 'true', NEXT_PUBLIC_HANDOVER: 'true' },
   },
 });
