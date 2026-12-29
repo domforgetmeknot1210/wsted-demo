@@ -326,7 +326,7 @@ export class CoreStore implements DataStore {
     if (t.reporterId !== me.id) throw new DataError('conflict', 'That report id is taken');
     if (t.status !== 'reported' || me.reportCount <= RULES.newReporterModeration) return forOthers(t);
     try { return await this.openReport(t, me); } catch (e) {
-      if (e instanceof DataError && e.code === 'bad_transition') return this.getTagRecord(t.id); // the first call just did
+      if (e instanceof DataError && e.code === 'bad_transition') return forOthers(await this.getTagRecord(t.id)); // the first call just did
       throw e;
     }
   }
@@ -910,7 +910,13 @@ export class CoreStore implements DataStore {
 
   async markTest(tagId: string, test: boolean) {
     await this.need(['admin']);
-    return this.noteOnTag(tagId, (t) => (test ? { test: true, checkedAt: t.checkedAt ?? this.now() } : { test: false }));
+    return this.db.transaction('rw', this.db.tags, async () => {
+      const t = await this.getTagRecord(tagId);
+      // Tests and real spots may carry the same number, so changing sides can bring two of them together.
+      const others = t.spotNumber === undefined ? [] : await this.db.tags.where('status').anyOf('reported', ...ACTIVE_TAG_STATUSES).toArray();
+      if (numberTaken({ ...t, test }, others)) throw new DataError('number_taken', `Number ${t.spotNumber} is on another spot`);
+      return this.noteOnTag(tagId, (x) => (test ? { test: true, checkedAt: x.checkedAt ?? this.now() } : { test: false }));
+    });
   }
 
   async checkPhoto(tagId: string): Promise<PhotoCheck | null> {
@@ -1194,7 +1200,10 @@ export class CoreStore implements DataStore {
       if (keep.photos.length) await db.photos.bulkAdd(keep.photos);
     });
     // In the browser build everything here is this browser's own. In the shared build comments are real people's: they stay.
-    if (!this.keepLiveOnReset) await db.feedback.clear();
+    if (!this.keepLiveOnReset) {
+      await db.feedback.clear();
+      for (const id of ['crew', 'numbers']) await db.settings.delete(id); // the crew's accounts just went
+    }
     this.emit({ channel: 'tags' });
     this.emit({ channel: 'dropoffs' });
     this.emit({ channel: 'profiles' });

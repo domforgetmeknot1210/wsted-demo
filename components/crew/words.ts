@@ -12,4 +12,5 @@ const ERRORS: Record<string, string> = {
   number_taken: 'That number was just used on another spot. Chalk the new number shown here, then take the photo again.',
 };
 export const crewError = (e: unknown) => (lostCall(e) ? 'No answer from WSTED. Your photo is still here.' : errorText(e, ERRORS, 'Something went wrong. Try again.'));
+export const stillToSend = (n: number, side: 'Log' | 'Clean') => `Number ${n} is chalked, but its photo hasn’t been sent. Open ${side} and send that one first.`;
 export const NO_PLACE = 'We can’t find you yet. Allow location, or tap the map where you’re standing.';

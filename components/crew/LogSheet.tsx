@@ -7,13 +7,16 @@ import { withRetry } from '@/components/resident/helpers';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { Point } from '@/lib/data/types';
 import { hereNow } from '@/lib/ui/hereNow';
-import { crewError, NO_PLACE } from './words';
+import { crewError, NO_PLACE, stillToSend } from './words';
 
 /** A photo waiting to be saved: its number and place are fixed when it is taken, so trying again changes nothing. */
 interface Waiting { file: File; spotNumber: number; point?: Point; requestId: string }
 
-export function LogSheet({ store, number, here, pinned, demo, onSaved }: {
-  store: DataStore; number: number | null; here: Point | null; pinned: boolean; demo: boolean; onSaved: () => Promise<void> | void;
+export function LogSheet({ store, takenBy, onWaiting, number, here, pinned, demo, onSaved }: {
+  store: DataStore;
+  /** A number Clean has chalked and not sent yet. */
+  takenBy: number | null; onWaiting: (n: number | null) => void;
+  number: number | null; here: Point | null; pinned: boolean; demo: boolean; onSaved: () => Promise<void> | void;
 }) {
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [busy, setBusy] = useState(false);
@@ -21,6 +24,9 @@ export function LogSheet({ store, number, here, pinned, demo, onSaved }: {
   const [last, setLast] = useState<number | null>(null);
   const latest = useRef(here);
   useEffect(() => { latest.current = here; }, [here]);
+  const unsent = waiting?.spotNumber ?? null;
+  useEffect(() => onWaiting(unsent), [onWaiting, unsent]);
+  const blocked = !waiting && takenBy !== null;
 
   async function send(w: Waiting) {
     setWaiting(w); setBusy(true); setError(null); setLast(null);
@@ -49,6 +55,7 @@ export function LogSheet({ store, number, here, pinned, demo, onSaved }: {
         </div>
         <p role="status" className="pb-1 text-right text-sm font-semibold">{last !== null && <>Number {last} logged <span aria-hidden="true">✓</span></>}</p>
       </div>
+      {blocked && <ErrorNote>{stillToSend(takenBy, 'Clean')}</ErrorNote>}
       <p className="text-sm text-quiet">Chalk a ring around the waste with this number beside it. Get the waste, the ring and the number in one photo.</p>
       {error && <ErrorNote>{error}</ErrorNote>}
       {waiting && !busy ? (
@@ -56,7 +63,7 @@ export function LogSheet({ store, number, here, pinned, demo, onSaved }: {
           <button type="button" onClick={() => { setWaiting(null); setError(null); }} className={`${BTN_SECONDARY} ${FOCUS} h-[58px]`}>Discard</button>
           <button type="button" onClick={() => send(waiting)} className={`${BTN_PRIMARY} ${FOCUS}`}>Send again</button>
         </div>
-      ) : busy || number === null ? <div className={`${BTN_PRIMARY} opacity-40`}>{busy ? 'Sending…' : 'Loading…'}</div>
+      ) : busy || blocked || number === null ? <div className={`${BTN_PRIMARY} opacity-40`}>{busy ? 'Sending…' : blocked ? 'Take photo' : 'Loading…'}</div>
         : <PhotoButton className={BTN_PRIMARY} onPhoto={(file) => send({ file, spotNumber: number, requestId: crypto.randomUUID() })}><CameraIcon />Take photo</PhotoButton>}
     </div>
   );
