@@ -11,7 +11,7 @@ const NO_DATABASE = Object.fromEntries([
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  testIgnore: ['**/shared/**', '**/crew/**'],
+  testIgnore: ['**/shared/**', '**/crew/**', '**/weak/**'],
   timeout: 120_000,
   expect: { timeout: 10_000 },
   workers: 1,

@@ -20,7 +20,8 @@ const CLOSE: { reason: ClosedReason; label: string; title: string; text: string 
 ];
 const SHOW = 30;
 const SMALL = `h-12 rounded-full border border-ink bg-card px-4 text-sm font-semibold disabled:opacity-40 ${FOCUS}`;
-interface Waiting { tagId: string; file: File; spotNumber?: number; point?: Point; far?: number }
+/** `spotNumber` is set only when this clean gives the spot its number; `name` is what to call the spot either way. */
+interface Waiting { tagId: string; file: File; name?: number; spotNumber?: number; point?: Point; far?: number; locationWrong?: boolean }
 
 const Number_ = ({ n, big = false }: { n?: number; big?: boolean }) => (
   <span className={`flex shrink-0 items-center justify-center rounded-full bg-ink px-2 font-bold tabular-nums text-card ${big ? 'h-14 min-w-14 text-2xl' : 'h-11 min-w-11 text-[17px]'}`}>
@@ -62,13 +63,13 @@ export function CleanSheet({ store, takenBy, onWaiting, onUnsent, loaded, failed
   const before = useRef(shownId);
   useEffect(() => { if (before.current !== shownId) { before.current = shownId; heading.current?.focus(); } }, [shownId]);
 
-  async function save(w: Waiting, locationWrong = false) {
+  async function save(w: Waiting) {
     setWaiting(w); setBusy(true); setError(null);
     try {
       const point = w.point ?? await hereNow() ?? here;
       if (!point) { setError(NO_PLACE); return; }
       setWaiting({ ...w, point });
-      await withRetry(() => store.cleanSpot(w.tagId, { photo: w.file, point, spotNumber: w.spotNumber, locationWrong }));
+      await withRetry(() => store.cleanSpot(w.tagId, { photo: w.file, point, spotNumber: w.spotNumber, locationWrong: w.locationWrong ?? false }));
       setWaiting(null); open(null); setDone('Marked cleaned');
       await onSaved();
     } catch (e) {
@@ -92,13 +93,18 @@ export function CleanSheet({ store, takenBy, onWaiting, onUnsent, loaded, failed
   // Another spot's after photo is still on this phone: it goes first, or a new one would take its place.
   const other = waiting && waiting.tagId !== spot?.id ? waiting : null;
   const otherSpot = other && spots.find((s) => s.id === other.tagId);
-  const otherNumber = otherSpot?.spotNumber ?? other?.spotNumber;
+  const otherName = other?.name ? `number ${other.name}` : 'another spot';
   const unsentNote = other && !busy && (
     <div role="alert" className="flex flex-col gap-2.5 rounded-3xl border border-ink p-3.5">
-      <p className="text-sm"><span className="font-semibold">Not sent yet: </span>the after photo for {otherNumber ? `number ${otherNumber}` : 'another spot'}.{!otherSpot && ' That spot is no longer on the list.'}</p>
+      {/* Off the list with its photo still here: most likely the clean was saved and only the answer got lost. Sending it again settles it, and never saves it twice. */}
+      <p className="text-sm">{otherSpot
+        ? <><span className="font-semibold">Not sent yet: </span>the after photo for {otherName}.</>
+        : <><span className="font-semibold">It may already be saved: </span>the after photo for {otherName}. The spot is off the list, but this phone got no answer. Send it again to make sure.</>}</p>
       <div className="flex gap-2.5">
         <button type="button" onClick={discard} className={`${SMALL} flex-1`}>Discard photo</button>
-        {otherSpot && <button type="button" onClick={() => open(otherSpot.id)} className={`${SMALL} flex-1`}>Open it</button>}
+        {otherSpot
+          ? <button type="button" onClick={() => open(otherSpot.id)} className={`${SMALL} flex-1`}>Open it</button>
+          : <button type="button" onClick={() => save({ ...other, far: undefined })} className={`${SMALL} flex-1`}>Send again</button>}
       </div>
     </div>
   );
@@ -109,6 +115,7 @@ export function CleanSheet({ store, takenBy, onWaiting, onUnsent, loaded, failed
         <h2 ref={heading} tabIndex={-1} className="text-2xl font-bold tracking-[-0.04em] outline-none">{spots.length ? (here ? 'Nearest first' : 'To clean') : loaded ? 'Nothing to clean' : failed ? 'No list yet' : 'Loading…'}</h2>
         <p role="status" className="text-sm font-semibold empty:hidden">{done && <>{done} <span aria-hidden="true">✓</span></>}</p>
         {unsentNote}
+        {other && busy && <p role="status" className="text-sm font-semibold">Sending the after photo for {otherName}…</p>}
         {!unsentNote && error && <ErrorNote>{error}</ErrorNote>}
         {loaded && !spots.length && <p className="text-sm text-quiet">Spots show up here as soon as someone logs them.</p>}
         <ul className="-mx-2">
@@ -158,10 +165,10 @@ export function CleanSheet({ store, takenBy, onWaiting, onUnsent, loaded, failed
             <button type="button" onClick={discard} className={`${BTN_SECONDARY} ${FOCUS} h-[58px]`}>Discard</button>
             <button type="button" onClick={() => save({ ...mine, far: undefined })} className={`${BTN_PRIMARY} ${FOCUS}`}>Try again</button>
           </div>
-          {mine.far !== undefined && <button type="button" onClick={() => save({ ...mine, far: undefined }, true)} className={`${BTN_SECONDARY} ${FOCUS}`}>My location is wrong, save it</button>}
+          {mine.far !== undefined && <button type="button" onClick={() => save({ ...mine, far: undefined, locationWrong: true })} className={`${BTN_SECONDARY} ${FOCUS}`}>My location is wrong, save it</button>}
         </div>
       ) : busy || blocked || !chalk ? <div className={`${BTN_PRIMARY} opacity-40`}>{busy ? 'Saving…' : blocked ? 'Take after photo' : failed ? 'No number yet' : 'Loading…'}</div>
-        : <PhotoButton className={BTN_PRIMARY} onPhoto={(file) => save({ tagId: spot.id, file, spotNumber: spot.spotNumber ? undefined : chalk })}><CameraIcon />Take after photo</PhotoButton>}
+        : <PhotoButton className={BTN_PRIMARY} onPhoto={(file) => save({ tagId: spot.id, file, name: chalk, spotNumber: spot.spotNumber ? undefined : chalk })}><CameraIcon />Take after photo</PhotoButton>}
       <div className="flex gap-2.5">
         {CLOSE.map((c) => <button key={c.reason} type="button" disabled={busy} onClick={() => setAsking(c)} className={`${SMALL} flex-1`}>{c.label}</button>)}
       </div>

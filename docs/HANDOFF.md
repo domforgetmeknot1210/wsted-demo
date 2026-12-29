@@ -17,6 +17,7 @@ cp .env.example .env.local    # NEXT_PUBLIC_DATA=local: everything stays in this
 pnpm dev                      # http://localhost:3000, role menu top right
 pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e:crew                 # the cleaning service, with its switches on
+pnpm e2e:weak                 # weak signal and failing photo storage; needs WSTED_TEST_PG_URL, and resets that database
 pnpm e2e                      # plays docs/DEMO-SCRIPT.md in a browser, on this computer only
 ```
 

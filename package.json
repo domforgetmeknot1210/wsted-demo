@@ -13,6 +13,7 @@
     "e2e": "playwright test",
     "e2e:shared": "playwright test -c playwright.shared.config.ts",
     "e2e:crew": "playwright test -c playwright.crew.config.ts",
+    "e2e:weak": "playwright test -c playwright.weak.config.ts",
     "test:pg": "WSTED_TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres vitest run --no-file-parallelism tests/data",
     "db:migrate": "node scripts/migrate.mjs"
   },

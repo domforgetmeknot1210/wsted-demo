@@ -27,6 +27,10 @@ Better tools for the team that checks and cleans your spots.
 
 - When our team marks a spot cleaned up, they can take a photo of the clean ground to back it up.
 
+### Fixed
+
+- If your phone can't open a photo, WSTED now says so and asks for another one.
+
 ### For admins
 
 - Take a photo of the clean spot before you press Cleaned up. It's optional, only admins see it, and it's deleted after a day like every other photo.

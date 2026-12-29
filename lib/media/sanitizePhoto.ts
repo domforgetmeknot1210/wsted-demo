@@ -5,7 +5,8 @@ export async function sanitizePhoto(blob: Blob, maxSide = 1600): Promise<Blob> {
   if (typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
     throw new Error('sanitizePhoto needs a browser with createImageBitmap and OffscreenCanvas');
   }
-  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  // A file that is damaged, or a kind this browser can't read, will fail every time: say so, instead of "try again".
+  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' }).catch(() => { throw new DataError('bad_photo', 'This browser could not open the photo'); });
   const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const canvas = new OffscreenCanvas(Math.round(bmp.width * scale), Math.round(bmp.height * scale));
   canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
