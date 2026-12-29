@@ -41,6 +41,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | Photos | deleted after a day; the crew's after 30 days (Dom, Dec 29). The spot's log stays |
 | Feedback limit | 5 comments an hour from one phone |
 | Photo check: small or medium (samples build only) | small up to 8 inches at its widest (proposed, not settled) |
+| Photo check: score needed before it's turned on | 9 in 10 for waste, size and cleaning each, on at least 45 held-back photos with a settled size (proposed, not settled) |
 | Repeat spot for a 311 draft (samples build only) | 3 reports within 25 m in 14 days (proposed, not settled) |
 | Terms | shown once per phone, again when `TERMS_VERSION` changes (`lib/rules/terms.ts`, draft until a lawyer reads it) |
 

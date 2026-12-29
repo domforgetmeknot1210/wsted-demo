@@ -45,3 +45,28 @@ export function scorePhotoCheck(rows: Rated[], answers: Record<string, unknown>)
   s.pass = s.enough && [s.waste, s.size, s.cleaning].every(reached);
   return s;
 }
+
+/** The rated photos from a training download's answers.csv. Throws when it isn't one. */
+export function readRatedCsv(csv: string): Rated[] {
+  const [head, ...lines] = csv.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim()).map(cells);
+  const at = (name: string) => head?.indexOf(name) ?? -1;
+  if (['id', 'kind', 'size', 'cleaning'].some((c) => at(c) < 0)) throw new Error('This isn’t an answers.csv from Training photos: it needs id, kind, size and cleaning.');
+  return lines.map((l) => {
+    const kind = l[at('kind')] as Rated['kind'];
+    const answer = { size: l[at('size')], cleaning: l[at('cleaning')] } as NonNullable<Rated['answer']>;
+    return { id: l[at('id')], kind, ...(kind === 'waste' && answer.size && answer.cleaning ? { answer } : {}) };
+  });
+}
+
+const cells = (line: string): string[] => [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map((m) => (m[1] !== undefined ? m[1].replaceAll('""', '"') : m[2]));
+
+const tally = (name: string, t: Tally) => `${name}: ${t.right} of ${t.of} right${t.of ? `, needs ${needed(t.of)}` : ''}`;
+export function scoreWords(s: PhotoScore): string {
+  const { photos, share } = RULES.photoCheckPass;
+  return [
+    tally('Waste', s.waste), tally('Size', s.size), tally('Cleaning', s.cleaning),
+    ...Object.entries(s.sizes).map(([size, said]) => `  Rated ${size}, the check said: ${Object.entries(said).map(([k, n]) => `${k === 'none' ? 'can’t tell' : k} ${n}`).join(', ')}`),
+    ...(s.missing.length ? [`No usable answer, counted as wrong: ${s.missing.join(', ')}`] : []),
+    s.pass ? `PASS: at least ${Math.round(share * 100)}% on each.` : s.enough ? `NOT YET: each needs at least ${Math.round(share * 100)}%.` : `NOT ENOUGH PHOTOS: ${s.size.of} with a settled size, needs ${photos}.`,
+  ].join('\n');
+}

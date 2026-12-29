@@ -114,3 +114,17 @@ test('the map and the resident’s own list say nothing about 311', async ({ pag
   await expect(page.locator('[data-level]').filter({ visible: true })).toBeVisible();
   await expect(onScreen(page, /311|Photo check/)).toHaveCount(0);
 });
+
+test('crew photos: shows only those whose chalk disagrees with the tap', async ({ page }) => {
+  await admin.more(page);
+  await page.getByRole('link', { name: 'Crew photos' }).click();
+  await expect(onScreen(page, '4 to look at')).toBeVisible();
+  await expect(onScreen(page, /Marked cleaned, but no tick was seen/)).toBeVisible();
+  await press(page, 'The tap is right');
+  await expect(onScreen(page, 'Number 12 stays as it was saved.')).toBeVisible();
+  await expect(onScreen(page, /it looks like waste is still there/)).toBeVisible();
+  await press(page, 'Someone should look');
+  await expect(onScreen(page, 'Saved as number 17, but the chalk looks like 11.')).toBeVisible();
+  await press(page, 'The tap is right'); await press(page, 'The tap is right');
+  await expect(onScreen(page, 'Nothing to look at')).toBeVisible();
+});

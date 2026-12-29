@@ -98,6 +98,10 @@ Each crew member has a code of their own. `enterCrewCode` checks it on the serve
 
 A checker plugs into `CoreStore` as `photoChecker`. It may answer in any shape: `readCheck` (`lib/rules/photoCheck.ts`) keeps only known values and turns the rest into "can't tell". The line between small and medium is `RULES.oneGrabInches`, a proposal. The 311 words are fixed sentences filled from what the admin confirmed (`lib/rules/cityRequest.ts`), never from the photo check. A real checker also needs a limit on paid calls and a saved answer per photo, because `checkPhoto` runs each time a spot comes up.
 
+**Crew photos** (`/admin/chalk`, same switch) shows where a photo's chalk disagrees with the tap: a clean without a tick, waste still there, another number (`lib/rules/chalkCheck.ts`). The tap stays the record. "Can't tell" and poor photos are never flagged. The pictures are drawings and nothing is saved.
+
+**Before a photo check is turned on**, score it on training photos it was never tuned on: `pnpm score:photos answers.csv checks.json`, with `answers.csv` from the final set's download and `checks.json` holding what the check said for each id. It has to reach `RULES.photoCheckPass` (9 in 10, proposed) on waste, size and cleaning each. No AI service is called.
+
 ## Events
 
 Every status change writes one row: `{ subject: 'tag' | 'dropoff', subjectId, actorId, from, to, at, meta }`. Metrics and heat maps read events, so any number on the dashboard can be traced back to the tags behind it.
