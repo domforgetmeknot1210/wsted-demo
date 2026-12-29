@@ -246,9 +246,9 @@ test('a building: its label, its spots and its report', async ({ context }) => {
   await openSettings(a);
   const code = await addCrew(a, 'Ana');
   const buildings = a.getByRole('region', { name: 'Buildings' });
-  await buildings.getByRole('textbox').last().fill('Sample House');
+  await buildings.getByLabel('Add a building').fill('Sample House');
   await buildings.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(buildings.getByRole('button', { name: 'Rename' })).toBeVisible();
+  await expect(buildings.getByRole('button', { name: /^Sample House/ })).toBeVisible();
   await signIn(ana, code);
   await camera(ana, 'Take photo').setInputFiles(PHOTO);
   await expect(onScreen(ana, /Number 1 logged/)).toBeVisible();
@@ -292,4 +292,51 @@ test('a building: its label, its spots and its report', async ({ context }) => {
     await a.setViewportSize({ width: 1280, height: 860 }); await shot(a, 'report-wide');
     await a.emulateMedia({ media: 'print' }); await shot(a, 'report-print');
   }
+});
+
+test('a round at one building, from Start to Finish', async ({ context }) => {
+  await stubMap(context);
+  const [a, ana, r] = [await context.newPage(), await context.newPage(), await context.newPage()];
+  await openAdmin(a);
+  await openSettings(a);
+  const code = await addCrew(a, 'Ana');
+  const buildings = a.getByRole('region', { name: 'Buildings' });
+  await buildings.getByLabel('Add a building').fill('Sample House');
+  await buildings.getByRole('button', { name: 'Add', exact: true }).click();
+  await buildings.getByRole('button', { name: /^Sample House/ }).click();
+  await buildings.getByLabel('Address').fill('1 Sample Street');
+  await buildings.getByLabel('Access notes').fill('Side gate');
+  await buildings.getByRole('button', { name: 'Draw it' }).click();
+  const map = buildings.getByRole('region', { name: /^Map\. Tap each corner/ });
+  await expect(map.locator('canvas')).toBeVisible();
+  for (const [x, y] of [[80, 80], [180, 80], [180, 180]]) await map.click({ position: { x, y } });
+  await expect(buildings.getByText('3 corners')).toBeVisible();
+  await shot(a, 'building-form');
+  await buildings.getByRole('button', { name: 'Save building' }).click();
+  await expect(buildings.getByText('Saved.')).toBeVisible();
+  await expect(buildings.getByRole('button', { name: /1 Sample Street/ })).toBeVisible();
+
+  await signIn(ana, code);
+  await expect(ana.getByText('Side gate')).toHaveCount(0);
+  await shot(ana, 'round-pick');
+  await ana.getByLabel('Building for this round').selectOption({ label: 'Sample House' });
+  await press(ana, 'Start');
+  const round = ana.getByRole('region', { name: 'Round' });
+  await expect(round).toContainText('so far');
+  await camera(ana, 'Take photo').setInputFiles(PHOTO);
+  await expect(onScreen(ana, /Number 1 logged/)).toBeVisible();
+  await shot(ana, 'round-open');
+  await ana.reload(); // locked and opened again: the round is still open
+  await expect(round).toContainText('so far');
+  await press(ana, 'Finish');
+  await ana.getByRole('dialog').getByRole('button', { name: 'Finish' }).click();
+  await expect(round).toContainText('Saved: less than a minute at Sample House.');
+  await shot(ana, 'round-done');
+
+  // Off the resident map until an admin turns the building on.
+  await r.goto('/r');
+  await expect(resident.waste(r)).toContainText('No spots nearby');
+  await buildings.getByRole('switch', { name: 'Show on the resident map' }).click();
+  await buildings.getByRole('button', { name: 'Save building' }).click();
+  await expect(resident.waste(r)).toContainText('1 spot nearby');
 });

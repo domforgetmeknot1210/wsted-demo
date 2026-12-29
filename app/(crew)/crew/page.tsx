@@ -6,11 +6,13 @@ import { CleanSheet } from '@/components/crew/CleanSheet';
 import { CodeForm } from '@/components/crew/CodeForm';
 import { CrewMap } from '@/components/crew/CrewMap';
 import { LogSheet } from '@/components/crew/LogSheet';
+import { RoundBar } from '@/components/crew/RoundBar';
 import { FOCUS, PILL } from '@/components/resident/ui';
 import { useLocation } from '@/components/resident/useLocation';
 import { useStore } from '@/components/useStore';
-import type { CrewSpot, Point, Profile, Zone } from '@/lib/data/types';
+import type { CrewRounds, CrewSpot, Point, Profile, Zone } from '@/lib/data/types';
 import { nearestFirst } from '@/lib/rules/crew';
+import { SHOW_BUILDINGS } from '@/lib/ui/features';
 import { liveReload } from '@/lib/ui/liveReload';
 
 type Mode = 'log' | 'clean';
@@ -27,6 +29,7 @@ export default function CrewPage() {
   const [spots, setSpots] = useState<CrewSpot[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [number, setNumber] = useState<number | null>(null);
+  const [rounds, setRounds] = useState<CrewRounds | null>(null);
   const [now, setNow] = useState('');
   const [failed, setFailed] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -55,8 +58,8 @@ export default function CrewPage() {
   const load = useCallback(async () => {
     if (!store || !signedIn.current) return;
     try {
-      const [s, z, n] = await Promise.all([store.listCrewSpots(), store.listZones(), store.getCrewNumber()]);
-      setSpots(s); setZones(z); setNumber(n); setNow(new Date().toISOString()); setFailed(false);
+      const [s, z, n, r] = await Promise.all([store.listCrewSpots(), store.listZones(), store.getCrewNumber(), SHOW_BUILDINGS ? store.getCrewRounds() : null]);
+      setSpots(s); setRounds(r); setZones(z); setNumber(n); setNow(new Date().toISOString()); setFailed(false);
     } catch (e) {
       // Removed from the crew, or given a new code: back to the sign-in.
       if (['forbidden', 'passcode_required'].includes((e as { code?: string }).code ?? '')) { signedIn.current = false; setMe(null); } else setFailed(true);
@@ -98,6 +101,7 @@ export default function CrewPage() {
             </button>
           ))}
         </div>
+        {rounds && <RoundBar store={store} rounds={rounds} onChange={load} />}
         {failed && (
           <div role="alert" className="frost flex items-center gap-3 rounded-3xl py-2 pl-4 pr-2 text-sm">
             <p className="flex-1"><span className="font-semibold">Problem: </span>{loaded ? 'couldn’t refresh. This is the last list that loaded.' : 'couldn’t load the spots. Check your signal.'}</p>
@@ -107,8 +111,8 @@ export default function CrewPage() {
       </header>
       <section className="absolute inset-x-0 bottom-0 z-10 flex max-h-[62dvh] flex-col overflow-y-auto rounded-t-[36px] bg-card px-5 pb-[max(1.125rem,env(safe-area-inset-bottom))] pt-5 shadow-[0_-10px_34px_rgba(0,0,0,0.14)]" aria-label={mode === 'log' ? 'Log' : 'Clean'}>
         {/* Both stay mounted, so a photo that is still sending survives a look at the other side. */}
-        <div hidden={mode !== 'log'}><LogSheet store={store} takenBy={cleaning} onWaiting={setLogging} number={number} failed={failed} place={here ? 'ok' : loc.status} here={here} pinned={!loc.point && !!pin} demo={loc.source === 'demo'} onSaved={load} /></div>
-        <div hidden={mode !== 'clean'}><CleanSheet store={store} takenBy={logging} onWaiting={setCleaning} onUnsent={setCleanUnsent} loaded={loaded} failed={failed} spots={sorted} chosen={chosen} onChoose={setChosen} number={number} here={here} now={now} zoneName={zoneName} onSaved={load} /></div>
+        <div hidden={mode !== 'log'}><LogSheet store={store} roundId={rounds?.open?.id} takenBy={cleaning} onWaiting={setLogging} number={number} failed={failed} place={here ? 'ok' : loc.status} here={here} pinned={!loc.point && !!pin} demo={loc.source === 'demo'} onSaved={load} /></div>
+        <div hidden={mode !== 'clean'}><CleanSheet store={store} roundId={rounds?.open?.id} takenBy={logging} onWaiting={setCleaning} onUnsent={setCleanUnsent} loaded={loaded} failed={failed} spots={sorted} chosen={chosen} onChoose={setChosen} number={number} here={here} now={now} zoneName={zoneName} onSaved={load} /></div>
       </section>
       {leaving && (
         <ConfirmDialog title="Sign out?" confirmLabel="Sign out" onClose={() => setLeaving(false)} onConfirm={leave}>
