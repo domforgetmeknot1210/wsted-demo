@@ -69,6 +69,11 @@ export const RULES = {
    * it here and the suggestions, the words under the ratings and the tests follow.
    */
   oneGrabInches: 8,
+  /**
+   * Photo check: the score it has to reach on rated photos it was never tuned on before anyone turns it on, for waste, size
+   * and cleaning each. A proposal, not settled yet.
+   */
+  photoCheckPass: { share: 0.9, photos: 45 },
   /** 311 drafts: this many reports within this distance and this many days make a repeat spot. */
   cityRepeatReports: 3,
   cityRepeatDays: 14,
