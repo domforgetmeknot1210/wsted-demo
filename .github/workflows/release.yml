@@ -1,0 +1,46 @@
+# Posts the release notes to GitHub once a version is live. When something is merged into main, each version in CHANGELOG.md
+# that has a date and no release yet gets one, with the notes as written there. On a pull request it only shows what it
+# would post. It uses the token GitHub gives every run, so there is no key to set up, here or after moving the repository.
+name: Release notes
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Pinned to an exact commit, so a moved tag cannot change what runs here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the script looks up which commit finished each version
+          persist-credentials: false
+      - run: node scripts/release.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  post:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # to add the release and its tag
+      statuses: read # to wait for Vercel
+    concurrency:
+      group: release-notes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node scripts/release.mjs --publish
+        env:
+          GH_TOKEN: ${{ github.token }}
