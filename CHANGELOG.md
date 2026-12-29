@@ -6,7 +6,7 @@ What changed in each version, newest first. Based on [Keep a Changelog](https://
 - **Headings:** New, Improved, Fixed, and For admins. The For admins part is never shown to residents.
 - **Words:** plain, for neighbors. Security work is only ever "Security updates".
 
-## 1.2.2 (not live yet)
+## 1.2.2 (December 28, 2026)
 
 A small update to match the new look.
 
