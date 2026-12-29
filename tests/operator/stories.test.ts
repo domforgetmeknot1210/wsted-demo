@@ -9,7 +9,7 @@ import { LocalStore } from '@/lib/data/LocalStore';
 import { DataError } from '@/lib/data/errors';
 import type { SeedData, Tag } from '@/lib/data/types';
 import { ZONES } from '@/lib/geo/williamsburg';
-import { h3For } from '@/lib/rules/geo';
+import { h3For } from '@/lib/rules/h3';
 import { RULES } from '@/lib/rules/config';
 import { AlertBanner } from '@/components/operator/AlertBanner';
 import { Notice } from '@/components/operator/Notice';

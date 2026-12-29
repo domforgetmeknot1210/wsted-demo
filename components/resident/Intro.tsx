@@ -64,7 +64,7 @@ export function Intro({ onAgree }: { onAgree: () => void }) {
   const [agreed, setAgreed] = useState(false);
   const [terms, setTerms] = useState(false);
   if (terms) return <Terms onBack={() => setTerms(false)} />;
-  const termsLink = (words: string) => <button type="button" onClick={() => setTerms(true)} className={`inline-flex min-h-11 items-center underline underline-offset-4 ${RING}`}>{words}</button>;
+  const termsLink = (words: string) => <button type="button" onClick={() => setTerms(true)} className={`inline-flex min-h-11 min-w-11 items-center underline underline-offset-4 ${RING}`}>{words}</button>;
 
   return (
     <Dark>

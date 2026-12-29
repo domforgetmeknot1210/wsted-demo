@@ -123,3 +123,11 @@ body {
   -webkit-mask-image: url('/brand/wsted-mark-large.png');
   mask-image: url('/brand/wsted-mark-large.png');
 }
+
+/* High contrast mode swaps backgrounds for the system's own, which would hide a mark drawn as a mask. */
+@media (forced-colors: active) {
+  .wsted-mark, .wb-mark {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+}

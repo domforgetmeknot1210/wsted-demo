@@ -11,7 +11,7 @@ import type {
 import { DataError } from './errors';
 import { RULES } from '@/lib/rules/config';
 import { withGreenpoint } from '@/lib/geo/neighborhood';
-import { distanceM, h3For, reportZone, withinOnSiteRadius } from '@/lib/rules/geo';
+import { distanceM, reportZone, withinOnSiteRadius } from '@/lib/rules/geo';
 import { cleanRating, isTest } from '@/lib/rules/spots';
 import { cleanFeedback } from '@/lib/rules/feedback';
 import { cleanDetails, cleanPoint, requestedTagId } from '@/lib/rules/report';
@@ -27,7 +27,15 @@ import { ACTIVE_TAG_STATUSES, newId, reportTag, transitionDropoff, transitionTag
 import { computeHeatmap, computeMetrics, type Metrics } from '@/lib/rules/metrics';
 
 
+/** The hexagon library loads when a spot is saved, not when a phone opens the map. */
+const cellFor = async (p: Point) => (await import('@/lib/rules/h3')).h3For(p);
 const addMinutes = (iso: string, m: number) => new Date(Date.parse(iso) + m * 60_000).toISOString();
+/** Reads rows for a long list of ids a part at a time: one database query takes only so many values. */
+const inParts = async <R>(ids: string[], read: (part: string[]) => Promise<R[]>): Promise<R[]> => {
+  const out: R[] = [];
+  for (let i = 0; i < ids.length; i += 5000) out.push(...await read(ids.slice(i, i + 5000)));
+  return out;
+};
 const inPeriod = (at: string, p: Period) => at >= p.from && at < p.to;
 const toPublic = ({ id, point, status, createdAt, cleanedAt, stillThereAt, size, cleaning, live, test }: Tag): PublicTag => ({
   id, point, status, createdAt, cleanedAt, stillThereAt, size, steerClear: cleaning === 'hard', test: isTest({ live, test }),
@@ -279,7 +287,7 @@ export class CoreStore implements DataStore {
 
     const photo = await this.cleanPhoto('before', input.photo, point, { tagId: id });
     const { tag: draft, event } = reportTag({
-      id, point, h3: h3For(point), zoneId: zone.id, status: 'reported',
+      id, point, h3: await cellFor(point), zoneId: zone.id, status: 'reported',
       ...cleanDetails(input), reporterId: me.id, createdAt: now, duplicateCount: 0, live: true,
       ...(this.testBuild || input.test === true ? { test: true } : {}),
     }, me.id, now);
@@ -676,7 +684,7 @@ export class CoreStore implements DataStore {
     if (!zone) throw new DataError('outside_area', 'Outside Williamsburg and Greenpoint');
     const photo = await this.cleanPhoto('before', input.photo, point, { tagId: id, byCrew: true });
     const { tag: draft, event } = reportTag({
-      id, point, h3: h3For(point), zoneId: zone.id, status: 'reported', reporterId: me.id, createdAt: now, checkedAt: now,
+      id, point, h3: await cellFor(point), zoneId: zone.id, status: 'reported', reporterId: me.id, createdAt: now, checkedAt: now,
       duplicateCount: 0, live: true, spotNumber: number, ...(this.testBuild || input.test === true ? { test: true } : {}),
     }, me.id, now);
     const opened = transitionTag(draft, 'open', me.id, now);
@@ -1161,25 +1169,44 @@ export class CoreStore implements DataStore {
     return d;
   }
 
+  /**
+   * All that a period's figures need: the spots something happened to in it and the spots still on the street now, each
+   * with its whole history. Every other spot adds nothing, so it stays in the database.
+   */
+  private async historyFor(period: Period): Promise<{ tags: Tag[]; events: StatusEvent[] }> {
+    const [active, during] = await Promise.all([
+      this.db.tags.where('status').anyOf(...ACTIVE_TAG_STATUSES).toArray(),
+      this.db.events.where('at').between(period.from, period.to).toArray(),
+    ]);
+    const have = new Set(active.map((t) => t.id));
+    const more = [...new Set(during.filter((e) => e.subject === 'tag' && !have.has(e.subjectId)).map((e) => e.subjectId))];
+    const tags = [...active, ...await inParts(more, (ids) => this.db.tags.where('id').anyOf(...ids).toArray())].filter((t) => !isTest(t));
+    const events = await inParts(tags.map((t) => t.id), (ids) => this.db.events.where('subjectId').anyOf(...ids).toArray());
+    return { tags, events };
+  }
+
+  /** Whoever cleaned something, for the split by role. */
+  private peopleIn(events: StatusEvent[]) {
+    return inParts([...new Set(events.filter((e) => e.to === 'cleaned').map((e) => e.actorId))], (ids) => this.db.profiles.where('id').anyOf(...ids).toArray());
+  }
+
   async metrics(period: Period, filters?: MetricsFilters): Promise<Metrics> {
     await this.need(['admin']);
-    const [tags, events, zones, profiles] = await Promise.all([
-      this.db.tags.toArray(), this.db.events.toArray(), this.listZones(), this.db.profiles.toArray(),
-    ]);
+    const { tags, events } = await this.historyFor(period);
+    const [zones, profiles] = await Promise.all([this.listZones(), this.peopleIn(events)]);
     return computeMetrics({ tags, events, zones, profiles, period, now: this.now(), zoneId: filters?.zoneId });
   }
 
   async heatmap(layer: HeatmapLayer, period: Period): Promise<HeatCell[]> {
     await this.need(['admin']);
-    const [tags, events] = await Promise.all([this.db.tags.toArray(), this.db.events.toArray()]);
+    const { tags, events } = await this.historyFor(period);
     return computeHeatmap(layer, { tags, events, period });
   }
 
   async heatmapReport(layer: HeatmapLayer, period: Period): Promise<HeatmapReport> {
     await this.need(['admin']);
-    const [tags, events, zones, profiles] = await Promise.all([
-      this.db.tags.toArray(), this.db.events.toArray(), this.listZones(), this.db.profiles.toArray(),
-    ]);
+    const { tags, events } = await this.historyFor(period);
+    const [zones, profiles] = await Promise.all([this.listZones(), this.peopleIn(events)]);
     const now = this.now();
     const forZone = (zoneId?: string) => computeMetrics({ tags, events, zones, profiles, period, now, zoneId });
     return { cells: computeHeatmap(layer, { tags, events, period }), overall: forZone(), byZone: zones.map((zone) => ({ zone, m: forZone(zone.id) })) };

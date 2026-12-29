@@ -16,7 +16,7 @@ export function TermsGate({ children }: { children: ReactNode }) {
   const now = useSyncExternalStore(onConsent, state, onServer);
   if (now === 'unknown') return <main className="min-h-dvh flex-1" aria-busy="true" />;
   if (now === 'ask') return <Intro onAgree={() => writeConsent({ version: TERMS_VERSION, at: new Date().toISOString() })} />;
-  return <>{children}<KeepRecord /></>;
+  return <>{children}{!readConsent()?.saved && <KeepRecord />}</>;
 }
 
 /** Tells the server once. If that fails, the next visit tries again; nobody is held up or asked twice. */

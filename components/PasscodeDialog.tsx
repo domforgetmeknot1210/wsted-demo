@@ -37,7 +37,7 @@ export function PasscodeDialog({ store, onUnlocked, onClose }: { store: DataStor
           className="h-[50px] rounded-2xl border border-quiet bg-card px-4 text-base" />
         {error && <p id="passcode-error" role="alert" className="text-sm"><span aria-hidden="true">⚠︎ </span>{error}</p>}
         <div className="mt-1 flex gap-2.5">
-          <button type="button" onClick={onClose} className="h-[50px] flex-1 rounded-full bg-ink/10 font-semibold">Cancel</button>
+          <button type="button" onClick={() => dialog.current?.close()} className="h-[50px] flex-1 rounded-full bg-ink/10 font-semibold">Cancel</button>
           <button type="submit" disabled={busy || !value.trim()} className="h-[50px] flex-1 rounded-full bg-action font-semibold text-on-action disabled:opacity-40">{busy ? 'Checking…' : 'Open admin'}</button>
         </div>
       </form>

@@ -27,7 +27,7 @@ export function MapKey({ tests, onClose }: { tests: boolean; onClose: () => void
         ))}
       </ul>
       <p className="mb-5 text-sm text-quiet">Nearby means within a 5-minute walk of you.</p>
-      <button type="button" onClick={onClose} className={`${BTN_PRIMARY} ${FOCUS}`}>Got it</button>
+      <button type="button" onClick={() => dialog.current?.close()} className={`${BTN_PRIMARY} ${FOCUS}`}>Got it</button>
     </dialog>
   );
 }

@@ -9,7 +9,7 @@ import { PgDocDb, type PhotoFiles } from '@/lib/server/PgDocDb';
 import type { DataStore } from '@/lib/data/DataStore';
 import type { SeedData } from '@/lib/data/types';
 import { ZONES } from '@/lib/geo/williamsburg';
-import { h3For } from '@/lib/rules/geo';
+import { h3For } from '@/lib/rules/h3';
 import { needsCheck } from '@/lib/rules/checks';
 import { DataError } from '@/lib/data/errors';
 

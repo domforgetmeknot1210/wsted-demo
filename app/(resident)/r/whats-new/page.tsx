@@ -1,9 +1,12 @@
 // What changed in each version, for residents. Reads CHANGELOG.md when the app is built, so the notes are written once.
+import type { Metadata } from 'next';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Link from 'next/link';
 import { BigTitle, CARD, CloseIcon, FOCUS, ROUND, TopBar } from '@/components/resident/ui';
 import { releaseNotes } from '@/lib/releaseNotes';
+
+export const metadata: Metadata = { title: 'What’s new' };
 
 export default function WhatsNewPage() {
   const versions = releaseNotes(readFileSync(join(process.cwd(), 'CHANGELOG.md'), 'utf8'));

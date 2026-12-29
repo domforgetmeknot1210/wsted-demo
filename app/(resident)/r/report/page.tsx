@@ -6,8 +6,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { PublicTag } from '@/lib/data/types';
+import { lazyMap } from '@/components/lazyMap';
 import { RULES } from '@/lib/rules/config';
-import { PickMap } from '@/components/resident/PickMap';
 import { CameraIcon, PhotoButton } from '@/components/resident/PhotoButton';
 import { BTN_SECONDARY, BTN_PRIMARY, BigTitle, CloseIcon, DuplicateCard, ErrorNote, FOCUS, PILL, ROUND, TopBar } from '@/components/resident/ui';
 import { errorMessage, isDataError, limitMessage, lostCall, unresolvedDuplicates, withRetry } from '@/components/resident/helpers';
@@ -17,6 +17,8 @@ import type { Point } from '@/lib/data/types';
 import { nextReportAt } from '@/lib/rules/checks';
 import { requestedTagId } from '@/lib/rules/report';
 import { takeWaitingPhoto } from '@/lib/ui/pendingPhoto';
+
+const PickMap = lazyMap(() => import('@/components/resident/PickMap').then((m) => m.PickMap));
 
 const NEED_LOCATION = 'We need a location. Allow location access, or tap the map to drop a pin.';
 

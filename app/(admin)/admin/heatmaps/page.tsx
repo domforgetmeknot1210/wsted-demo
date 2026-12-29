@@ -2,9 +2,9 @@
 // A3 heat maps, A4 metrics per zone, A8 export. Cells and metrics come from store.heatmapReport(); nothing is computed here.
 import { useCallback, useEffect, useState } from 'react';
 import { cellToLatLng } from 'h3-js';
-import { HeatMap } from '@/components/admin/HeatMap';
 import { COMMON_ERRORS, csvFilename, csvFilenameRange, errorText, fmtMin, HEAT_COLOR, heatRange, pct, periodFor, periodFromDates, PERIODS, type PeriodKey } from '@/components/admin/helpers';
 import { BigTitle, CARD, FOCUS, NAV_SPACE } from '@/components/resident/ui';
+import { lazyMap } from '@/components/lazyMap';
 import { useStore } from '@/components/useStore';
 import type { HeatCell, HeatmapLayer } from '@/lib/data/DataStore';
 import type { Zone } from '@/lib/data/types';
@@ -14,6 +14,8 @@ import { RULES } from '@/lib/rules/config';
 import { zoneBelowTarget } from '@/lib/rules/sla';
 import { SHOW_CREW } from '@/lib/ui/features';
 import { liveReload } from '@/lib/ui/liveReload';
+
+const HeatMap = lazyMap(() => import('@/components/admin/HeatMap').then((m) => m.HeatMap));
 
 const LAYERS: { key: HeatmapLayer; label: string; more: string; fmt: (v: number) => string }[] = [
   { key: 'volume', label: 'Report volume', more: 'More reports', fmt: (v) => String(Math.round(v)) },

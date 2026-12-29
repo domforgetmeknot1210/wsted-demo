@@ -111,10 +111,11 @@ export function ResidentMap({ tags, parks, user, selected, onSelect, onLocate, o
     const m = map.current;
     const at = selected && (tags.find((t) => t.id === selected)?.point ?? parks.find((p) => p.id === selected)?.point);
     if (!m || !at) return;
-    const y = m.project([at.lng, at.lat]).y, h = m.getContainer().clientHeight;
-    if (y > 80 && y < h - CARD_PX - 30) return;
+    const { x, y } = m.project([at.lng, at.lat]), { clientWidth: w, clientHeight: h } = m.getContainer();
+    const aside = x < 30 || x > w - 30; // picked from the list, it can be anywhere
+    if (!aside && y > 80 && y < h - CARD_PX - 30) return;
     follow.current = false;
-    m.panBy([0, y - (80 + h - CARD_PX) / 2], { duration: prefersReducedMotion() ? 0 : 300 });
+    m.panBy([aside ? x - w / 2 : 0, y - (80 + h - CARD_PX) / 2], { duration: prefersReducedMotion() ? 0 : 300 });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another mark is chosen, not each time the list reloads
   }, [selected]);
 

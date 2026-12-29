@@ -1,7 +1,6 @@
 // Shared build, phone side: every DataStore call goes to /api/store, where the same logic runs over Postgres.
 // Photos are cleaned (EXIF stripped, resized) on the phone before upload. Live updates arrive through
 // Supabase Realtime, so a report on one phone shows up on every other screen within a second or two.
-import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import type { Channel, ChangeMessage, DataStore } from './DataStore';
 import type { Photo, Profile, TrainingPhoto } from './types';
 import { DataError, type DataErrorCode } from './errors';
@@ -13,6 +12,7 @@ const TOPIC = 'wsted';
 const SIGNED_OUT = '-';
 /** Away for less than this, a phone normally keeps its live connection, so nothing was missed. */
 const AWAY_MS = 30_000;
+const LIB_RETRY_MS = 5_000;
 
 export interface RemoteStoreOptions {
   supabaseUrl: string;
@@ -34,7 +34,7 @@ export interface RemoteStore extends DataStore {}
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export class RemoteStore {
   private listeners = new Set<(m: ChangeMessage) => void>();
-  private realtime: RealtimeChannel | null = null;
+  private watching = false;
   private opts: RemoteStoreOptions;
 
   constructor(opts: RemoteStoreOptions) {
@@ -156,9 +156,25 @@ export class RemoteStore {
   }
 
   private connect() {
-    if (this.realtime) return;
-    const client = createClient(this.opts.supabaseUrl, this.opts.supabaseKey, { auth: { persistSession: false } });
-    this.realtime = client
+    if (this.watching) return;
+    this.watching = true;
+    void this.listen();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { this.awaySince = Date.now(); return; }
+      if (this.awaySince !== null && Date.now() - this.awaySince >= AWAY_MS) this.catchUp();
+      this.awaySince = null;
+    });
+  }
+
+  /** The live-update library is large and nothing on screen waits for it, so it loads after the screen has started. */
+  private async listen() {
+    let lib: typeof import('@supabase/supabase-js');
+    try { lib = await import('@supabase/supabase-js'); } catch {
+      this.dropped = true; // no signal: once it does connect, the screens catch up
+      setTimeout(() => { void this.listen(); }, LIB_RETRY_MS);
+      return;
+    }
+    lib.createClient(this.opts.supabaseUrl, this.opts.supabaseKey, { auth: { persistSession: false } })
       .channel(TOPIC, { config: { private: true } }) // only the server can send on it
       .on('broadcast', { event: 'change' }, ({ payload }) => this.soon(payload as ChangeMessage))
       .subscribe((status) => {
@@ -166,11 +182,6 @@ export class RemoteStore {
         if (this.dropped) this.catchUp();
         this.dropped = false;
       });
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { this.awaySince = Date.now(); return; }
-      if (this.awaySince !== null && Date.now() - this.awaySince >= AWAY_MS) this.catchUp();
-      this.awaySince = null;
-    });
   }
 
   // A sleeping phone or a lost signal misses live updates, and nobody sends them again.

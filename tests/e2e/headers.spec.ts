@@ -23,7 +23,7 @@ test('camera, location, map and photo preview still work', async ({ context, pag
   page.on('response', (r) => { if (r.url().includes('openfreemap')) styles.push(r.url()); });
   await page.goto('/r');
   await agreeToTerms(page);
-  await expect(page.getByLabel('Map', { exact: true }).locator('canvas').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Map of logged waste' }).locator('canvas').first()).toBeVisible();
   await expect.poll(() => styles.length).toBeGreaterThan(0);
 
   await resident.takePhoto(page, 'Log waste');
