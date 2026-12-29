@@ -42,6 +42,8 @@ export function Crew({ store }: { store: DataStore }) {
       )}
       <div className={`${CARD} flex flex-col p-[18px]`}>
         {problem && <p role="alert" className="pb-3 text-sm">Problem: {problem}</p>}
+        {!list && !problem && <p role="status" className="pb-3 text-sm text-quiet">Loading…</p>}
+        {list?.length === 0 && <p className="pb-3 text-sm text-quiet">Nobody yet. Add someone to get their code.</p>}
         <ul>
           {list?.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-2 border-b border-rule pb-3 mb-3">
