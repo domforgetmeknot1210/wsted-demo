@@ -42,6 +42,9 @@ it('says whether a spot is worth sending', () => {
   for (const r of [{ size: 'large', cleaning: 'easy' }, { size: 'small', cleaning: 'tricky' }, { size: 'small', cleaning: 'hard' }] as const) expect(worthSending(r, 1).yes).toBe(true);
   expect(worthSending({ size: 'small' }, 1)).toEqual({ yes: false, why: 'Nobody has rated this one yet.' });
 });
+it('never suggests 311 at a building we clean, however bad or frequent, because its owner could be fined', () => {
+  for (const reports of [1, 9]) expect(worthSending({ size: 'large', cleaning: 'hard', buildingId: 'b1' }, reports)).toMatchObject({ yes: false, why: expect.stringContaining('fined') });
+});
 
 describe('the write-up', () => {
   it('names the first thing that is missing', () => {

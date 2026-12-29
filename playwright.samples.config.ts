@@ -11,5 +11,5 @@ export default defineConfig({
   testDir: 'tests/e2e/samples',
   testIgnore: [],
   use: { ...devices['Pixel 7'], baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure' },
-  webServer: { ...server, command: `pnpm build && pnpm start -p ${PORT}`, url: `http://localhost:${PORT}`, timeout: 240_000, env: { ...server.env, NEXT_PUBLIC_PHOTO_CHECK: 'samples' } },
+  webServer: { ...server, command: `pnpm build && pnpm start -p ${PORT}`, url: `http://localhost:${PORT}`, timeout: 240_000, env: { ...server.env, NEXT_PUBLIC_PHOTO_CHECK: 'samples', NEXT_PUBLIC_BUILDINGS: 'true' } },
 });

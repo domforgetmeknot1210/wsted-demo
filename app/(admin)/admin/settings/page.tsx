@@ -1,6 +1,9 @@
 'use client';
 // A6: overdue threshold per zone, in hours. Drawing zones is out of scope for the demo.
 import { useCallback, useEffect, useState } from 'react';
+import { Crew } from '@/components/admin/Crew';
+import { CREW_MODE, SHOW_BUILDINGS } from '@/lib/ui/features';
+import { Buildings } from '@/components/admin/Buildings';
 import { BigTitle, CARD, FOCUS, NAV_SPACE } from '@/components/resident/ui';
 import { useStore } from '@/components/useStore';
 import type { DataStore } from '@/lib/data/DataStore';
@@ -80,6 +83,8 @@ export default function SettingsPage() {
       <ul className="flex flex-col gap-3">
         {store && zones.map((z) => <ZoneRow key={`${z.id}:${z.overdueMinutes}`} zone={z} store={store} />)}
       </ul>
+      {store && CREW_MODE && <Crew store={store} />}
+      {store && SHOW_BUILDINGS && <Buildings store={store} />}
     </main>
   );
 }

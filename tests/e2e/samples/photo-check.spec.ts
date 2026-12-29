@@ -60,7 +60,7 @@ test('suggests, lets the admin overrule, and drafts a 311 request', async ({ con
   await press(page, 'I filed it, no number yet');
   await expect(onScreen(page, 'With 311')).toBeVisible();
   await expect(onScreen(page, 'No number saved yet')).toBeVisible();
-  await press(page, 'Add number'); await press(page, 'Use a sample number'); await press(page, 'Save number');
+  await press(page, 'Add 311 number'); await press(page, 'Use a sample number'); await press(page, 'Save number');
   await expect(onScreen(page, 'Number 311-00000002')).toBeVisible();
   await page.reload();
   await admin.tab(page, 'On the street').click();
@@ -81,6 +81,31 @@ test('says when it can’t tell, and then the admin has to pick', async ({ page 
   await skipTo(/too blurry to tell/);
   await skipTo(/There’s a license plate in this photo\. Don’t share it\./);
   await skipTo(/^No photo check$/);
+});
+
+test('a spot at a building we clean is not suggested for 311', async ({ page }) => {
+  await admin.more(page);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  const buildings = page.getByRole('region', { name: 'Buildings' });
+  await buildings.getByRole('textbox').last().fill('Sample House');
+  await buildings.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(buildings.getByRole('button', { name: 'Rename' })).toBeVisible();
+  await admin.goTo(page, 'Spots');
+
+  // Tricky to clean, so it would be suggested if it weren't at a building.
+  await picked(page, 'Tricky');
+  await press(page, 'Number or building');
+  await page.getByLabel('Building', { exact: true }).selectOption({ label: 'Sample House' });
+  const before = await left(page);
+  await press(page, 'Approve'); await expect.poll(() => left(page)).toBe(before - 1);
+  await expect(onScreen(page, /^Photo check:/)).toBeVisible();
+  await page.waitForTimeout(500); // the note would come up a moment later
+  await expect(page.getByRole('button', { name: 'Draft 311' })).toHaveCount(0);
+
+  await admin.tab(page, 'On the street').click();
+  await press(page, /Sample House/);
+  await expect(onScreen(page, /at a building we clean\. A 311 request could get its owner fined/)).toBeVisible();
+  await expect(onScreen(page, 'Worth a 311 request')).toHaveCount(0);
 });
 
 test('the map and the resident’s own list say nothing about 311', async ({ page }) => {

@@ -28,13 +28,13 @@ describe('tag transitions', () => {
 
   it('lets an admin close any active tag, and nothing that is already closed', () => {
     for (const from of ['open', 'overdue', 'assigned', 'on_site'] as const) {
-      expect(canTransitionTag(from, 'cleaned', true)).toBe(true);
-      expect(canTransitionTag(from, 'rejected', true)).toBe(true);
+      expect(canTransitionTag(from, 'cleaned', 'admin')).toBe(true);
+      expect(canTransitionTag(from, 'rejected', 'admin')).toBe(true);
       expect(canTransitionTag(from, 'rejected')).toBe(false);
     }
     for (const from of ['cleaned', 'rejected', 'not_cleanable'] as const) {
-      expect(canTransitionTag(from, 'cleaned', true)).toBe(false);
-      expect(canTransitionTag(from, 'rejected', true)).toBe(false);
+      expect(canTransitionTag(from, 'cleaned', 'admin')).toBe(false);
+      expect(canTransitionTag(from, 'rejected', 'admin')).toBe(false);
     }
   });
 
@@ -72,4 +72,11 @@ describe('drop-off transitions', () => {
     expect(dropoff.lastServicedAt).toBe('2026-12-07T12:00:00.000Z');
     expect(event.to).toBe('available');
   });
+});
+
+it('a crew member goes straight from open to cleaned or not cleanable, and nowhere else', () => {
+  for (const from of ['open', 'overdue'] as const) for (const to of ['cleaned', 'not_cleanable'] as const) expect(canTransitionTag(from, to, 'crew')).toBe(true);
+  expect(canTransitionTag('open', 'rejected', 'crew')).toBe(false);
+  expect(canTransitionTag('reported', 'cleaned', 'crew')).toBe(false);
+  expect(canTransitionTag('cleaned', 'open', 'crew')).toBe(false);
 });

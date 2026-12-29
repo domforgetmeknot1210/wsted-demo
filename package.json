@@ -1,6 +1,6 @@
 {
   "name": "wsted-demo",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "scripts": {
     "dev": "node scripts/copy-maplibre-worker.mjs && next dev",
@@ -14,6 +14,7 @@
     "e2e": "playwright test",
     "e2e:samples": "playwright test -c playwright.samples.config.ts",
     "e2e:shared": "playwright test -c playwright.shared.config.ts",
+    "e2e:crew": "playwright test -c playwright.crew.config.ts",
     "test:pg": "WSTED_TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres vitest run --no-file-parallelism tests/data",
     "db:migrate": "node scripts/migrate.mjs"
   },

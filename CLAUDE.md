@@ -15,6 +15,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - All business rules live in `lib/rules/` (dedupe, distance, state machine, cleanup times, metrics) as pure functions with unit tests. Defaults come from `lib/rules/config.ts`, never hard-coded in screens.
 - Tag and drop-off status changes go through `lib/rules/stateMachine.ts`. Every change writes an `events` row. Metrics read events only.
 - In the shared build, phones never write to the database: they call `app/api/store`, which runs the rules (distance checks, status transitions) on the server. Tables have row level security on with no policies, so a modified client cannot skip a rule. A call only parked screens use belongs in `PARKED_METHODS` (`lib/data/wire.ts`).
+- The cleaning service is behind two switches in `lib/ui/features.ts`, both off: `CREW_MODE` (`/crew`, Settings > Crew) and `SHOW_BUILDINGS` (building labels, the monthly report). The server refuses their calls while they are off (`CREW_MODE_METHODS`, `BUILDING_METHODS`). Test them with `pnpm e2e:crew`.
 - Raw photos never appear in public views (resident map, community counter). Strip EXIF on the client before upload.
 
 ## Rule defaults (lib/rules/config.ts)
@@ -33,6 +34,8 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | Waste levels on the resident map | spots within 400 m (a 5-minute walk): 0 clear, 1 to 3 mostly clean, 4 to 9 watch your step, 10 or more heavy |
 | Test spots | off everyone's map until an admin turns them on (Admin, More); never counted; a phone always sees its own |
 | Report rate limit | 10 per hour from one phone; 60 per hour from one network address |
+| Chalk numbers | 1 to 9999, counting up; one number is never on two spots still on the street |
+| Crew logging | no 10 an hour limit; a safety stop at 100 an hour for each person |
 | Feedback limit | 5 comments an hour from one phone |
 | Photo check: small or medium (samples build only) | small up to 8 inches at its widest (proposed, not settled) |
 | Repeat spot for a 311 draft (samples build only) | 3 reports within 25 m in 14 days (proposed, not settled) |
@@ -46,7 +49,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - Instrument Sans for all text, with tabular figures for times and counts in tables.
 - On the resident and admin maps (`lib/ui/spots.ts`): waste is a black dot that grows with the admin's size rating, a spot rated hard to clean is a white disc with a black ring and a `!`, a cleaned one is the WB monogram in black on a yellow disc (never recolour the monogram), a test is a dashed grey ring, a drop-off is a square. The key opens from the `?`.
 - Touch targets at least 44 px. Text contrast WCAG AA. Status never shown by color alone.
-- The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits top left on the main screens.
+- The full WSTED mark ("by WB" included) is approved for the app (Dom, Dec 14): it sits top left on the main screens. The app icon and browser tab icon are the same mark in white on black.
 
 ## Working style
 

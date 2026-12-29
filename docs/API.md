@@ -51,6 +51,16 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `listPhotos({ tagId \| dropoffId })` | Admin, crew | Before, after and service photos; never for public views | `forbidden` | A5, C4, C5 |
 | `moderate(tagId, decision, reason?, rating?)` | Admin | Reported to Open or Rejected. Approve can save `{ size, cleaning }`: small, medium or large, and easy, tricky or hard | | A5 |
 | `markTest(tagId, test)` | Admin | Marks a spot as a test, or as real again | `bad_transition`, `forbidden` | |
+| `markCleaned(tagId, after?)` | Admin | Any spot on the street to Cleaned, with an optional after photo `{ photo, point? }` | `bad_transition`, `bad_photo`, `forbidden` | |
+| `labelSpot(tagId, { spotNumber?, buildingId? })` | Admin | The chalk number and the building on a spot; null clears one. Never sent to residents | `number_taken`, `bad_label`, `not_found` | |
+| `listBuildings()`, `saveBuilding({ id?, name })` | Admin, while `SHOW_BUILDINGS` is on | The buildings the team cleans for | `conflict`, `bad_label` | |
+| `getBuildingReport(buildingId, month)` | Admin, while `SHOW_BUILDINGS` is on | One building in one New York month, from events. Real spots only | `not_found` | |
+| `enterCrewCode(code)`, `getCrewMember()`, `leaveCrew()` | All, while `CREW_MODE` is on | A crew member's own sign-in on this phone | `passcode_wrong`, `rate_limited` | C4 |
+| `getCrewNumber()` | Crew | The next chalk number, held for this person until used | `forbidden` | C4 |
+| `logSpot({ photo, point, spotNumber, requestId?, test? })` | Crew | A spot that needs no approval: Reported, then Open. The same `requestId` returns the first | `number_taken`, `outside_area`, `bad_photo`, `rate_limited` | C4 |
+| `listCrewSpots()`, `cleanSpot(tagId, { photo, point, spotNumber?, locationWrong? })` | Crew | Every spot on the street; 25 m check, after photo, to Cleaned. A resident's spot gets its number here | `too_far`, `bad_transition`, `number_taken` | C5 |
+| `closeSpot(tagId, reason)` | Crew | To Not cleanable: gone, or out of reach | `bad_transition` | C6 |
+| `listCrew()`, `addCrew(name)`, `renewCrewCode(id)`, `removeCrew(id)` | Admin, while `CREW_MODE` is on | Who is on the crew. A code is shown once; only its hash is kept | `conflict`, `bad_label`, `not_found` | |
 | `checkPhoto(tagId)` | Admin | Suggests a rating from the report's photo and flags a person or a license plate. Saves nothing; null when no check is set up, there is no photo or the answer is unusable. Samples build only | `forbidden` | |
 | `getCityFacts(tagId)` | Admin | What a 311 draft starts from: when the same place (25 m) was reported in the last 14 days, and a guess at the address. Samples build only | `forbidden` | |
 | `saveCityRequest(tagId, { kind, number? } \| null)` | Admin | Notes that an admin filed the spot on 311 by hand, or takes that back. Sends nothing. Refused for a test, except in the samples build. Residents and crew never see it | `bad_city_request`, `bad_transition`, `forbidden` | |
@@ -73,6 +83,10 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 `app/api/store` checks every call. Methods in `PUBLIC_METHODS` (`lib/data/wire.ts`) are open to any phone; all others answer `passcode_required` until the phone has entered the team passcode, before the database is touched. A new method is closed until it is added to that list. The passcode is `WSTED_TEAM_PASSCODE` on the server; if it is not set, nobody gets in. A correct passcode sets a signed cookie for that phone, valid for 4 hours or until the passcode changes. Ten wrong tries from one network address in 15 minutes pause further tries. Role checks in `CoreStore` still apply on top.
 
 While the crew side is parked (`NEXT_PUBLIC_SHOW_CREW` not `true`), the calls in `PARKED_METHODS` answer `forbidden` to everyone, and the passcode opens the admin account only. The admin account does not depend on demo mode.
+
+## Crew sign-in (shared build)
+
+Each crew member has a code of their own. `enterCrewCode` checks it on the server and sets a signed cookie for that phone, valid for 30 days or until an admin removes the person or makes a new code. It opens `CREW_METHODS` only, never an admin call. Wrong tries are limited like the team passcode's.
 
 ## Photo check and 311 draft (samples build only)
 

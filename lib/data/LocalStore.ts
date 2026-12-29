@@ -1,7 +1,7 @@
 // Browser build of the DataStore: IndexedDB through Dexie, live sync across tabs through BroadcastChannel.
 // No real security here: it is for building and for demos on trusted devices. The logic lives in CoreStore.
 import Dexie, { type Table } from 'dexie';
-import type { AppNotification, Dropoff, DropoffLog, Feedback, MapSettings, Photo, Profile, SeedData, StatusEvent, Tag, Zone } from './types';
+import type { AppNotification, Dropoff, DropoffLog, Feedback, Photo, Profile, SeedData, SettingsRow, StatusEvent, Tag, Zone } from './types';
 import type { ChangeMessage } from './DataStore';
 import type { DocDb } from './docdb';
 import { CoreStore, type CoreDeps } from './CoreStore';
@@ -16,7 +16,7 @@ export class WstedDB extends Dexie {
   photos!: Table<Photo, string>;
   notifications!: Table<AppNotification, string>;
   feedback!: Table<Feedback, string>;
-  settings!: Table<MapSettings, string>;
+  settings!: Table<SettingsRow, string>;
 
   constructor(name: string) {
     super(name);
@@ -33,6 +33,7 @@ export class WstedDB extends Dexie {
     this.version(2).stores({ feedback: 'id, userId, at' });
     this.version(3).stores({ settings: 'id' });
     this.version(4).stores({ tags: 'id, status, zoneId, reporterId, assigneeId, createdAt, cleanedAt, h3' });
+    this.version(5).stores({ tags: 'id, status, zoneId, reporterId, assigneeId, createdAt, cleanedAt, h3, buildingId' });
   }
 }
 

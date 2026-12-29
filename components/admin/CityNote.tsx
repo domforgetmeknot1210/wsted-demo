@@ -31,7 +31,7 @@ export function CityNote({ store, tag, onDraft, onNumber, onUndo, busy }: {
         <p className="text-sm">{sent.number ? `Number ${sent.number}` : 'No number saved yet'}</p>
         <p className="text-sm text-quiet">{CITY_KINDS[sent.kind].label}. Filed {cityTime(sent.sentAt)}.</p>
         <div className="flex gap-5">
-          <button type="button" disabled={busy} onClick={onNumber} className={LINK}>{sent.number ? 'Change number' : 'Add number'}</button>
+          <button type="button" disabled={busy} onClick={onNumber} className={LINK}>{sent.number ? 'Change 311 number' : 'Add 311 number'}</button>
           <button type="button" disabled={busy} onClick={onUndo} className={LINK}>It wasn’t filed</button>
         </div>
       </div>

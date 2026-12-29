@@ -8,6 +8,10 @@ export type DataErrorCode =
   | 'forbidden'
   | 'conflict'
   | 'bad_photo'
+  /** A spot number or building name that can't be used. */
+  | 'bad_label'
+  /** Another spot at the same building, still on the street, has this number. */
+  | 'number_taken'
   /** Feedback with no category or no words. */
   | 'bad_feedback'
   /** A 311 request with no known type, or a number that isn't a 311 number. */

@@ -1,0 +1,189 @@
+// 1.3: one person logs five spots, a second cleans them from another phone, each with both photos and both names.
+// Then 1.4 and 1.5: a building's label, its filter and its report.
+import { expect, test, type Page } from '@playwright/test';
+import { admin, agreeToTerms, CORNER, onScreen, PHOTO, resident, stubMap, watchHeaders } from '../browser';
+
+test.use({ permissions: ['geolocation'], geolocation: CORNER });
+
+const shot = (page: Page, name: string) => (process.env.WSTED_SHOTS ? page.screenshot({ path: `${process.env.WSTED_SHOTS}/${name}.png` }) : undefined);
+const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name }).filter({ visible: true }).click();
+const camera = (page: Page, name: string) => page.locator('label', { hasText: name }).filter({ visible: true }).locator('input[type=file]');
+const mode = (page: Page, name: 'Log' | 'Clean') => page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: new RegExp(`^${name}`) });
+const list = (page: Page) => page.getByRole('region', { name: 'Clean', exact: true }).getByRole('listitem');
+
+async function openAdmin(page: Page) {
+  await page.goto('/r');
+  await agreeToTerms(page);
+  await admin.open(page);
+  await page.waitForURL('**/admin');
+}
+async function openSettings(page: Page) {
+  await admin.more(page);
+  await page.getByRole('link', { name: 'Settings' }).click();
+}
+/** Adds someone in Settings and gives back their code. */
+async function addCrew(page: Page, name: string) {
+  const crew = page.getByRole('region', { name: 'Crew' });
+  await crew.getByLabel('Add someone').fill(name);
+  await crew.getByRole('button', { name: 'Add', exact: true }).click();
+  const card = crew.getByRole('status').filter({ hasText: `${name}’s code` });
+  await expect(card).toBeVisible();
+  return (await card.textContent())!.match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}/)![0];
+}
+async function signIn(page: Page, code: string) {
+  await page.goto('/crew');
+  await page.getByLabel('Your code').fill(code.toLowerCase());
+  await press(page, 'Sign in');
+  await expect(mode(page, 'Log')).toBeVisible();
+}
+
+test('one person logs five spots and another cleans them', async ({ context }) => {
+  await stubMap(context);
+  const headers = await watchHeaders(context);
+  // Each page keeps its own sign-in, so these are three phones that share one database.
+  const [a, ana, ben] = [await context.newPage(), await context.newPage(), await context.newPage()];
+  await openAdmin(a);
+  await openSettings(a);
+  const anaCode = await addCrew(a, 'Ana');
+  await shot(a, 'settings-crew');
+  const benCode = await addCrew(a, 'Ben');
+
+  await test.step('a wrong code opens nothing', async () => {
+    await ana.goto('/crew');
+    await ana.getByLabel('Your code').fill('AAAA-BBBB-CCCC');
+    await press(ana, 'Sign in');
+    await expect(onScreen(ana, /That code is not right/)).toBeVisible();
+    await shot(ana, 'crew-code');
+  });
+
+  await test.step('Ana logs five', async () => {
+    await signIn(ana, anaCode);
+    for (const n of [1, 2, 3, 4, 5]) {
+      await expect(ana.getByRole('region', { name: 'Log', exact: true })).toContainText(`Next number${n}`);
+      if (n === 1) await shot(ana, 'crew-log');
+      await camera(ana, 'Take photo').setInputFiles(PHOTO);
+      await expect(onScreen(ana, new RegExp(`Number ${n} logged`))).toBeVisible();
+    }
+    await shot(ana, 'crew-logged');
+    // All five are at one corner, so their marks sit on one another, not in a column.
+    const marks = await ana.getByRole('button', { name: /^Spot number/ }).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(marks).toHaveLength(5);
+    expect(new Set(marks).size).toBe(1);
+  });
+
+  await test.step('Ben cleans them from another phone', async () => {
+    await signIn(ben, benCode);
+    await mode(ben, 'Clean').click();
+    await expect(list(ben)).toHaveCount(5);
+    await expect(list(ben).first()).toContainText('by Ana');
+    await shot(ben, 'crew-clean-list');
+    for (const left of [4, 3, 2, 1, 0]) {
+      await list(ben).first().getByRole('button').click();
+      await expect(ben.getByAltText(/Before photo/).filter({ visible: true })).toBeVisible();
+      if (left === 4) await shot(ben, 'crew-clean-spot');
+      await camera(ben, 'Take after photo').setInputFiles(PHOTO);
+      await expect(onScreen(ben, /Marked cleaned/)).toBeVisible();
+      await expect(list(ben)).toHaveCount(left);
+    }
+    await shot(ben, 'crew-clean-done');
+    await ben.reload();
+    await expect(mode(ben, 'Clean')).toHaveAttribute('aria-pressed', 'true'); // opens where it was left
+  });
+
+  await test.step('Ana is removed, and her phone asks for a code', async () => {
+    await a.getByRole('button', { name: 'Remove Ana' }).click();
+    await a.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(a.getByRole('button', { name: 'Remove Ana' })).toHaveCount(0);
+    await ana.reload();
+    await expect(ana.getByLabel('Your code')).toBeVisible();
+  });
+  headers.expectNothingBlocked();
+});
+
+test('a neighbor’s spot: too far away, then cleaned with a new number', async ({ context }) => {
+  await stubMap(context);
+  const [a, r, ben] = [await context.newPage(), await context.newPage(), await context.newPage()];
+  await openAdmin(a);
+  await openSettings(a);
+  const code = await addCrew(a, 'Ben');
+  await r.goto('/r');
+  await resident.takePhoto(r, 'Log waste');
+  await resident.placeFound(r);
+  await resident.send(r);
+  await expect(r.getByRole('heading', { name: 'Spot logged' })).toBeVisible();
+
+  await signIn(ben, code);
+  await mode(ben, 'Clean').click();
+  await expect(list(ben).first()).toContainText('by a neighbor');
+  await list(ben).first().getByRole('button').click();
+  await expect(onScreen(ben, /number 1/)).toBeVisible();
+  await context.setGeolocation({ ...CORNER, latitude: CORNER.latitude - 0.001 });
+  await camera(ben, 'Take after photo').setInputFiles(PHOTO);
+  await expect(onScreen(ben, /Is this the right number/)).toBeVisible();
+  await shot(ben, 'crew-too-far');
+  await context.setGeolocation(CORNER);
+  await expect(async () => { // the phone may hand out its last place for a few seconds
+    if (await list(ben).count() === 0 && await onScreen(ben, /Marked cleaned/).count()) return;
+    await press(ben, 'Try again');
+    await expect(onScreen(ben, /Marked cleaned/)).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+});
+
+test('a spot that is gone comes off the list', async ({ context }) => {
+  await stubMap(context);
+  const [a, ana] = [await context.newPage(), await context.newPage()];
+  await openAdmin(a);
+  await openSettings(a);
+  await signIn(ana, await addCrew(a, 'Ana'));
+  await camera(ana, 'Take photo').setInputFiles(PHOTO);
+  await expect(onScreen(ana, /Number 1 logged/)).toBeVisible();
+  await mode(ana, 'Clean').click();
+  await list(ana).first().getByRole('button').click();
+  await press(ana, 'It’s gone');
+  await ana.getByRole('dialog').getByRole('button', { name: 'It’s gone' }).click();
+  await expect(onScreen(ana, 'Nothing to clean')).toBeVisible();
+});
+
+test('a building: its label, its spots and its report', async ({ context }) => {
+  await stubMap(context);
+  const [a, ana] = [await context.newPage(), await context.newPage()];
+  await openAdmin(a);
+  await openSettings(a);
+  const code = await addCrew(a, 'Ana');
+  const buildings = a.getByRole('region', { name: 'Buildings' });
+  await buildings.getByRole('textbox').last().fill('Sample House');
+  await buildings.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(buildings.getByRole('button', { name: 'Rename' })).toBeVisible();
+  await signIn(ana, code);
+  await camera(ana, 'Take photo').setInputFiles(PHOTO);
+  await expect(onScreen(ana, /Number 1 logged/)).toBeVisible();
+
+  await admin.goTo(a, 'Spots');
+  await admin.tab(a, 'On the street').click();
+  await press(a, /^Number 1/);
+  await a.getByLabel('Building', { exact: true }).selectOption({ label: 'Sample House' });
+  await shot(a, 'admin-label');
+  await press(a, 'Save labels');
+  await expect(onScreen(a, 'Number 1, Sample House')).toBeVisible();
+  await a.getByLabel('Show spots at').selectOption({ label: 'No building' });
+  await expect(onScreen(a, 'Nothing on the street here.')).toBeVisible();
+  await a.getByLabel('Show spots at').selectOption({ label: 'Sample House' });
+  await expect(admin.spots(a)).toHaveCount(1);
+  await camera(a, 'Take after photo').setInputFiles(PHOTO);
+  await expect(a.getByAltText('Your after photo')).toBeVisible();
+  await shot(a, 'admin-after');
+  await admin.press(a, 'Cleaned up');
+  await expect(admin.spots(a)).toHaveCount(0);
+
+  await admin.more(a);
+  await a.getByRole('link', { name: 'Building report' }).click();
+  await expect(a.getByRole('heading', { name: 'Sample House' })).toBeVisible();
+  await expect(onScreen(a, 'taken for 1 of 1 cleaned spot')).toBeVisible();
+  await expect(a.getByAltText('Number 1, before')).toBeVisible();
+  await expect(a.getByAltText('Number 1, after')).toBeVisible();
+  await shot(a, 'report');
+  if (process.env.WSTED_SHOTS) {
+    await a.setViewportSize({ width: 1280, height: 860 }); await shot(a, 'report-wide');
+    await a.emulateMedia({ media: 'print' }); await shot(a, 'report-print');
+  }
+});

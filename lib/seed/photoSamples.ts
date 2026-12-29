@@ -68,7 +68,7 @@ export function photoSamples(now: string): { tags: Tag[]; events: StatusEvent[] 
     (s.before ?? []).forEach((days, i) => {
       let t = report(`${sampleTagId(s.id)}-before-${i + 1}`, s, ago(days * 24), (i + 1) * 0.00003); // a few metres apart
       for (const [to, hours] of [['open', 1], ['cleaned', 4]] as const) {
-        const moved = transitionTag(t, to, DEMO_ACCOUNTS.admin, ago(days * 24 - hours), undefined, true);
+        const moved = transitionTag(t, to, DEMO_ACCOUNTS.admin, ago(days * 24 - hours), undefined, 'admin');
         t = moved.tag; events.push(moved.event);
       }
       tags.push(t);

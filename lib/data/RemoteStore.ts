@@ -112,6 +112,19 @@ export class RemoteStore {
     this.deliver({ channel: 'session' });
   }
 
+  async enterCrewCode(code: string): Promise<Profile> {
+    const p = await this.call<Profile>('enterCrewCode', [code]);
+    this.actor = p.id;
+    this.deliver({ channel: 'session', id: p.id });
+    return p;
+  }
+
+  async leaveCrew(): Promise<void> {
+    await this.call<void>('leaveCrew', []);
+    this.actor = null;
+    this.deliver({ channel: 'session' });
+  }
+
   // ---------- photos come back as links; screens get Blobs as before ----------
 
   async listPhotos(ref: { tagId?: string; dropoffId?: string }): Promise<Photo[]> {

@@ -423,9 +423,9 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect(seen).toMatchObject({ size: 'large', steerClear: true, test: false });
     expect(Object.keys(seen)).not.toContain('reporterId');
     const [head, ...rows] = (await store.exportCsv({ from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' })).split('\n');
-    expect(head).toMatch(/,size,cleaning,test$/);
-    expect(rows.find((r) => r.includes(t.id))).toMatch(/,large,hard,no$/);
-    expect(rows.find((r) => r.includes(',old,'))).toMatch(/,yes$/);
+    expect(head).toMatch(/,size,cleaning,test,spot_number,building$/);
+    expect(rows.find((r) => r.includes(t.id))).toMatch(/,large,hard,no,,$/);
+    expect(rows.find((r) => r.includes(',old,'))).toMatch(/,yes,,$/);
     for (const r of rows) expect(r.split(',')).toHaveLength(head.split(',').length);
   });
 
@@ -604,6 +604,14 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
       await store.saveCityRequest(t.id, { kind: 'owner', number: '12345678' });
       await store.signInAs('newbie');
       const seen = [await store.getTag(t.id), await store.listMyReports(), await store.listPublicMap(), await store.checkDuplicate(P)];
+      expect(JSON.stringify(seen)).not.toMatch(/cityRequest|311-/);
+    });
+    it('is never shown to the crew', async () => {
+      const t = await checked();
+      await store.saveCityRequest(t.id, { kind: 'owner', number: '12345678' });
+      await store.enterCrewCode((await store.addCrew('Ana')).code);
+      const seen = [await store.getTag(t.id), await store.listCrewSpots()];
+      expect(seen[1]).toHaveLength(1);
       expect(JSON.stringify(seen)).not.toMatch(/cityRequest|311-/);
     });
     it('starts from the reports at the same place, two weeks back', async () => {

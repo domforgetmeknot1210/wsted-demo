@@ -43,7 +43,9 @@ export function reportsHere(spot: Tag, tags: Tag[], now: string): string[] {
 }
 
 /** Whether a spot is worth a 311 request, from what the admin confirmed, and why in one sentence. */
-export function worthSending(rating: Partial<TagRating>, reports: number): { yes: boolean; why: string } {
+export function worthSending(rating: Partial<TagRating> & Pick<Tag, 'buildingId'>, reports: number): { yes: boolean; why: string } {
+  // The city can fine an owner for waste outside their building, even one who hired us to clean it.
+  if (rating.buildingId) return { yes: false, why: 'This is at a building we clean. A 311 request could get its owner fined.' };
   if (isRepeat(reports)) return { yes: true, why: `${reports} reports here in ${RULES.cityRepeatDays} days, so it keeps happening.` };
   if (rating.size === 'large' || rating.cleaning === 'tricky' || rating.cleaning === 'hard') return { yes: true, why: 'It needs more than a bag, so a passer-by is unlikely to clear it.' };
   if (!rating.size || !rating.cleaning) return { yes: false, why: 'Nobody has rated this one yet.' };
