@@ -60,4 +60,5 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - Run `pnpm lint && pnpm test` before every commit; run `pnpm e2e` (the demo script) before every checkpoint.
 - Seed data is generated, never hand-edited: change `lib/seed/` and regenerate.
 - Every PR that changes what people see or do adds its line to the version marked "not live yet" at the top of `CHANGELOG.md` (New, Improved, Fixed or For admins). If there is none, start the next version there and in `package.json`. Plain words, no security details.
-- After a version goes live: date it in `CHANGELOG.md` and add a GitHub release with the same notes, tagged `v1.1.0` style on the live commit. Dom approves the notes first.
+- The date posts the release. The last PR of a version swaps "not live yet" for the date in `CHANGELOG.md` and quotes that version's notes in its description, so Dom reads them before merging. Once Vercel has it live, `.github/workflows/release.yml` adds the GitHub release and its tag (`v1.1.0` style). Never date a version that has more PRs to come.
+- Keep changes to `.github/workflows/` out of a version's own PRs and merge them after its release is posted: GitHub won't let a workflow tag a commit whose workflow files differ from main's.
