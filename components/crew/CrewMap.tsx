@@ -5,12 +5,13 @@ import { AttributionControl, Map as MapLibreMap, Marker, setWorkerUrl } from 'ma
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { CrewSpot, Point } from '@/lib/data/types';
 import { inNeighborhood, MAP_LIMITS, NEIGHBORHOOD_VIEW } from '@/lib/geo/neighborhood';
+import { SHOW_BUILDINGS } from '@/lib/ui/features';
 import { MAP_STYLE, MAP_WORKER_URL, prefersReducedMotion } from '@/lib/ui/map';
 
 const STREET_ZOOM = 17;
 /** What the switch and the sheet cover. */
 const SHEET = 0.62; // how far up an open spot's sheet reaches
-const COVERED = { top: 130, bottom: 330, left: 0, right: 0 };
+const COVERED = { top: SHOW_BUILDINGS ? 200 : 130, bottom: 330, left: 0, right: 0 };
 
 export function CrewMap({ spots, here, selected, onSpot, onPlace, className }: {
   spots: CrewSpot[]; here: Point | null; selected: string | null; onSpot: (id: string) => void;
@@ -85,5 +86,5 @@ export function CrewMap({ spots, here, selected, onSpot, onPlace, className }: {
     if (!placed.current && inNeighborhood({ lat, lng })) { placed.current = true; m.jumpTo({ center: [lng, lat], zoom: STREET_ZOOM }); }
   }, [lat, lng]);
 
-  return <div className={className}><div ref={el} className="h-full w-full [&_.maplibregl-ctrl-top-left]:mt-[8.5rem]" role="region" aria-label="Map of spots to clean" /></div>;
+  return <div className={className}><div ref={el} className={`h-full w-full ${SHOW_BUILDINGS ? '[&_.maplibregl-ctrl-top-left]:mt-[13rem]' : '[&_.maplibregl-ctrl-top-left]:mt-[8.5rem]'}`} role="region" aria-label="Map of spots to clean" /></div>;
 }

@@ -15,7 +15,7 @@ import { DataError } from '@/lib/data/errors';
 import type { Profile } from '@/lib/data/types';
 import { DEMO_ACCOUNTS } from '@/lib/seed/accounts';
 import { DEMO_SPOT, readDemoLocation, writeDemoLocation } from '@/lib/ui/demo';
-import { SHOW_BUILDINGS, SHOW_CREW } from '@/lib/ui/features';
+import { HANDOVER, SHOW_BUILDINGS, SHOW_CREW } from '@/lib/ui/features';
 
 const NAV: BarItem[] = [
   { id: '/admin', href: '/admin', label: 'Spots', icon: PIN_ICON },
@@ -25,6 +25,7 @@ const NAV: BarItem[] = [
 ];
 const MORE = [
   ...(SHOW_BUILDINGS ? [{ href: '/admin/report', label: 'Building report' }] : []),
+  ...(HANDOVER ? [{ href: '/admin/handover', label: 'Handover' }] : []),
   { href: '/admin/settings', label: 'Settings' },
   ...(SHOW_CREW ? [
     { href: '/admin/crew', label: 'Crew dispatch' },

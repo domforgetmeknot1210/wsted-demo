@@ -13,6 +13,7 @@ vi.mock('next/server', () => ({ after: () => {} }));
 vi.hoisted(() => {
   process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
   process.env.NEXT_PUBLIC_CREW_MODE = 'true'; process.env.NEXT_PUBLIC_BUILDINGS = 'true';
+  process.env.NEXT_PUBLIC_HANDOVER = 'true';
   process.env.NEXT_PUBLIC_SHOW_CREW = 'true'; // the crew side too; tests/data/parked.test.ts covers it switched off
   process.env.SUPABASE_URL = 'http://supabase.invalid';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only-key';
@@ -62,8 +63,10 @@ const CLOSED: Partial<Record<RemoteMethod, (ids: { tag: string; dropoff: string 
   markTest: (x) => [x.tag, true], getTestSpots: () => [], setTestSpots: () => [true],
   upsertZone: () => [{ id: 'north-side', name: 'Hacked', polygon: [], overdueMinutes: 1 }],
   listBuildings: () => [], saveBuilding: () => [{ name: 'Hacked' }], labelSpot: (x) => [x.tag, { spotNumber: 1 }], getBuildingReport: () => ['b', '2027-01'],
+  listHandovers: () => [], saveHandover: () => [{ buildingId: 'b', company: 'Hacked' }], setHandoverStatus: () => ['h', 'paid'], makeHandoverLink: () => ['h'], endHandoverLink: () => ['h'], deleteHandover: () => ['h'], getJobSheetPreview: () => ['h'],
   getCrewNumber: () => [], logSpot: () => [{ point: DEMO_SPOT, spotNumber: 1 }], listCrewSpots: () => [], cleanSpot: (x) => [x.tag, { point: DEMO_SPOT }], closeSpot: (x) => [x.tag, 'not_found'],
   listCrew: () => [], addCrew: () => ['Hacker'], renewCrewCode: () => ['c'], removeCrew: () => ['c'],
+  getCrewRounds: () => [], startRound: () => ['b'], finishRound: () => [],
   listFeedback: () => [],
   markFeedbackDone: () => ['fb-1', true],
   deleteFeedback: () => ['fb-1'],
