@@ -3,11 +3,13 @@ import dynamic from 'next/dynamic';
 import type { ComponentType } from 'react';
 
 /**
- * A map that loads after the words and buttons around it: the map library is the largest thing the app loads. If it
- * can't be fetched, only the map is missing and the rest of the screen still works.
+ * A map that loads after the words and buttons around it: the map library is the largest thing the app loads. The
+ * download starts with the page, so the map is not held up either. If it can't be fetched, only the map is missing and
+ * the rest of the screen still works.
  */
 export function lazyMap<P extends object>(load: () => Promise<ComponentType<P>>) {
-  return dynamic<P>(() => load().catch(() => NoMap), { ssr: false });
+  const early = typeof window === 'undefined' ? null : load().catch(() => null);
+  return dynamic<P>(async () => (await early) ?? load().catch(() => NoMap), { ssr: false });
 }
 
 function NoMap() {
