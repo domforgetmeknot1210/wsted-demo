@@ -109,6 +109,8 @@ export function About() {
           <div className="ml-[18px] border-t border-rule" />
           <button type="button" onClick={() => setTerms(true)} className={ROW}>Read the terms<Next /></button>
           <div className="ml-[18px] border-t border-rule" />
+          <Link href="/pilot" className={ROW}>For buildings and the City<Next /></Link>
+          <div className="ml-[18px] border-t border-rule" />
           <AdminButton store={store} className={ROW}>Team sign-in<Next /></AdminButton>
         </div>
         <a href={STUDIO} target="_blank" rel="noopener" className={`mx-auto flex min-h-11 items-center gap-2.5 text-sm ${FOCUS}`}>

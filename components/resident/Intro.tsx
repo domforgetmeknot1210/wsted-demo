@@ -3,8 +3,9 @@
 // app (checked Dec 22, again after Dom's edits that night); change the words when the app changes.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TERMS } from '@/lib/rules/terms';
+import { STUDIO } from '@/lib/ui/studio';
 
-export const STUDIO = 'https://itsthewaterboys.com';
+export { STUDIO };
 const RING = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-card';
 const BAR = `flex h-[60px] w-full shrink-0 items-center justify-center rounded-full bg-card text-lg font-semibold text-ink disabled:opacity-45 ${RING}`;
 
