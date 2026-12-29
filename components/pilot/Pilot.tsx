@@ -8,6 +8,9 @@ import { Out } from '@/components/resident/Out';
 import { BTN_PRIMARY, CARD, CloseIcon, FOCUS, ROUND, TopBar } from '@/components/resident/ui';
 import { SampleReport } from './SampleReport';
 
+// Text here is sized in rem and buttons grow with their words, so the page holds up when a phone's text is set large.
+const BUTTON = `${BTN_PRIMARY} ${FOCUS} h-auto! min-h-[58px] px-[16px]! py-3 text-center text-[min(1.125rem,7vw)]! leading-tight`;
+
 const CITY_RULES = 'https://www.nyc.gov/site/dsny/what-we-do/cleaning/animal-waste.page';
 
 const ROUND_STEPS = [
@@ -23,8 +26,8 @@ const CITY_IDEAS = [
 
 function Section({ id, title, second, className = '', children }: { id?: string; title: string; second: string; className?: string; children: ReactNode }) {
   return (
-    <section id={id} className={`${CARD} flex flex-col gap-4 p-5 leading-snug lg:p-8 ${className}`}>
-      <h2 className="text-[28px] font-bold leading-[1.05] tracking-tight">{title}<span className="block text-quiet"> {second}</span></h2>
+    <section id={id} className={`${CARD} flex min-w-0 flex-col gap-4 p-[20px] leading-snug md:p-6 lg:p-8 [&_li]:text-pretty [&_p]:text-pretty ${className}`}>
+      <h2 className="text-[clamp(1.5rem,7.2vw,1.75rem)] font-bold leading-[1.05] text-balance tracking-tight">{title}<span className="block text-quiet"> {second}</span></h2>
       {children}
     </section>
   );
@@ -32,13 +35,13 @@ function Section({ id, title, second, className = '', children }: { id?: string;
 
 export function Pilot() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-1 flex-col pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:max-w-5xl">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-1 flex-col pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-3xl lg:max-w-5xl">
       <TopBar aside={<Link href="/r/about" aria-label="Back to About" className={`${ROUND} ${FOCUS}`}><CloseIcon /></Link>} />
-      <div className="grid gap-3.5 px-5 pt-4 lg:grid-cols-2 lg:gap-5 lg:pt-10">
-        <header className="flex flex-col items-start gap-4 pb-2 lg:col-span-2 lg:gap-6 lg:pb-8">
-          <h1 className="display lg:text-[72px]!">Dog waste out front?<span className="block text-quiet"> We’ll clean it every week.</span></h1>
-          <p className="max-w-xl lg:text-xl">WSTED is starting a pilot: a weekly dog waste clean-up for apartment buildings in Williamsburg. We clear your sidewalk, tree pits and curb, and send you photos and a log. We’re looking for the first buildings to try it with.</p>
-          <a href="#contact" className={`${BTN_PRIMARY} ${FOCUS} lg:w-auto! lg:px-10`}>Ask about the pilot</a>
+      <div className="grid grid-cols-1 gap-3.5 px-[20px] pt-4 md:grid-cols-2 lg:gap-5 lg:pt-10">
+        <header className="flex flex-col items-start gap-4 pb-2 md:col-span-2 md:pb-6 lg:gap-6 lg:pb-8">
+          <h1 className="display md:text-[60px]! lg:text-[72px]!">Dog waste out front?<span className="block text-quiet"> We’ll clean it every week.</span></h1>
+          <p className="max-w-xl text-pretty lg:text-xl">WSTED is starting a pilot: a weekly dog waste clean-up for apartment buildings in Williamsburg. We clear your sidewalk, tree pits and curb, and send you photos and a log. We’re looking for the first buildings to try it with.</p>
+          <a href="#contact" className={`${BUTTON} md:w-auto! md:px-10!`}>Ask about the pilot</a>
         </header>
 
         <Section title="One round a week." second="Three things done.">
@@ -51,7 +54,7 @@ export function Pilot() {
           <p>That covers the sidewalk, tree pits and grass strips, open front yards, and the gutter up to 18 inches from the curb.</p>
           <p><Out href={CITY_RULES} className="inline-flex min-h-11 items-center">Read the City’s animal waste rules</Out></p>
         </Section>
-        <Section title="Your weekly report." second="Every spot, on record." className="lg:col-span-2">
+        <Section title="Your weekly report." second="Every spot, on record." className="md:col-span-2">
           <p className="max-w-xl">Week by week, the log also shows where waste keeps coming back, so you know which corner needs attention.</p>
           <SampleReport />
         </Section>
@@ -63,11 +66,11 @@ export function Pilot() {
         <Section title="Ask about the pilot." second="We’re starting small." id="contact" className="scroll-mt-4">
           <p>There’s one weekly price per building, and you can stop anytime. Ask us and we’ll tell you the price.</p>
           <p>Tell us where your building or area is, what your role is, and where you see the most waste.</p>
-          <a href={STUDIO} target="_blank" rel="noopener" className={`${BTN_PRIMARY} ${FOCUS} mt-auto`}>Find us at itsthewaterboys.com</a>
-          <p className="text-center text-sm">Or on Instagram, <Out href="https://www.instagram.com/itsthewaterboys" className="inline-flex min-h-11 items-center">@itsthewaterboys</Out></p>
+          <a href={STUDIO} target="_blank" rel="noopener" className={`${BUTTON} mt-auto`}>Find us at itsthewaterboys.com</a>
+          <p className="text-center text-[0.9375rem]">Or on Instagram, <Out href="https://www.instagram.com/itsthewaterboys" className="inline-flex min-h-11 items-center">@itsthewaterboys</Out></p>
         </Section>
       </div>
-      <a href={STUDIO} target="_blank" rel="noopener" className={`mx-auto mt-6 flex min-h-11 items-center gap-2.5 text-sm ${FOCUS}`}>
+      <a href={STUDIO} target="_blank" rel="noopener" className={`mx-auto mt-6 flex min-h-11 items-center gap-2.5 text-[0.9375rem] ${FOCUS}`}>
         <span aria-hidden="true" className="wb-mark h-[29px] w-[35px]" />
         <span>Made by <span className="underline underline-offset-4">the WaterBoys</span></span>
       </a>
