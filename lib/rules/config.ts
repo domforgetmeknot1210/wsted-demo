@@ -26,7 +26,10 @@ export const RULES = {
   maxBagsPerDrop: 10,
   maxBagsPerService: 100,
   /** The highest number an admin can give a spot, to match the chalk or stencil beside it. */
-  maxSpotNumber: 999,
+  maxSpotNumber: 9999,
+  crewNameMaxLength: 30,
+  /** A round can be busy, so crew have no 10 an hour limit. This one only stops a runaway phone. */
+  crewReportsPerHour: 100,
   buildingNameMaxLength: 60,
   /** Photos are deleted this long after they are sent. The terms promise about a day (lib/rules/terms.ts), so change both together. */
   photoKeepMinutes: 24 * 60,

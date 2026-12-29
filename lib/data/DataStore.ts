@@ -1,7 +1,7 @@
 // The one interface screens use for data. Frozen after Phase 1: change it only with a note in the PR.
 // Story IDs refer to the PRD; see docs/API.md for the full table.
 import type {
-  AppNotification, Bounds, Building, ClosedReason, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
+  AppNotification, Bounds, Building, ClosedReason, CrewMember, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
   SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, Zone,
 } from './types';
 import type { Metrics } from '@/lib/rules/metrics';
@@ -86,6 +86,29 @@ export interface DataStore {
   listNotifications(): Promise<AppNotification[]>;
   /** Marks the given notifications read, or all of the signed-in user's when ids is omitted. */
   markNotificationsRead(ids?: string[]): Promise<number>;
+
+  // Crew (1.3): one profile that logs and cleans, with chalk numbers. Off until NEXT_PUBLIC_CREW_MODE is on.
+  /** Checks a crew member's own code and signs them in on this phone. */
+  enterCrewCode(code: string): Promise<Profile>;
+  /** The crew member this phone is signed in as, also in a new tab. */
+  getCrewMember(): Promise<Profile | null>;
+  leaveCrew(): Promise<void>;
+  /** The number to chalk next. It stays theirs until they use it. */
+  getCrewNumber(): Promise<number>;
+  /** One photo, one number, one place: no approval, no "same one?" question. `requestId` as in createTag. */
+  logSpot(input: { photo: Blob; point: Point; spotNumber: number; requestId?: string; test?: boolean }): Promise<CrewSpot>;
+  /** Real spots still on the street, wherever they are. */
+  listCrewSpots(): Promise<CrewSpot[]>;
+  /** Straight from open to cleaned, within 25 m. `spotNumber` numbers a spot that has none. */
+  cleanSpot(tagId: string, input: { photo: Blob; point: Point; spotNumber?: number; locationWrong?: boolean }): Promise<void>;
+  /** The waste is gone, or can't be reached. */
+  closeSpot(tagId: string, reason: ClosedReason): Promise<void>;
+  /** The admin's list, under Settings. A code is shown once, when it is made. */
+  listCrew(): Promise<CrewMember[]>;
+  addCrew(name: string): Promise<{ member: CrewMember; code: string }>;
+  renewCrewCode(id: string): Promise<{ member: CrewMember; code: string }>;
+  /** Ends their sign-in. What they logged and cleaned keeps their name. */
+  removeCrew(id: string): Promise<void>;
 
   // Shared reads (permission-checked: admin, the assignee, or the reporter)
   getTag(tagId: string): Promise<Tag>;

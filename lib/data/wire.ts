@@ -11,7 +11,8 @@ export const REMOTE_METHODS: RemoteMethod[] = [
   'setShift', 'listQueue', 'assignTag', 'claimTag', 'releaseTag', 'arrive', 'confirmClean', 'closeNotCleanable',
   'serviceDropoff', 'listNotifications', 'markNotificationsRead',
   'getTag', 'listPhotos',
-  'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'markTest', 'getTestSpots', 'setTestSpots', 'listBuildings', 'saveBuilding', 'labelSpot', 'getBuildingReport', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
+  'listTags', 'listDropoffs', 'listDropoffLogs', 'listZones', 'listEvents', 'moderate', 'markCleaned', 'markStillThere', 'markTest', 'getTestSpots', 'setTestSpots', 'listBuildings', 'saveBuilding', 'labelSpot', 'getBuildingReport',
+  'enterCrewCode', 'getCrewMember', 'leaveCrew', 'getCrewNumber', 'logSpot', 'listCrewSpots', 'cleanSpot', 'closeSpot', 'listCrew', 'addCrew', 'renewCrewCode', 'removeCrew', 'listFeedback', 'markFeedbackDone', 'deleteFeedback', 'upsertZone', 'upsertDropoff',
   'setDropoffStatus', 'metrics', 'heatmap', 'heatmapReport', 'exportCsv',
   'runOverdueScan', 'runClaimExpiry', 'resetDemo', 'simulate',
 ];
@@ -25,7 +26,18 @@ export const PUBLIC_METHODS: RemoteMethod[] = [
   'createTag', 'checkDuplicate', 'confirmDuplicate', 'listPublicMap', 'listMyReports', 'logDrop', 'reportFull',
   'neighborhoodStats', 'setVolunteer', 'listNotifications', 'markNotificationsRead', 'getTag',
   'listDropoffs', 'listZones', 'acceptTerms', 'sendFeedback',
+  'enterCrewCode', 'getCrewMember', 'leaveCrew',
 ];
+
+/** What a signed-in crew member may call on top. Nothing here changes settings, rejects a report or exports data. */
+export const CREW_METHODS: RemoteMethod[] = ['getCrewNumber', 'logSpot', 'listCrewSpots', 'cleanSpot', 'closeSpot', 'listPhotos'];
+
+/** Refused to everyone while CREW_MODE is off (lib/ui/features.ts). */
+export const CREW_MODE_METHODS: RemoteMethod[] = [
+  'enterCrewCode', 'getCrewMember', 'leaveCrew', 'getCrewNumber', 'logSpot', 'listCrewSpots', 'cleanSpot', 'closeSpot', 'listCrew', 'addCrew', 'renewCrewCode', 'removeCrew',
+];
+/** Refused to everyone while SHOW_BUILDINGS is off. */
+export const BUILDING_METHODS: RemoteMethod[] = ['listBuildings', 'saveBuilding', 'getBuildingReport'];
 
 /**
  * Only the crew, volunteer and drop-off screens use these. While those are parked (SHOW_CREW in lib/ui/features.ts),

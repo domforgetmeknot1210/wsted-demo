@@ -43,6 +43,8 @@ export interface Profile {
   termsAcceptedAt?: string;
   /** A real person's own account in the shared build (one per device), not a generated demo account. */
   live?: boolean;
+  /** A crew member with a code of their own (Settings, Crew). Not the older demo crew accounts. */
+  crew?: boolean;
 }
 
 /** One comment from the Feedback form. Only admins read it. */
@@ -209,7 +211,22 @@ export interface Building { id: string; name: string }
 
 /** The list of buildings: one row in settings, id 'buildings', so it needs no table of its own. */
 export interface BuildingList { id: 'buildings'; list: Building[] }
-export type SettingsRow = MapSettings | BuildingList;
+
+/** One person on the crew, as stored: never sent to a phone, because of the hash. */
+export interface CrewRecord { id: string; name: string; codeHash: string; addedAt: string }
+export type CrewMember = Omit<CrewRecord, 'codeHash'>;
+/** One row in settings, id 'crew'. */
+export interface CrewList { id: 'crew'; list: CrewRecord[] }
+/** The next chalk number, and the ones crew members hold but have not used. One row in settings, id 'numbers'. */
+export interface ChalkNumbers { id: 'numbers'; next: number; held: Record<string, number> }
+export type SettingsRow = MapSettings | BuildingList | CrewList | ChalkNumbers;
+
+/** What the crew sees of a spot still on the street. */
+export interface CrewSpot extends Pick<Tag, 'id' | 'point' | 'zoneId' | 'spotNumber' | 'size' | 'cleaning' | 'createdAt' | 'stillThereAt'> {
+  test: boolean;
+  /** The crew member who logged it. Missing for a neighbor's report. */
+  loggedBy?: string;
+}
 
 /** What an admin can write on a spot. A missing field stays as it is; null takes the label off. */
 export interface SpotLabels { spotNumber?: number | null; buildingId?: string | null }

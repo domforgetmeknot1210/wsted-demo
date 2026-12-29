@@ -104,7 +104,7 @@ describe.each(builds)('%s build', (name, make) => {
     const seen = JSON.stringify([await store.getTag(ids[0]), await store.listMyReports(), await store.listPublicMap(), await store.checkDuplicate(P), await store.confirmDuplicate(ids[0])]);
     expect(seen).not.toMatch(/spotNumber|buildingId/);
     expect(seen).not.toContain(a.id);
-    for (const p of [store.listBuildings(), store.saveBuilding({ name: 'X' }), store.labelSpot(ids[0], { spotNumber: 3 }), store.getBuildingReport(a.id, '2027-01')]) expect(await code(p)).toBe('forbidden');
+    for (const p of [() => store.listBuildings(), () => store.saveBuilding({ name: 'X' }), () => store.labelSpot(ids[0], { spotNumber: 3 }), () => store.getBuildingReport(a.id, '2027-01')]) expect(await code(p())).toBe('forbidden');
   });
 
   it('saves the after photo with the cleanup, and says so in the history', async () => {

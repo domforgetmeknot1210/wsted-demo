@@ -5,16 +5,15 @@ import { cleanBuildingName, cleanSpotNumber, numberTaken, sortBuildings } from '
 const spot = (id: string, x: Partial<Tag> = {}) => ({ id, status: 'open', live: true, spotNumber: 4, buildingId: 'a', ...x }) as Tag;
 
 describe('spot numbers', () => {
-  it('takes whole numbers from 1 to 999 and nothing else', () => {
-    expect([1, 999].map(cleanSpotNumber)).toEqual([1, 999]);
-    for (const bad of [0, 1000, 1.5, -1, NaN, '7', null, {}]) expect(cleanSpotNumber(bad)).toBeNull();
+  it('takes whole numbers from 1 to 9999 and nothing else', () => {
+    expect([1, 9999].map(cleanSpotNumber)).toEqual([1, 9999]);
+    for (const bad of [0, 10000, 1.5, -1, NaN, '7', null, {}]) expect(cleanSpotNumber(bad)).toBeNull();
   });
-  it('one number, one spot still on the street, at each building', () => {
+  it('one number, one spot still on the street', () => {
     expect(numberTaken(spot('x'), [spot('y')])).toBe(true);
     expect(numberTaken(spot('x'), [spot('y', { status: 'reported' })])).toBe(true);
     expect(numberTaken(spot('x'), [spot('x')])).toBe(false);
-    expect(numberTaken(spot('x'), [spot('y', { buildingId: 'b' }), spot('z', { spotNumber: 5 }), spot('w', { buildingId: undefined })])).toBe(false);
-    expect(numberTaken(spot('x', { buildingId: undefined }), [spot('y', { buildingId: undefined })])).toBe(true);
+    expect(numberTaken(spot('x'), [spot('z', { spotNumber: 5 })])).toBe(false);
     expect(numberTaken(spot('x', { spotNumber: undefined }), [spot('y', { spotNumber: undefined })])).toBe(false);
   });
   it('a closed spot gives its number back, and a test never holds a real one', () => {

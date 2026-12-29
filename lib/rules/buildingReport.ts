@@ -23,6 +23,8 @@ export interface BuildingReportRow {
   minutesToClean: number | null;
   /** An after photo was taken, whether or not it has been deleted since. */
   afterPhoto: boolean;
+  /** Logged by the crew. A resident's photo is only for checking their log, so it never goes in a report. */
+  byCrew: boolean;
   size?: TagSize;
   cleaning?: TagCleaning;
 }
@@ -70,6 +72,7 @@ export function computeBuildingReport({ building, month, tags, events }: { build
       state: cleaned ? 'cleaned' : closed ? 'not_cleanable' : 'street',
       ...(cleaned ? { cleanedAt: last.at } : {}),
       minutesToClean: cleaned ? (Date.parse(last.at) - Date.parse(h.reportedAt)) / 60_000 : null,
+      byCrew: h.events.some((e) => e.to === 'reported' && e.meta?.crew === true),
       afterPhoto: cleaned && last.meta?.afterPhoto === true,
     });
   }

@@ -22,14 +22,13 @@ export const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerC
 
 export const sortBuildings = (list: Building[]) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
 
-type Labelled = Pick<Tag, 'id' | 'status' | 'spotNumber' | 'buildingId' | 'live' | 'test'>;
+type Labelled = Pick<Tag, 'id' | 'status' | 'spotNumber' | 'live' | 'test'>;
 
 /**
- * Is this spot's number already on another spot at the same building that is still on the street? Numbers start again
- * each round, so a closed spot gives its number back. A test never holds a number a real spot needs.
+ * Is this spot's number already on another spot that is still on the street? A closed spot gives its number back. A test never holds a number a real spot needs.
  */
 export function numberTaken(spot: Labelled, others: Labelled[]): boolean {
   if (spot.spotNumber === undefined || CLOSED_TAG_STATUSES.includes(spot.status)) return false;
   return others.some((o) => o.id !== spot.id && !CLOSED_TAG_STATUSES.includes(o.status)
-    && o.spotNumber === spot.spotNumber && o.buildingId === spot.buildingId && isTest(o) === isTest(spot));
+    && o.spotNumber === spot.spotNumber && isTest(o) === isTest(spot));
 }

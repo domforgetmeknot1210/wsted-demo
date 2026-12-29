@@ -141,9 +141,10 @@ function systemStore() {
 
 /**
  * Builds the store for one request. The caller is their own resident account, unless the tab has picked the admin
- * account (or a crew demo account, see pickActor) and `team` says this phone has entered the team passcode. Without it the caller is a resident, even if their own account was a volunteer before.
+ * account (or a crew demo account, see pickActor; or `crewId`, a crew member whose code this phone has entered) and `team` says this phone has entered the team passcode. Without it the caller is a resident, even if their own account was a volunteer before.
  */
-export async function callerStore(deviceToken: string, actingAs: string | null, team: boolean): Promise<Caller> {
+export async function callerStore(deviceToken: string, actingAs: string | null, team: boolean, crewId: string | null = null): Promise<Caller> {
+  const asCrew = !!crewId && actingAs === crewId;
   const db = hostedDb();
   const changes: ChangeMessage[] = [];
   let actor: string | null = null;
@@ -156,7 +157,7 @@ export async function callerStore(deviceToken: string, actingAs: string | null, 
     sanitizePhoto: checkPhoto,
     storePhoto: (p) => db.storePhoto(p),
     removePhotoFiles: (ps) => db.removePhotoFiles(ps),
-    residentOnly: !team,
+    residentOnly: !team && !asCrew,
     // Previews share the live database, so nothing sent from one may count as real waste.
     testBuild: isTestBuild(process.env.VERCEL_ENV),
     photoRequired: true,
@@ -169,7 +170,7 @@ export async function callerStore(deviceToken: string, actingAs: string | null, 
   const saved = known ?? await ensureOwnProfile(db, id);
   const own: Profile = team ? saved : { ...saved, role: 'resident' };
   const other = actingAs && actingAs !== own.id ? await db.db.profiles.get(actingAs) : undefined;
-  actor = pickActor(own, other, DEMO_MODE && SHOW_CREW, team).id;
+  actor = asCrew ? crewId : pickActor(own, other, DEMO_MODE && SHOW_CREW, team).id;
   return { store, own, changes };
 }
 
@@ -214,8 +215,9 @@ export async function checkPhoto(b: Blob): Promise<Blob> {
 }
 
 /** signInAs in the shared build: the admin account, crew demo accounts while they are on; anything resident means "me". */
-export async function resolveSignIn(caller: Caller, target: string, team: boolean): Promise<Profile> {
+export async function resolveSignIn(caller: Caller, target: string, team: boolean, crewId: string | null = null): Promise<Profile> {
   if (target === DEMO_ACCOUNTS.resident || target === caller.own.id) return caller.own;
+  if (crewId && target === crewId) return (await hostedDb().db.profiles.get(crewId)) ?? caller.own;
   if (!team) throw new DataError('passcode_required', PASSCODE_REQUIRED);
   const p = await hostedDb().db.profiles.get(target);
   if (!p) throw new DataError('not_found', 'No such account');

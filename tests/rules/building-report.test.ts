@@ -31,7 +31,7 @@ describe('the monthly report', () => {
     const r = computeBuildingReport({ building, month: '2027-01', tags, events });
     expect(r.rows.map((x) => x.tagId)).toEqual(['carried', 'jan1', 'gone', 'jan2', 'street', 'late']);
     expect(r).toMatchObject({ logged: 5, cleaned: 3, stillThere: 2, notCleanable: 1, withAfterPhoto: 2, cleanupDays: ['2027-01-05', '2027-01-12'], medianMinutesToClean: 180 });
-    expect(r.rows[1]).toMatchObject({ spotNumber: 1, size: 'small', state: 'cleaned', minutesToClean: 60, afterPhoto: true });
+    expect(r.rows[1]).toMatchObject({ spotNumber: 1, size: 'small', state: 'cleaned', minutesToClean: 60, afterPhoto: true, byCrew: false });
   });
   it('shows a month as it ended: cleaned in February is still on the street in January', () => {
     const late = (month: string) => computeBuildingReport({ building, month, tags, events }).rows.find((r) => r.tagId === 'late');
