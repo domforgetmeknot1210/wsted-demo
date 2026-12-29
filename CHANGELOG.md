@@ -6,6 +6,19 @@ What changed in each version, newest first. Based on [Keep a Changelog](https://
 - **Headings:** New, Improved, Fixed, and For admins. The For admins part is never shown to residents.
 - **Words:** plain, for neighbors. Security work is only ever "Security updates".
 
+## 1.7 (not live yet)
+
+A small update behind the scenes.
+
+### Improved
+
+- Groundwork for the team's side of WSTED. Nothing changes on your map.
+
+### For admins
+
+- Built but switched off: Handover, for passing a building to another cleaning company. You record who at the building agreed, then make a private link to one job sheet. The link stops working after two weeks, or when you switch it off.
+- A job sheet shows the building's spots, how many turn up each week, days cleaned and our crew's own photos. It never shows the fee, who agreed, or a neighbor's photo.
+
 ## 1.3 (not live yet)
 
 Better tools for the team that checks and cleans your spots.

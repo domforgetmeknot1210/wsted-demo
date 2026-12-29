@@ -52,7 +52,7 @@ function Spot({ s }: { s: JobSheetSpot }) {
 export function JobSheetView({ sheet }: { sheet: JobSheet }) {
   const figures: [string, string][] = [
     [sheet.perWeek === null ? '–' : String(sheet.perWeek), 'spots in a typical week'],
-    [String(sheet.spots.length), `spots since ${plain(sheet.from)}`],
+    [String(sheet.spots.length), `${sheet.spots.length === 1 ? 'spot' : 'spots'} since ${plain(sheet.from)}`],
     [String(sheet.cleaningDays), sheet.cleaningDays === 1 ? 'day we cleaned' : 'days we cleaned'],
     [sheet.minutesPerVisit ? formatDuration(sheet.minutesPerVisit) : '–', 'on site each visit'],
   ];

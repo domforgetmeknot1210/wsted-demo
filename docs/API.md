@@ -55,6 +55,9 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `labelSpot(tagId, { spotNumber?, buildingId? })` | Admin | The chalk number and the building on a spot; null clears one. Never sent to residents | `number_taken`, `bad_label`, `not_found` | |
 | `listBuildings()`, `saveBuilding({ id?, name })` | Admin, while `SHOW_BUILDINGS` is on | The buildings the team cleans for | `conflict`, `bad_label` | |
 | `getBuildingReport(buildingId, period)` | Admin, while `SHOW_BUILDINGS` is on | One building in one New York month (`2027-01`) or week (its Monday, `2027-01-04`), from events. Real spots only | `not_found` | |
+| `listHandovers()`, `saveHandover(input)`, `setHandoverStatus(id, status)`, `deleteHandover(id)` | Admin, while `HANDOVER` is on | Passing a building to another company: who agreed and when, the fee, and draft, sent, quoted, signed or paid | `no_permission`, `bad_label`, `not_found` | |
+| `makeHandoverLink(id)`, `endHandoverLink(id)`, `getJobSheetPreview(id)` | Admin, while `HANDOVER` is on | A private link, shown once (only its hash is kept); a new link, a change of permission or deleting ends the old one | `no_permission`, `not_found` | |
+| `getJobSheet(token)` | Anyone with the link, while `HANDOVER` is on | One building's job sheet: no fee, no names, crew photos only. An unknown, expired or ended link all answer `not_found` | `not_found` | |
 | `enterCrewCode(code)`, `getCrewMember()`, `leaveCrew()` | All, while `CREW_MODE` is on | A crew member's own sign-in on this phone | `passcode_wrong`, `rate_limited` | C4 |
 | `getCrewNumber()` | Crew | The next chalk number, held for this person until used | `forbidden` | C4 |
 | `logSpot({ photo, point, spotNumber, requestId?, test? })` | Crew | A spot that needs no approval: Reported, then Open. Up to 30 an hour for each person. The same `requestId` returns the first | `number_taken`, `outside_area`, `bad_photo`, `rate_limited` | C4 |
