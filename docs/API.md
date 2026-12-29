@@ -53,7 +53,8 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `markTest(tagId, test)` | Admin | Marks a spot as a test, or as real again | `bad_transition`, `forbidden` | |
 | `markCleaned(tagId, after?)` | Admin | Any spot on the street to Cleaned, with an optional after photo `{ photo, point? }` | `bad_transition`, `bad_photo`, `forbidden` | |
 | `labelSpot(tagId, { spotNumber?, buildingId? })` | Admin | The chalk number and the building on a spot; null clears one. Never sent to residents | `number_taken`, `bad_label`, `not_found` | |
-| `listBuildings()`, `saveBuilding({ id?, name })` | Admin, while `SHOW_BUILDINGS` is on | The buildings the team cleans for | `conflict`, `bad_label` | |
+| `getCrewRounds()`, `startRound(buildingId)`, `finishRound()` | Crew, while both switches are on | One open round for each person. `logSpot` and `cleanSpot` take its `roundId`, and the spot joins that building | `conflict`, `not_found` | |
+| `listBuildings()`, `saveBuilding({ id?, name?, address?, contact?, notes?, outline?, onPublicMap? })` | Admin, while `SHOW_BUILDINGS` is on | The buildings the team cleans for. A missing field stays, an empty one is taken off. Unless `onPublicMap` is on, their spots are left out of `listPublicMap` and `checkDuplicate`, except on the phone that sent them | `conflict`, `bad_label` | |
 | `getBuildingReport(buildingId, period)` | Admin, while `SHOW_BUILDINGS` is on | One building in one New York month (`2027-01`) or week (its Monday, `2027-01-04`), from events. Real spots only | `not_found` | |
 | `enterCrewCode(code)`, `getCrewMember()`, `leaveCrew()` | All, while `CREW_MODE` is on | A crew member's own sign-in on this phone | `passcode_wrong`, `rate_limited` | C4 |
 | `getCrewNumber()` | Crew | The next chalk number, held for this person until used | `forbidden` | C4 |
