@@ -19,7 +19,7 @@ A small update for the team.
 - Training photos, under More: take photos of waste to test the AI photo check. Each spot gets a plain photo, one with the size plate, its measurements and two ratings, and the second person can't see the first answer.
 - These photos never reach the map, the counts or the daily photo clean-up. They stay until someone deletes them, and you can download them with their ratings.
 
-## 1.3 (not live yet)
+## 1.3 (December 29, 2026)
 
 Better tools for the team that checks and cleans your spots.
 
@@ -38,7 +38,7 @@ Better tools for the team that checks and cleans your spots.
 - Export CSV has two more columns at the end, for the number and the building.
 - Built but switched off: a crew screen for logging and cleaning with chalk numbers, building names on spots, and a report on each building for any month or week of the past year.
 
-## 1.2.3 (not live yet)
+## 1.2.3 (December 29, 2026)
 
 A small fix to Send.
 
