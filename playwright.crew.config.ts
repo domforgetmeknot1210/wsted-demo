@@ -3,7 +3,7 @@
 import { defineConfig } from '@playwright/test';
 import base from './playwright.config';
 
-const PORT = 3212;
+const PORT = 3213;
 const server = base.webServer as { env: Record<string, string> };
 
 export default defineConfig({ // spread, not defineConfig(base, …): that would start both servers
