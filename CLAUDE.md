@@ -15,6 +15,7 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 - All business rules live in `lib/rules/` (dedupe, distance, state machine, cleanup times, metrics) as pure functions with unit tests. Defaults come from `lib/rules/config.ts`, never hard-coded in screens.
 - Tag and drop-off status changes go through `lib/rules/stateMachine.ts`. Every change writes an `events` row. Metrics read events only.
 - In the shared build, phones never write to the database: they call `app/api/store`, which runs the rules (distance checks, status transitions) on the server. Tables have row level security on with no policies, so a modified client cannot skip a rule. A call only parked screens use belongs in `PARKED_METHODS` (`lib/data/wire.ts`).
+- The cleaning service is behind two switches in `lib/ui/features.ts`, both off: `CREW_MODE` (`/crew`, Settings > Crew) and `SHOW_BUILDINGS` (building labels, the monthly report). The server refuses their calls while they are off (`CREW_MODE_METHODS`, `BUILDING_METHODS`). Test them with `pnpm e2e:crew`.
 - Raw photos never appear in public views (resident map, community counter). Strip EXIF on the client before upload.
 
 ## Rule defaults (lib/rules/config.ts)
@@ -33,6 +34,8 @@ Read this before any work in this repo. Specs: the PRD and system architecture a
 | Waste levels on the resident map | spots within 400 m (a 5-minute walk): 0 clear, 1 to 3 mostly clean, 4 to 9 watch your step, 10 or more heavy |
 | Test spots | off everyone's map until an admin turns them on (Admin, More); never counted; a phone always sees its own |
 | Report rate limit | 10 per hour from one phone; 60 per hour from one network address |
+| Chalk numbers | 1 to 9999, counting up; one number is never on two spots still on the street |
+| Crew logging | no 10 an hour limit; a safety stop at 100 an hour for each person |
 | Feedback limit | 5 comments an hour from one phone |
 | Terms | shown once per phone, again when `TERMS_VERSION` changes (`lib/rules/terms.ts`, draft until a lawyer reads it) |
 

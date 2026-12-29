@@ -11,7 +11,7 @@ const NO_DATABASE = Object.fromEntries([
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  testIgnore: '**/shared/**',
+  testIgnore: ['**/shared/**', '**/crew/**'],
   timeout: 120_000,
   expect: { timeout: 10_000 },
   workers: 1,
@@ -23,6 +23,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     timeout: 240_000,
     reuseExistingServer: false,
-    env: { ...NO_DATABASE, NEXT_PUBLIC_DATA: 'local', NEXT_PUBLIC_DEMO_MODE: 'true', NEXT_PUBLIC_SHOW_CREW: 'false' },
+    env: { ...NO_DATABASE, NEXT_PUBLIC_DATA: 'local', NEXT_PUBLIC_DEMO_MODE: 'true', NEXT_PUBLIC_SHOW_CREW: 'false', NEXT_PUBLIC_CREW_MODE: 'false', NEXT_PUBLIC_BUILDINGS: 'false' },
   },
 });

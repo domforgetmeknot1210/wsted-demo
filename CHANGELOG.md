@@ -6,7 +6,22 @@ What changed in each version, newest first. Based on [Keep a Changelog](https://
 - **Headings:** New, Improved, Fixed, and For admins. The For admins part is never shown to residents.
 - **Words:** plain, for neighbors. Security work is only ever "Security updates".
 
-## 1.2.1 (not live yet)
+## 1.3 (not live yet)
+
+Better tools for the team that checks and cleans your spots.
+
+### Improved
+
+- When our team marks a spot cleaned up, they can take a photo of the clean ground to back it up.
+
+### For admins
+
+- Take a photo of the clean spot before you press Cleaned up. It's optional, only admins see it, and it's deleted after a day like every other photo.
+- Give a spot a number, to match the one chalked beside it on the street.
+- Export CSV has two more columns at the end, for the number and the building.
+- Built but switched off: a crew screen for logging and cleaning with chalk numbers, building names on spots, and a monthly report for each building.
+
+## 1.2.1 (December 24, 2026)
 
 A small update behind the scenes.
 
