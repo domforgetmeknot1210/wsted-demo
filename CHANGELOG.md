@@ -6,6 +6,21 @@ What changed in each version, newest first. Based on [Keep a Changelog](https://
 - **Headings:** New, Improved, Fixed, and For admins. The For admins part is never shown to residents.
 - **Words:** plain, for neighbors. Security work is only ever "Security updates".
 
+## 1.3.2 (not live yet)
+
+WSTED opens faster and works better with a keyboard or a screen reader.
+
+### Improved
+
+- Words and buttons no longer wait for the map to load, which helps most on a slow connection.
+- Every spot on the map can also be opened from a list, with a keyboard or a screen reader.
+- Each page has its own title, so it's easier to tell which one is open.
+
+### For admins
+
+- Heat maps load only the spots they need, so they use much less data.
+- The Live log no longer reads the whole list aloud each time something changes.
+
 ## 1.3 (not live yet)
 
 Better tools for the team that checks and cleans your spots.

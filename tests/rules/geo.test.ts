@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { accuracyLeewayM, distanceM, pointInPolygon, reportZone, zoneFor, h3For, insideServiceArea, withinOnSiteRadius } from '@/lib/rules/geo';
+import { accuracyLeewayM, distanceM, pointInPolygon, reportZone, zoneFor, insideServiceArea, withinOnSiteRadius } from '@/lib/rules/geo';
+import { h3For } from '@/lib/rules/h3';
 import { DOG_PARKS } from '@/lib/geo/dogParks';
 import { withGreenpoint } from '@/lib/geo/neighborhood';
 import { ZONES } from '@/lib/geo/williamsburg';

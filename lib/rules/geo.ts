@@ -1,4 +1,3 @@
-import { latLngToCell } from 'h3-js';
 import type { Point, Zone } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
 import { SERVICE_AREA } from '@/lib/geo/neighborhood';
@@ -50,10 +49,6 @@ function distanceToRingM(p: Point, ring: [number, number][]): number {
 export function reportZone(p: Point, zones: Zone[]): Zone | undefined {
   if (!insideServiceArea(p)) return undefined;
   return zoneFor(p, zones) ?? [...zones].sort((a, b) => distanceToRingM(p, a.polygon) - distanceToRingM(p, b.polygon))[0];
-}
-
-export function h3For(p: Point, res: number = RULES.h3Resolution): string {
-  return latLngToCell(p.lat, p.lng, res);
 }
 
 /** Leeway for a fix the phone itself calls inexact. Capped, because the number comes from the phone. */

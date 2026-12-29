@@ -38,8 +38,9 @@ describe('when a call fails', () => {
   });
 });
 
-it('listens on the private channel, where only the server can send', () => {
+it('listens on the private channel, where only the server can send', async () => {
   make().subscribe('all', () => {});
+  await vi.waitFor(() => expect(live.joined).not.toEqual([]));
   expect(live.joined).toEqual(['wsted', { config: { private: true } }]);
 });
 
@@ -47,10 +48,12 @@ describe('catching up', () => {
   let hidden = false;
   const look = (away: boolean) => { hidden = away; document.dispatchEvent(new Event('visibilitychange')); };
   let heard: ChangeMessage['channel'][];
-  beforeEach(() => {
+  beforeEach(async () => {
+    live.joined = [];
     vi.useFakeTimers(); hidden = false; heard = [];
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
     make().subscribe('all', (m) => { heard.push(m.channel); });
+    await vi.waitFor(() => expect(live.joined).not.toEqual([])); // the library has loaded
     live.status('SUBSCRIBED');
   });
 

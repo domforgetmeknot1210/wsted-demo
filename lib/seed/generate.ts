@@ -5,7 +5,8 @@ import type {
 } from '@/lib/data/types';
 import { ZONES } from '@/lib/geo/williamsburg';
 import { RULES } from '@/lib/rules/config';
-import { h3For, zoneFor } from '@/lib/rules/geo';
+import { zoneFor } from '@/lib/rules/geo';
+import { h3For } from '@/lib/rules/h3';
 import { transitionDropoff, transitionTag } from '@/lib/rules/stateMachine';
 import { createRng, type Rng } from './rng';
 

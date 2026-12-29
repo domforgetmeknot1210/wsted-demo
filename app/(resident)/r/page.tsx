@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Bounds, PublicTag } from '@/lib/data/types';
+import { lazyMap } from '@/components/lazyMap';
 import { MapKey } from '@/components/resident/MapKey';
+import { SpotList } from '@/components/resident/SpotList';
 import { PhotoButton, PlusIcon } from '@/components/resident/PhotoButton';
-import { ResidentMap } from '@/components/resident/ResidentMap';
 import { WasteCard } from '@/components/resident/WasteCard';
-import { BTN_PRIMARY, NavBar, CloseIcon, ErrorNote, FOCUS, TopBar } from '@/components/resident/ui';
+import { BTN_PRIMARY, NavBar, CloseIcon, ErrorNote, FOCUS, PILL, TopBar } from '@/components/resident/ui';
 import { placeName, spotAbout, spotLines, spotTitle } from '@/components/resident/helpers';
 import { useLocation } from '@/components/resident/useLocation';
 import { useResident } from '@/components/resident/useResident';
@@ -16,6 +17,8 @@ import { inNeighborhood } from '@/lib/geo/neighborhood';
 import { countWaste } from '@/lib/rules/spots';
 import { leavePhoto } from '@/lib/ui/pendingPhoto';
 import { liveReload } from '@/lib/ui/liveReload';
+
+const ResidentMap = lazyMap(() => import('@/components/resident/ResidentMap').then((m) => m.ResidentMap));
 
 export default function ResidentHome() {
   const router = useRouter();
@@ -27,6 +30,7 @@ export default function ResidentHome() {
   const [view, setView] = useState<Bounds | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!store) return;
@@ -63,9 +67,11 @@ export default function ResidentHome() {
 
   return (
     <main className="relative h-dvh overflow-hidden">
-      <section aria-label="Map" className="absolute inset-0">
+      {/* Shows once a keyboard reaches it; a screen reader always finds it. */}
+      <button type="button" onClick={() => setListOpen(true)} className={`${PILL} ${FOCUS} fixed left-1/2 top-[max(0.875rem,env(safe-area-inset-top))] z-30 -translate-x-1/2 not-focus:sr-only`}>Spots as a list</button>
+      <div className="absolute inset-0">
         <ResidentMap tags={tags} parks={DOG_PARKS} user={loc.point} selected={selected} onSelect={setSelected} onLocate={loc.locate} onView={setView} onKey={() => setKeyOpen(true)} className="absolute inset-0" />
-      </section>
+      </div>
 
       {/* Fades the streets out behind the heading. It lets touches through to the map. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-64 bg-linear-to-b from-ground from-60% to-ground/0" />
@@ -92,6 +98,7 @@ export default function ResidentHome() {
         </div>
         <PhotoButton className={BTN_PRIMARY} onPhoto={(f) => { leavePhoto(f); router.push('/r/report'); }}><PlusIcon />Log waste</PhotoButton>
       </NavBar>
+      {listOpen && <SpotList tags={tags} here={near ? loc.point : null} now={now} onPick={setSelected} onClose={() => setListOpen(false)} />}
       {keyOpen && <MapKey tests={tags.some((t) => t.test)} onClose={() => setKeyOpen(false)} />}
     </main>
   );

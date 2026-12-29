@@ -102,7 +102,9 @@ export default function LiveLogPage() {
         <p className={`${CARD} p-5`}>{realOnly ? 'No real reports in the last 24 hours yet. Report one from a phone and it appears here.' : 'Nothing in the last 24 hours.'}</p>
       )}
 
-      <ol className={`${CARD} flex flex-col divide-y divide-rule overflow-hidden`} aria-live="polite">
+      {/* Says how many are new, instead of reading the whole list out each time it changes. */}
+      <p role="status" className="sr-only">{fresh.size > 0 && `${fresh.size} new in the log since you opened it.`}</p>
+      <ol className={`${CARD} flex flex-col divide-y divide-rule overflow-hidden`}>
         {shown.map((l, i) => {
           const newDay = i === 0 || day(shown[i - 1].at) !== day(l.at);
           return (

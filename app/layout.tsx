@@ -6,7 +6,7 @@ const instrumentSans = Instrument_Sans({ variable: '--font-instrument-sans', sub
 const spaceMono = Space_Mono({ variable: '--font-space-mono', subsets: ['latin'], weight: ['400', '700'] });
 
 export const metadata: Metadata = {
-  title: 'WSTED',
+  title: { default: 'WSTED', template: '%s · WSTED' },
   description: 'WSTED Pet Waste demo: report, clean and track dog waste in Williamsburg and Greenpoint, Brooklyn.',
 };
 

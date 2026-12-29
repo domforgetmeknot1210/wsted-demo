@@ -15,7 +15,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onClos
         <h2 id="confirm-title" className="text-[26px] font-bold leading-tight tracking-[-0.04em]">{title}</h2>
         <p id="confirm-text" className="text-sm text-quiet">{children}</p>
         <div className="mt-1 flex gap-2.5">
-          <button ref={cancel} type="button" onClick={onClose} className="h-[50px] flex-1 rounded-full bg-ink/10 font-semibold">Cancel</button>
+          <button ref={cancel} type="button" onClick={() => dialog.current?.close()} className="h-[50px] flex-1 rounded-full bg-ink/10 font-semibold">Cancel</button>
           <button type="button" onClick={onConfirm} className="h-[50px] flex-1 rounded-full bg-action font-semibold text-on-action">{confirmLabel}</button>
         </div>
       </div>

@@ -2,7 +2,6 @@
 // The admin's two jobs: check that a new spot is real, one at a time, then mark whether it is still there or cleaned up.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AfterPhoto, useAfterPhoto } from '@/components/admin/AfterPhoto';
-import { AdminMap } from '@/components/admin/AdminMap';
 import { BeforePhoto } from '@/components/admin/BeforePhoto';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { RatingPicker } from '@/components/admin/RatingPicker';
@@ -10,6 +9,7 @@ import { atBuilding, BuildingFilter, draftLabels, LABEL_ERRORS, labelDraft, Labe
 import { ageMinutes, COMMON_ERRORS, errorText } from '@/components/admin/helpers';
 import { formatAgo } from '@/components/resident/helpers';
 import { CARD, FOCUS, NAV_SPACE, PILL, SpotIcon } from '@/components/resident/ui';
+import { lazyMap } from '@/components/lazyMap';
 import { useStore } from '@/components/useStore';
 import type { Building, Tag, TagRating, Zone } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
@@ -17,9 +17,12 @@ import { adminLists } from '@/lib/rules/checks';
 import { isTest } from '@/lib/rules/spots';
 import { ratingWords } from '@/lib/ui/status';
 import { spotMark } from '@/lib/ui/spots';
+import { prefersReducedMotion } from '@/lib/ui/map';
 import { useWide } from '@/lib/ui/useWide';
 import { SHOW_BUILDINGS } from '@/lib/ui/features';
 import { liveReload } from '@/lib/ui/liveReload';
+
+const AdminMap = lazyMap(() => import('@/components/admin/AdminMap').then((m) => m.AdminMap));
 
 type Tab = 'check' | 'street';
 type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real' | 'label';
@@ -27,7 +30,7 @@ type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real' | 'label
 const PAGE = 20;
 const YES = `h-[52px] flex-1 rounded-full bg-ink px-3 text-[17px] font-semibold tracking-tight text-card shadow-[0_8px_22px_rgba(0,0,0,0.22)] disabled:opacity-40 ${FOCUS}`;
 const NO = `h-[52px] flex-1 rounded-full bg-[#E6E6EA] px-3 text-[17px] font-semibold tracking-tight disabled:opacity-40 ${FOCUS}`;
-const SMALL = `h-11 shrink-0 rounded-full px-1.5 text-sm font-semibold sm:px-2 disabled:opacity-40 ${FOCUS}`;
+const SMALL = `h-11 min-w-11 shrink-0 rounded-full px-1.5 text-sm font-semibold sm:px-2 disabled:opacity-40 ${FOCUS}`;
 /** On a large screen the list scrolls inside the panel, under the headings. */
 const SCROLL = 'lg:-mx-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-5 lg:pb-5';
 /** The photo of a spot to check, or the map in its place. Short enough that Approve fits on most phones. */
@@ -214,7 +217,7 @@ export default function AdminSpots() {
               </li>
             ) : (
               <li key={t.id} className="group overflow-hidden bg-card last:rounded-b-[28px] nth-2:rounded-t-[28px]">
-                <button type="button" onClick={() => { setChosen(t.id); if (wide) list.current?.scrollTo({ top: 0 }); else mapBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }} className={`flex w-full items-center gap-3 pl-4 text-left ${FOCUS} focus-visible:-outline-offset-4`}>
+                <button type="button" onClick={() => { setChosen(t.id); if (wide) list.current?.scrollTo({ top: 0 }); else mapBox.current?.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }} className={`flex w-full items-center gap-3 pl-4 text-left ${FOCUS} focus-visible:-outline-offset-4`}>
                   <SpotIcon mark={spotMark({ status: 'open', size: t.size, steerClear: t.cleaning === 'hard', test: isTest(t) })} />
                   <span className="min-w-0 flex-1 border-t border-rule py-3 pr-[18px] group-nth-2:border-t-0">
                     <span className="block text-[17px] font-semibold leading-snug tracking-tight">{zoneName(t.zoneId)}</span>
