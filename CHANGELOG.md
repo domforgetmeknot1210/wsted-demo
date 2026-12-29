@@ -34,6 +34,14 @@ Better tools for the team that checks and cleans your spots.
 - Export CSV has two more columns at the end, for the number and the building.
 - Built but switched off: a crew screen for logging and cleaning with chalk numbers, building names on spots, and a report on each building for any month or week of the past year.
 
+## 1.2.3 (not live yet)
+
+A small fix to Send.
+
+### Fixed
+
+- Pressing Send on a weak connection could show an error even though your spot was logged.
+
 ## 1.2.2 (December 28, 2026)
 
 A small update to match the new look.

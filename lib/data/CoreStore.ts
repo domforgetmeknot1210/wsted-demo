@@ -305,20 +305,22 @@ export class CoreStore implements DataStore {
     return this.openReport(draft, me);
   }
 
-  private async openReport(draft: Tag, me: Profile) {
-    const open = await this.moveTag(draft.id, 'open', me.id);
+  /** The same report can arrive twice at once. Whichever opens it first wins, and the other gets that same report back. */
+  private async openReport(draft: Tag, me: Profile): Promise<Tag> {
+    let open: Tag;
+    try { open = await this.moveTag(draft.id, 'open', me.id); } catch (e) {
+      if (e instanceof DataError && e.code === 'bad_transition') return forOthers(await this.getTagRecord(draft.id));
+      throw e;
+    }
     await this.notify(await this.onShiftIn(open.zoneId), 'new_tag', { tagId: open.id });
-    return open;
+    return forOthers(open);
   }
 
   /** The phone sent this report again because it never heard back. Finishes what the first call may have left undone. */
   private async sentBefore(t: Tag, me: Profile): Promise<Tag> {
     if (t.reporterId !== me.id) throw new DataError('conflict', 'That report id is taken');
     if (t.status !== 'reported' || me.reportCount <= RULES.newReporterModeration) return forOthers(t);
-    try { return await this.openReport(t, me); } catch (e) {
-      if (e instanceof DataError && e.code === 'bad_transition') return forOthers(await this.getTagRecord(t.id)); // the first call just did
-      throw e;
-    }
+    return this.openReport(t, me);
   }
 
   private async checkReportLimit(reporterId: string, now: string) {

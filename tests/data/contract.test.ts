@@ -352,6 +352,19 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     expect((await store.listEvents()).filter((e) => e.subjectId === a.id).map((e) => e.to).sort()).toEqual(['open', 'reported']);
   });
 
+  it('a report opened by its retry first still comes back to the first call, without who confirmed it', async () => {
+    await store.signInAs('res');
+    const mine = await store.createTag({ point: P });
+    await store.signInAs('newbie');
+    await store.confirmDuplicate(mine.id);
+    // The first call saved the report and then lost the race to open it.
+    const res = await store.signInAs('res');
+    const late = store as unknown as { openReport(t: typeof mine, me: typeof res): Promise<typeof mine> };
+    const got = await late.openReport({ ...mine, status: 'reported' }, res);
+    expect(got).toMatchObject({ id: mine.id, status: 'open', duplicateCount: 1 });
+    expect(got).not.toHaveProperty('confirmedBy');
+  });
+
   it('A3, A4, A8: metrics, heat map and CSV come from the same records', async () => {
     const period = { from: '2026-12-07T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' };
     await store.signInAs('res');
