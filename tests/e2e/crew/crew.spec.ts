@@ -129,6 +129,41 @@ test('a neighbor’s spot: too far away, then cleaned with a new number', async 
   }).toPass({ timeout: 30_000 });
 });
 
+test('a number chalked under Log is not given to a neighbor’s spot while its photo waits', async ({ context }) => {
+  await stubMap(context);
+  const [a, r, ana] = [await context.newPage(), await context.newPage(), await context.newPage()];
+  await openAdmin(a);
+  await openSettings(a);
+  const code = await addCrew(a, 'Ana');
+  await r.goto('/r');
+  await resident.takePhoto(r, 'Log waste');
+  await resident.placeFound(r);
+  await resident.send(r);
+  await expect(r.getByRole('heading', { name: 'Spot logged' })).toBeVisible();
+
+  await signIn(ana, code);
+  // Saving a photo fails, as it would with no signal, until it is allowed again.
+  await ana.evaluate(() => {
+    const real = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function (...x) { if (!(window as { signal?: boolean }).signal && this.name === 'photos') throw new Error('offline'); return real.apply(this, x); };
+  });
+  await camera(ana, 'Take photo').setInputFiles(PHOTO);
+  await expect(onScreen(ana, 'Not sent yet')).toBeVisible();
+  await mode(ana, 'Clean').click();
+  await list(ana).first().getByRole('button').click();
+  await expect(onScreen(ana, /Number 1 is chalked, but its photo hasn’t been sent/)).toBeVisible();
+  await expect(camera(ana, 'Take after photo')).toHaveCount(0);
+  await shot(ana, 'crew-number-waits');
+
+  await ana.evaluate(() => { (window as { signal?: boolean }).signal = true; });
+  await mode(ana, 'Log').click();
+  await press(ana, 'Send again');
+  await expect(onScreen(ana, /Number 1 logged/)).toBeVisible();
+  await mode(ana, 'Clean').click();
+  await list(ana).filter({ hasText: 'by a neighbor' }).getByRole('button').click();
+  await expect(onScreen(ana, /number 2/)).toBeVisible(); // the next one, not 1 again
+});
+
 test('a spot that is gone comes off the list', async ({ context }) => {
   await stubMap(context);
   const [a, ana] = [await context.newPage(), await context.newPage()];

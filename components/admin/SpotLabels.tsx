@@ -58,7 +58,7 @@ export function BuildingFilter({ value, onChange, buildings }: { value: string; 
 
 /** One building's spots are walked in the order of their numbers; anything else keeps its order. */
 export function atBuilding<T extends Pick<Tag, 'spotNumber' | 'buildingId'>>(spots: T[], filter: string): T[] {
-  if (!filter) return spots;
+  if (!filter) return [...spots]; // a copy, because the caller sorts it
   if (filter === NO_BUILDING) return spots.filter((t) => !t.buildingId);
   return spots.filter((t) => t.buildingId === filter).sort((a, b) => (a.spotNumber ?? RULES.maxSpotNumber + 1) - (b.spotNumber ?? RULES.maxSpotNumber + 1));
 }

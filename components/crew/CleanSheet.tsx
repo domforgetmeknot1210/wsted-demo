@@ -1,7 +1,7 @@
 'use client';
 // Spots still on the street, nearest first. Open one to see its before photo, clean it, chalk the tick, take the after
 // photo: that marks it cleaned, with this person's name.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { BeforePhoto } from '@/components/admin/BeforePhoto';
 import { CameraIcon, PhotoButton } from '@/components/resident/PhotoButton';
@@ -12,7 +12,7 @@ import type { ClosedReason, CrewSpot, Point } from '@/lib/data/types';
 import { distanceM } from '@/lib/rules/geo';
 import { hereNow } from '@/lib/ui/hereNow';
 import { ratingWords } from '@/lib/ui/status';
-import { crewError, NO_PLACE } from './words';
+import { crewError, NO_PLACE, stillToSend } from './words';
 
 const CLOSE: { reason: ClosedReason; label: string; title: string; text: string }[] = [
   { reason: 'not_found', label: 'It’s gone', title: 'Is it gone?', text: 'The spot comes off the list and the map, and doesn’t count as cleaned.' },
@@ -27,8 +27,11 @@ const Number_ = ({ n, big = false }: { n?: number; big?: boolean }) => (
   </span>
 );
 
-export function CleanSheet({ store, spots, chosen, onChoose, number, here, now, zoneName, onSaved }: {
-  store: DataStore; spots: CrewSpot[]; chosen: string | null; onChoose: (id: string | null) => void; number: number | null; here: Point | null; now: string;
+export function CleanSheet({ store, takenBy, onWaiting, spots, chosen, onChoose, number, here, now, zoneName, onSaved }: {
+  store: DataStore;
+  /** A number Log has chalked and not sent yet. */
+  takenBy: number | null; onWaiting: (n: number | null) => void;
+  spots: CrewSpot[]; chosen: string | null; onChoose: (id: string | null) => void; number: number | null; here: Point | null; now: string;
   zoneName: (id: string) => string; onSaved: () => Promise<void> | void;
 }) {
   const [waiting, setWaiting] = useState<Waiting | null>(null);
@@ -37,6 +40,9 @@ export function CleanSheet({ store, spots, chosen, onChoose, number, here, now, 
   const [done, setDone] = useState<string | null>(null);
   const [asking, setAsking] = useState<(typeof CLOSE)[number] | null>(null);
   const spot = spots.find((s) => s.id === chosen);
+
+  const unsent = waiting?.spotNumber ?? null; // only when this clean gives the spot its number
+  useEffect(() => onWaiting(unsent), [onWaiting, unsent]);
 
   const open = (id: string | null) => { onChoose(id); setError(null); setWaiting(null); setDone(null); };
 
@@ -93,6 +99,7 @@ export function CleanSheet({ store, spots, chosen, onChoose, number, here, now, 
   }
 
   const mine = waiting?.tagId === spot.id ? waiting : null;
+  const blocked = !spot.spotNumber && !mine && takenBy !== null;
   const chalk = spot.spotNumber ?? mine?.spotNumber ?? number ?? undefined;
   return (
     <div className="flex flex-col gap-3">
@@ -106,7 +113,8 @@ export function CleanSheet({ store, spots, chosen, onChoose, number, here, now, 
         <button type="button" onClick={() => open(null)} className={`h-11 shrink-0 rounded-full bg-[#E6E6EA] px-4 text-sm font-semibold ${FOCUS}`}>List</button>
       </div>
       <BeforePhoto key={spot.id} store={store} tagId={spot.id} className={`${mine ? 'h-[110px]' : 'h-[clamp(120px,24dvh,220px)]'} shrink-0 rounded-3xl`} />
-      {!mine && <p className="text-sm text-quiet">{spot.spotNumber
+      {blocked && <ErrorNote>{stillToSend(takenBy, 'Log')}</ErrorNote>}
+      {!mine && !blocked && <p className="text-sm text-quiet">{spot.spotNumber
         ? 'Clean it, then chalk a tick beside the number. Get the clean ground, the number and the tick in one photo.'
         : <>This one has no number yet. Clean it, then chalk <span className="font-semibold text-ink">number {chalk ?? '…'}</span> and a tick, and get both in the photo.</>}</p>}
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -116,7 +124,7 @@ export function CleanSheet({ store, spots, chosen, onChoose, number, here, now, 
           <button type="button" onClick={() => save({ ...mine, far: undefined })} className={`${BTN_PRIMARY} ${FOCUS}`}>Try again</button>
           {mine.far !== undefined && <button type="button" onClick={() => save({ ...mine, far: undefined }, true)} className={`${BTN_SECONDARY} ${FOCUS}`}>My location is wrong, save it</button>}
         </div>
-      ) : busy || !chalk ? <div className={`${BTN_PRIMARY} opacity-40`}>{busy ? 'Saving…' : 'Loading…'}</div>
+      ) : busy || blocked || !chalk ? <div className={`${BTN_PRIMARY} opacity-40`}>{busy ? 'Saving…' : blocked ? 'Take after photo' : 'Loading…'}</div>
         : <PhotoButton className={BTN_PRIMARY} onPhoto={(file) => save({ tagId: spot.id, file, spotNumber: spot.spotNumber ? undefined : chalk })}><CameraIcon />Take after photo</PhotoButton>}
       <div className="flex gap-2.5">
         {CLOSE.map((c) => <button key={c.reason} type="button" disabled={busy} onClick={() => setAsking(c)} className={`h-11 flex-1 rounded-full bg-[#E6E6EA] text-sm font-semibold disabled:opacity-40 ${FOCUS}`}>{c.label}</button>)}

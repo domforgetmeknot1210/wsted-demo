@@ -31,6 +31,10 @@ export default function CrewPage() {
   const [chosen, setChosen] = useState<string | null>(null);
   const [pin, setPin] = useState<Point | null>(null); // tapped on the map when the phone can't find itself
 
+  // A number already chalked, with its photo still to send. The other side waits, or it would chalk the same one again.
+  const [logging, setLogging] = useState<number | null>(null);
+  const [cleaning, setCleaning] = useState<number | null>(null);
+
   const signedIn = useRef(false);
   const check = useCallback(async () => {
     if (!store) return;
@@ -93,8 +97,8 @@ export default function CrewPage() {
       </header>
       <section className="absolute inset-x-0 bottom-0 z-10 flex max-h-[62dvh] flex-col overflow-y-auto rounded-t-[36px] bg-card px-5 pb-[max(1.125rem,env(safe-area-inset-bottom))] pt-5 shadow-[0_-10px_34px_rgba(0,0,0,0.14)]" aria-label={mode === 'log' ? 'Log' : 'Clean'}>
         {/* Both stay mounted, so a photo that is still sending survives a look at the other side. */}
-        <div hidden={mode !== 'log'}><LogSheet store={store} number={number} here={here} pinned={!loc.point && !!pin} demo={loc.source === 'demo'} onSaved={load} /></div>
-        <div hidden={mode !== 'clean'}><CleanSheet store={store} spots={sorted} chosen={chosen} onChoose={setChosen} number={number} here={here} now={now} zoneName={zoneName} onSaved={load} /></div>
+        <div hidden={mode !== 'log'}><LogSheet store={store} takenBy={cleaning} onWaiting={setLogging} number={number} here={here} pinned={!loc.point && !!pin} demo={loc.source === 'demo'} onSaved={load} /></div>
+        <div hidden={mode !== 'clean'}><CleanSheet store={store} takenBy={logging} onWaiting={setCleaning} spots={sorted} chosen={chosen} onChoose={setChosen} number={number} here={here} now={now} zoneName={zoneName} onSaved={load} /></div>
       </section>
     </main>
   );
