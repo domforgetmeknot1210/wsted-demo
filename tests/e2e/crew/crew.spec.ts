@@ -66,8 +66,9 @@ test('one person logs five spots and another cleans them', async ({ context }) =
     }
     await shot(ana, 'crew-logged');
     // All five are at one corner, so their marks sit on one another, not in a column.
-    const marks = await ana.getByRole('button', { name: /^Spot number/ }).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(marks).toHaveLength(5);
+    const onMap = ana.getByRole('button', { name: /^Spot number/ });
+    await expect(onMap).toHaveCount(5);
+    const marks = await onMap.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(new Set(marks).size).toBe(1);
   });
 
