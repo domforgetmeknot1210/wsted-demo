@@ -4,7 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AfterPhoto, useAfterPhoto } from '@/components/admin/AfterPhoto';
 import { AdminMap } from '@/components/admin/AdminMap';
 import { BeforePhoto } from '@/components/admin/BeforePhoto';
+import { ApprovedNote, CityNote } from '@/components/admin/CityNote';
+import { CityRequest } from '@/components/admin/CityRequest';
 import { LoadFailed } from '@/components/admin/LoadFailed';
+import { PhotoCheckCard } from '@/components/admin/PhotoCheckCard';
 import { RatingPicker } from '@/components/admin/RatingPicker';
 import { atBuilding, BuildingFilter, draftLabels, LABEL_ERRORS, labelDraft, LabelFields, labelWords, sameLabels, type LabelDraft } from '@/components/admin/SpotLabels';
 import { ageMinutes, COMMON_ERRORS, errorText } from '@/components/admin/helpers';
@@ -14,15 +17,17 @@ import { useStore } from '@/components/useStore';
 import type { Building, Tag, TagRating, Zone } from '@/lib/data/types';
 import { RULES } from '@/lib/rules/config';
 import { adminLists } from '@/lib/rules/checks';
-import { isTest } from '@/lib/rules/spots';
-import { ratingWords } from '@/lib/ui/status';
+import { missingRating, type PhotoCheck } from '@/lib/rules/photoCheck';
+import { cleanRating, isTest } from '@/lib/rules/spots';
+import { PHOTO_CHECK_SAMPLES } from '@/lib/ui/features';
+import { CLEANING_NOTES, ratingWords, SIZE_NOTES } from '@/lib/ui/status';
 import { spotMark } from '@/lib/ui/spots';
 import { useWide } from '@/lib/ui/useWide';
 import { SHOW_BUILDINGS } from '@/lib/ui/features';
 import { liveReload } from '@/lib/ui/liveReload';
 
 type Tab = 'check' | 'street';
-type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real' | 'label';
+type Act = 'approve' | 'reject' | 'still' | 'cleaned' | 'test' | 'real' | 'label' | 'unfile';
 
 const PAGE = 20;
 const YES = `h-[52px] flex-1 rounded-full bg-ink px-3 text-[17px] font-semibold tracking-tight text-card shadow-[0_8px_22px_rgba(0,0,0,0.22)] disabled:opacity-40 ${FOCUS}`;
@@ -31,8 +36,8 @@ const SMALL = `h-11 shrink-0 rounded-full px-1.5 text-sm font-semibold sm:px-2 d
 /** On a large screen the list scrolls inside the panel, under the headings. */
 const SCROLL = 'lg:-mx-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-5 lg:pb-5';
 /** The photo of a spot to check, or the map in its place. Short enough that Approve fits on most phones. */
-const MEDIA = 'h-[clamp(190px,calc(100dvh-474px),304px)]';
-const DONE: Record<Act, string> = { approve: 'Approved.', reject: 'Rejected. It’s off the map.', still: 'Marked still there.', cleaned: 'Marked cleaned up.', test: 'Marked as a test. It’s out of the count.', real: 'Marked as real.', label: 'Labels saved.' };
+const MEDIA = PHOTO_CHECK_SAMPLES ? 'h-[clamp(170px,calc(100dvh-644px),304px)]' : 'h-[clamp(190px,calc(100dvh-474px),304px)]';
+const DONE: Record<Act, string> = { approve: 'Approved.', reject: 'Rejected. It’s off the map.', still: 'Marked still there.', cleaned: 'Marked cleaned up.', test: 'Marked as a test. It’s out of the count.', real: 'Marked as real.', label: 'Labels saved.', unfile: 'Taken off the 311 list.' };
 const NO_ZONES: Zone[] = [];
 
 export default function AdminSpots() {
@@ -40,12 +45,15 @@ export default function AdminSpots() {
   const [tab, setTab] = useState<Tab>('check');
   const [tags, setTags] = useState<Tag[]>([]);
   const [showTests, setShowTests] = useState(false);
-  const [ratings, setRatings] = useState<Record<string, TagRating>>({});
   const [buildings, setBuildings] = useState<Building[]>([]);
   const [labels, setLabels] = useState<Record<string, LabelDraft>>({});
   const [labelling, setLabelling] = useState<string | null>(null); // the spot whose number and building are being written
   const [at, setAt] = useState(''); // the building filter
   const after = useAfterPhoto();
+  const [ratings, setRatings] = useState<Record<string, Partial<TagRating>>>({});
+  const [checks, setChecks] = useState<Record<string, PhotoCheck | null>>({}); // no entry: still looking
+  const [approved, setApproved] = useState<Tag | null>(null);
+  const [filing, setFiling] = useState<{ tag: Tag; start: 'details' | 'file' } | null>(null);
   const [zones, setZones] = useState<Zone[]>([]);
   const [now, setNow] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -83,8 +91,27 @@ export default function AdminSpots() {
     : atBuilding(street, at).sort((a, b) => Number(b.id === chosen) - Number(a.id === chosen))), [tab, toCheck, street, chosen, skipped, at]);
   const first: Tag | undefined = rows[0];
 
-  /** Starts on Small and Easy, so a simple spot takes one tap. */
-  const ratingOf = (t: Tag): TagRating => ratings[t.id] ?? { size: t.size ?? 'small', cleaning: t.cleaning ?? 'easy' };
+  const checkId = PHOTO_CHECK_SAMPLES && tab === 'check' ? first?.id : undefined;
+  useEffect(() => {
+    if (!store || !checkId) return;
+    let alive = true;
+    store.checkPhoto(checkId).catch(() => null).then((c) => { if (alive) setChecks((x) => ({ ...x, [checkId]: c })); });
+    return () => { alive = false; };
+  }, [store, checkId]);
+
+  /**
+   * Starts on Small and Easy, so a simple spot takes one tap. With the photo check it starts on what the check suggests,
+   * and on nothing where it can't tell: then the admin has to pick.
+   */
+  const ratingOf = (t: Tag): Partial<TagRating> => (PHOTO_CHECK_SAMPLES
+    ? { size: ratings[t.id]?.size ?? checks[t.id]?.size, cleaning: ratings[t.id]?.cleaning ?? checks[t.id]?.cleaning }
+    : { size: t.size ?? 'small', cleaning: t.cleaning ?? 'easy', ...ratings[t.id] });
+  const ratingNote = (t: Tag) => {
+    const r = ratingOf(t), mine = ratings[t.id], c = checks[t.id];
+    const suggested = (!mine?.size && c?.size) || (!mine?.cleaning && c?.cleaning);
+    const notes = [r.size && SIZE_NOTES[r.size], r.cleaning && CLEANING_NOTES[r.cleaning]].filter(Boolean).join('. ');
+    return notes && `${suggested ? 'Suggested. ' : ''}${notes}.`;
+  };
 
   const labelsOf = (t: Tag): LabelDraft => labels[t.id] ?? labelDraft(t);
 
@@ -92,16 +119,26 @@ export default function AdminSpots() {
   const onMap = (tab === 'check' ? (first ? [{ ...first, ...ratingOf(first) }] : []) : rows).map((t) => ({ ...t, status: 'open' as const }));
   const details = (t: Tag) => `${ratingWords(t) ? `${ratingWords(t)}. ` : ''}Logged ${formatAgo(t.createdAt, now)}.`;
 
+  /** Keeps only what the admin changed, so the rest can still follow the photo check. */
+  function rate(t: Tag, r: Partial<TagRating>) {
+    const was = ratingOf(t);
+    setRatings((x) => ({ ...x, [t.id]: { ...x[t.id], ...(r.size !== was.size ? { size: r.size } : {}), ...(r.cleaning !== was.cleaning ? { cleaning: r.cleaning } : {}) } }));
+    setErrors((e) => { const n = { ...e }; delete n[t.id]; return n; });
+  }
+
   async function act(t: Tag, what: Act) {
     if (!store) return;
     const id = t.id;
+    const missing = what === 'approve' ? missingRating(ratingOf(t)) : '';
+    if (missing) { setErrors((e) => ({ ...e, [id]: `Pick ${missing} first.` })); return; }
     setBusyId(id); setNote('');
     setErrors((e) => { const n = { ...e }; delete n[id]; return n; });
     try {
       if ((what === 'approve' || what === 'label') && !sameLabels(t, labelsOf(t))) await store.labelSpot(id, draftLabels(labelsOf(t)));
-      if (what === 'approve') await store.moderate(id, what, undefined, ratingOf(t));
+      if (what === 'approve') await store.moderate(id, what, undefined, cleanRating(ratingOf(t)) ?? undefined);
       else if (what === 'reject') await store.moderate(id, what);
       else if (what === 'test' || what === 'real') await store.markTest(id, what === 'test');
+      else if (what === 'unfile') await store.saveCityRequest(id, null);
       else if (what === 'still') await store.markStillThere(id);
       else if (what === 'cleaned') {
         const shot = after.shot?.tagId === id ? after.shot : null;
@@ -110,6 +147,8 @@ export default function AdminSpots() {
       }
       if (what === 'approve' || what === 'label') { setLabelling(null); setLabels((x) => { const n = { ...x }; delete n[id]; return n; }); }
       setNote(DONE[what]); setWhere(false);
+      if (PHOTO_CHECK_SAMPLES && tab === 'check') window.scrollTo(0, 0); // the next photo, from its top
+      setApproved(PHOTO_CHECK_SAMPLES && what === 'approve' ? { ...t, ...ratingOf(t), buildingId: labelsOf(t).buildingId || undefined } : null);
       await load();
     } catch (e) {
       setErrors((x) => ({ ...x, [id]: errorText(e, { ...COMMON_ERRORS, ...LABEL_ERRORS, bad_transition: 'Someone already closed this one.' }, 'Couldn’t save. Check your signal, then try again.') }));
@@ -119,7 +158,7 @@ export default function AdminSpots() {
 
   const zoneName = (id: string) => zones.find((z) => z.id === id)?.name ?? 'Unknown area';
   const tabs: [Tab, string, number][] = [['check', 'To check', toCheck.length], ['street', 'On the street', street.length]];
-  const showMap = loaded && rows.length > 0 && (wide || tab === 'street' || where);
+  const showMap = loaded && rows.length > 0 && (wide || (!filing && (tab === 'street' || where)));
 
   if (failed && !loaded) return <main className="mx-auto w-full max-w-md px-5 py-6"><LoadFailed onRetry={load} /></main>;
 
@@ -133,9 +172,14 @@ export default function AdminSpots() {
       )}
       <div className="contents lg:fixed lg:bottom-6 lg:left-6 lg:top-6 lg:z-10 lg:flex lg:w-[400px] lg:flex-col lg:gap-3.5 lg:overflow-hidden lg:rounded-[36px] lg:bg-ground/97 lg:px-5 lg:pt-[82px] lg:shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_18px_50px_rgba(0,0,0,0.18)]">
         <h1 className="sr-only">Spots</h1>
+        {store && filing && (
+          <CityRequest key={filing.tag.id} store={store} tag={filing.tag} zone={zoneName(filing.tag.zoneId)} start={filing.start} onClose={() => setFiling(null)}
+            onSaved={async (words) => { setChosen(filing.tag.id); setTab('street'); setFiling(null); setApproved(null); setNote(words); await load(); }} />
+        )}
+        <div className={filing ? 'hidden' : 'contents'}>
         <div role="group" aria-label="Lists" className="display order-1 shrink-0">
           {tabs.map(([key, label, count]) => (
-            <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); setShown(PAGE); setChosen(null); setNote(''); setWhere(false); }}
+            <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); setShown(PAGE); setChosen(null); setNote(''); setWhere(false); setApproved(null); }}
               className={`block min-h-11 w-full rounded-lg text-left ${FOCUS} ${tab === key ? '' : 'text-quiet'}`}>
               {label} {loaded && <sup className="top-[-0.95em] text-[0.4em] font-semibold tracking-normal">{count}</sup>}
             </button>
@@ -145,7 +189,7 @@ export default function AdminSpots() {
         {failed && <p role="alert" className="order-1 rounded-2xl border border-ink bg-card px-4 py-3 text-sm">Problem: couldn’t refresh. You’re seeing the last list that loaded.</p>}
 
         {tab === 'street' && buildings.length > 0 && <div className="order-1 shrink-0"><BuildingFilter value={at} onChange={(v) => { setAt(v); setChosen(null); setShown(PAGE); }} buildings={buildings} /></div>}
-
+        {store && approved && tab === 'check' && <ApprovedNote key={`approved-${approved.id}`} store={store} tag={approved} zone={zoneName(approved.zoneId)} onDraft={() => setFiling({ tag: approved, start: 'details' })} />}
         {!loaded && <p className="order-3 py-6 text-quiet">Loading…</p>}
         {loaded && rows.length === 0 && (
           <div className={`${CARD} order-3 p-5`}>
@@ -155,7 +199,7 @@ export default function AdminSpots() {
         )}
 
         {store && first && tab === 'check' && (
-          <ul className={`order-3 flex flex-1 flex-col ${SCROLL}`}>
+          <ul key={`check-${first.id}`} className={`order-3 flex flex-1 flex-col ${SCROLL}`}>
             <li className="flex flex-1 shrink-0 flex-col gap-3 lg:flex-none">
               {(wide || !where) && (
                 <div className="relative shrink-0">
@@ -171,15 +215,16 @@ export default function AdminSpots() {
                 </div>
                 {!wide && <button type="button" onClick={() => setWhere(!where)} className={SMALL}>{where ? 'Photo' : 'Where'}</button>}
                 <button type="button" disabled={busyId === first.id} aria-label={isTest(first) ? 'Not a test' : 'Mark as test'} onClick={() => act(first, isTest(first) ? 'real' : 'test')} className={SMALL}>{isTest(first) ? 'Not a test' : 'Test'}</button>
-                {rows.length > 1 && <button type="button" onClick={() => { setSkipped((s) => [...s.filter((id) => id !== first.id), first.id]); setWhere(false); }} className={SMALL}>Skip</button>}
+                {rows.length > 1 && <button type="button" onClick={() => { setSkipped((s) => [...s.filter((id) => id !== first.id), first.id]); setWhere(false); setApproved(null); if (PHOTO_CHECK_SAMPLES) window.scrollTo(0, 0); }} className={SMALL}>Skip</button>}
               </div>
-              <RatingPicker value={ratingOf(first)} onChange={(r) => setRatings((x) => ({ ...x, [first.id]: r }))} />
+              {PHOTO_CHECK_SAMPLES && <PhotoCheckCard check={checks[first.id]} tagId={first.id} />}
+              <RatingPicker value={ratingOf(first)} note={PHOTO_CHECK_SAMPLES ? ratingNote(first) : undefined} onChange={(r) => rate(first, r)} />
               {(wide || labelling === first.id) && <LabelFields value={labelsOf(first)} onChange={(d) => setLabels((x) => ({ ...x, [first.id]: d }))} buildings={buildings} />}
+              {errors[first.id] && <p role="alert" className="text-sm font-semibold">{errors[first.id]}</p>}
               <div className="mt-auto flex gap-2.5">
                 <button type="button" disabled={busyId === first.id} onClick={() => act(first, 'reject')} className={NO}>Reject</button>
                 <button type="button" disabled={busyId === first.id} onClick={() => act(first, 'approve')} className={YES}>Approve</button>
               </div>
-              {errors[first.id] && <p role="alert" className="text-sm">{errors[first.id]}</p>}
             </li>
           </ul>
         )}
@@ -211,6 +256,7 @@ export default function AdminSpots() {
                   <button type="button" disabled={busyId === t.id} onClick={() => act(t, 'cleaned')} className={YES}>Cleaned up</button>
                 </div>
                 {errors[t.id] && <p role="alert" className="mt-2 text-sm">{errors[t.id]}</p>}
+                {PHOTO_CHECK_SAMPLES && <CityNote key={t.id} store={store} tag={t} busy={busyId === t.id} onDraft={() => setFiling({ tag: t, start: 'details' })} onNumber={() => setFiling({ tag: t, start: 'file' })} onUndo={() => act(t, 'unfile')} />}
               </li>
             ) : (
               <li key={t.id} className="group overflow-hidden bg-card last:rounded-b-[28px] nth-2:rounded-t-[28px]">
@@ -219,7 +265,7 @@ export default function AdminSpots() {
                   <span className="min-w-0 flex-1 border-t border-rule py-3 pr-[18px] group-nth-2:border-t-0">
                     <span className="block text-[17px] font-semibold leading-snug tracking-tight">{zoneName(t.zoneId)}</span>
                     {labelWords(t, buildings) && <span className="block text-sm font-semibold">{labelWords(t, buildings)}</span>}
-                    <span className="block text-sm text-quiet">{details(t)}{isTest(t) && ' Test spot, not in the count.'}</span>
+                    <span className="block text-sm text-quiet">{details(t)}{isTest(t) && ' Test spot, not in the count.'}{t.cityRequest && <span className="font-semibold text-ink"> With 311.</span>}</span>
                   </span>
                 </button>
               </li>
@@ -227,6 +273,7 @@ export default function AdminSpots() {
           </ul>
         )}
         {tab === 'street' && rows.length > shown && <button type="button" onClick={() => setShown((n) => n + PAGE)} className={`${NO} order-3 flex-none lg:mb-5`}>Show more</button>}
+        </div>
       </div>
     </main>
   );

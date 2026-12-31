@@ -580,6 +580,67 @@ describe.each(BUILDS)('DataStore contract ($name)', ({ make }) => {
     off();
     expect(seen.length).toBeGreaterThan(0);
   });
+
+  describe('311 requests an admin filed by hand', () => {
+    const checked = async (over: { test?: boolean } = {}) => {
+      await store.signInAs('newbie');
+      const t = await store.createTag({ point: P, ...over });
+      await store.signInAs('admin');
+      await store.moderate(t.id, 'approve', undefined, { size: 'small', cleaning: 'easy' });
+      return t;
+    };
+    it('saves the type and number, keeps the first date when the number comes later, and can be taken back', async () => {
+      const t = await checked();
+      const first = await store.saveCityRequest(t.id, { kind: 'owner' });
+      expect(first.cityRequest).toEqual({ kind: 'owner', sentAt: T0, sentBy: 'admin' });
+      clock.now = '2026-12-07T13:00:00.000Z';
+      expect((await store.saveCityRequest(t.id, { kind: 'owner', number: '12345678' })).cityRequest).toEqual({ kind: 'owner', number: '311-12345678', sentAt: T0, sentBy: 'admin' });
+      await store.saveCityRequest(t.id, null);
+      expect((await store.getTag(t.id)).cityRequest).toBeUndefined();
+    });
+    it('refuses a bad number, an unchecked spot, a test, a closed spot and anyone but an admin', async () => {
+      const t = await checked();
+      expect(await code(store.saveCityRequest(t.id, { kind: 'owner', number: '123' }))).toBe('bad_city_request');
+      expect(await code(store.saveCityRequest(t.id, { kind: 'toString' as never }))).toBe('bad_city_request');
+      await store.markCleaned(t.id);
+      expect(await code(store.saveCityRequest(t.id, { kind: 'owner' }))).toBe('bad_transition');
+      const test = await checked({ test: true });
+      expect(await code(store.saveCityRequest(test.id, { kind: 'owner' }))).toBe('forbidden');
+      await store.signInAs('res');
+      const fresh = await store.createTag({ point: FAR });
+      for (const ask of [() => store.saveCityRequest(fresh.id, { kind: 'owner' }), () => store.getCityFacts(fresh.id), () => store.checkPhoto(fresh.id)]) expect(await code(ask())).toBe('forbidden');
+      await store.signInAs('admin');
+      expect(await code(store.saveCityRequest(fresh.id, { kind: 'owner' }))).toBe('bad_transition');
+    });
+    it('is never shown to residents', async () => {
+      const t = await checked();
+      await store.saveCityRequest(t.id, { kind: 'owner', number: '12345678' });
+      await store.signInAs('newbie');
+      const seen = [await store.getTag(t.id), await store.listMyReports(), await store.listPublicMap(), await store.checkDuplicate(P)];
+      expect(JSON.stringify(seen)).not.toMatch(/cityRequest|311-/);
+    });
+    it('is never shown to the crew', async () => {
+      const t = await checked();
+      await store.saveCityRequest(t.id, { kind: 'owner', number: '12345678' });
+      await store.enterCrewCode((await store.addCrew('Ana')).code);
+      const seen = [await store.getTag(t.id), await store.listCrewSpots()];
+      expect(seen[1]).toHaveLength(1);
+      expect(JSON.stringify(seen)).not.toMatch(/cityRequest|311-/);
+    });
+    it('starts from the reports at the same place, two weeks back', async () => {
+      const t = await checked();
+      clock.now = '2026-12-10T12:00:00.000Z';
+      await store.signInAs('res');
+      const again = await store.createTag({ point: NEAR });
+      await store.createTag({ point: FAR });
+      await store.signInAs('admin');
+      expect(await store.getCityFacts(again.id)).toEqual({ reportedAt: [T0, clock.now] });
+      clock.now = '2026-12-23T12:00:00.000Z';
+      expect(await store.getCityFacts(again.id)).toEqual({ reportedAt: ['2026-12-10T12:00:00.000Z'] });
+      expect((await store.getCityFacts(t.id)).reportedAt).toEqual([T0, '2026-12-10T12:00:00.000Z']); // an older spot always counts itself
+    });
+    it('has no photo check until one is set up', async () => { const t = await checked(); expect(await store.checkPhoto(t.id)).toBeNull(); });
+  });
 });
 
 // Keeps the interface honest: both builds must satisfy DataStore.

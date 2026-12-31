@@ -2,7 +2,7 @@
 // Postgres (lib/server/PgDocDb.ts) for the shared Supabase build. Storage, session and live updates are plugged in.
 import type { DocDb } from './docdb';
 import type {
-  Bounds, Building, ChalkNumbers, ClosedReason, CrewMember, CrewRecord, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, MapSettings, NotificationType, Period, Photo, PhotoKind,
+  Bounds, Building, ChalkNumbers, CityFacts, CityRequestKind, ClosedReason, CrewMember, CrewRecord, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, MapSettings, NotificationType, Period, Photo, PhotoKind,
   Point, Profile, PublicTag, SeedData, SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, TrainingAnswer, TrainingDetails, TrainingPhoto, TrainingRow, TrainingShot, TrainingSpot, Zone,
 } from './types';
 import type {
@@ -13,6 +13,9 @@ import { RULES } from '@/lib/rules/config';
 import { withGreenpoint } from '@/lib/geo/neighborhood';
 import { distanceM, h3For, reportZone, withinOnSiteRadius } from '@/lib/rules/geo';
 import { cleanRating, isTest } from '@/lib/rules/spots';
+import { cleanCityRequest, reportsHere } from '@/lib/rules/cityRequest';
+import { needsCheck } from '@/lib/rules/checks';
+import { readCheck, type PhotoCheck } from '@/lib/rules/photoCheck';
 import { cleanFeedback } from '@/lib/rules/feedback';
 import { cleanDetails, cleanPoint, requestedTagId } from '@/lib/rules/report';
 import { cleanCrewName, crewByCode, hashCrewCode, holdNumber, newCrewCode } from '@/lib/rules/crew';
@@ -32,9 +35,9 @@ const inPeriod = (at: string, p: Period) => at >= p.from && at < p.to;
 const toPublic = ({ id, point, status, createdAt, cleanedAt, stillThereAt, size, cleaning, live, test }: Tag): PublicTag => ({
   id, point, status, createdAt, cleanedAt, stillThereAt, size, steerClear: cleaning === 'hard', test: isTest({ live, test }),
 });
-/** Who else confirmed a spot, and the team's own labels, are not for the person who reported it, or for the crew. */
+/** Who else confirmed a spot, the team's own labels and whether it went to 311 are not for the person who reported it, or for the crew. */
 const forOthers = (t: Tag): Tag => {
-  const { confirmedBy: _c, spotNumber: _n, buildingId: _b, ...rest } = t; void _c; void _n; void _b;
+  const { confirmedBy: _c, spotNumber: _n, buildingId: _b, cityRequest: _r, ...rest } = t; void _c; void _n; void _b; void _r;
   return rest;
 };
 const CLOSED_REASONS: ClosedReason[] = ['not_found', 'inaccessible', 'hazardous'];
@@ -70,6 +73,12 @@ export interface CoreDeps {
   testBuild?: boolean;
   /** Shared build: a report without a photo is refused, as the Log waste screen already does. */
   photoRequired?: boolean;
+  /** Looks at one photo and answers in any shape; `readCheck` decides what is usable. Without it there is no photo check. */
+  photoChecker?: (tag: Tag, photo: Blob) => Promise<unknown>;
+  /** A first guess at a spot's address, for an admin to confirm. */
+  addressGuess?: (tag: Tag) => Promise<string | undefined>;
+  /** Sample data only: lets a 311 request be noted on a test spot, which is refused everywhere else. */
+  samplesOnly?: boolean;
 }
 
 export class CoreStore implements DataStore {
@@ -86,6 +95,9 @@ export class CoreStore implements DataStore {
   private residentOnly: boolean;
   private testBuild: boolean;
   private photoRequired: boolean;
+  private photoChecker?: CoreDeps['photoChecker'];
+  private addressGuess?: CoreDeps['addressGuess'];
+  private samplesOnly: boolean;
   private listeners = new Set<(m: ChangeMessage) => void>();
 
   constructor(deps: CoreDeps) {
@@ -104,6 +116,9 @@ export class CoreStore implements DataStore {
     this.residentOnly = deps.residentOnly ?? false;
     this.testBuild = deps.testBuild ?? false;
     this.photoRequired = deps.photoRequired ?? false;
+    this.photoChecker = deps.photoChecker;
+    this.addressGuess = deps.addressGuess;
+    this.samplesOnly = deps.samplesOnly ?? false;
   }
 
   private get actorId(): string | null { return this.session.get(); }
@@ -908,6 +923,38 @@ export class CoreStore implements DataStore {
       const others = t.spotNumber === undefined ? [] : await this.db.tags.where('status').anyOf('reported', ...ACTIVE_TAG_STATUSES).toArray();
       if (numberTaken({ ...t, test }, others)) throw new DataError('number_taken', `Number ${t.spotNumber} is on another spot`);
       return this.noteOnTag(tagId, (x) => (test ? { test: true, checkedAt: x.checkedAt ?? this.now() } : { test: false }));
+    });
+  }
+
+  async checkPhoto(tagId: string): Promise<PhotoCheck | null> {
+    await this.need(['admin']);
+    const t = await this.getTagRecord(tagId);
+    if (!this.photoChecker) return null;
+    const photo = (await this.db.photos.where('tagId').equals(tagId).toArray()).find((p) => p.kind === 'before')?.blob;
+    if (!photo) return null;
+    // A check that fails must never stop an admin: they rate the spot themselves.
+    try { return readCheck(await this.photoChecker(t, photo)); } catch { return null; }
+  }
+
+  async getCityFacts(tagId: string): Promise<CityFacts> {
+    await this.need(['admin']);
+    const t = await this.getTagRecord(tagId);
+    const now = this.now();
+    const recent = await this.db.tags.where('createdAt').between(addMinutes(now, -RULES.cityRepeatDays * 24 * 60), '9999').toArray();
+    const address = await this.addressGuess?.(t).catch(() => undefined);
+    return { reportedAt: reportsHere(t, recent.some((x) => x.id === t.id) ? recent : [...recent, t], now), ...(address ? { address } : {}) };
+  }
+
+  async saveCityRequest(tagId: string, request: { kind: CityRequestKind; number?: string } | null) {
+    const me = await this.need(['admin']);
+    const clean = request === null ? null : cleanCityRequest(request);
+    if (request !== null && !clean) throw new DataError('bad_city_request', 'Pick a type and check the number');
+    return this.noteOnTag(tagId, (t) => {
+      if (!clean) return { cityRequest: undefined };
+      if (needsCheck(t)) throw new DataError('bad_transition', 'Check the spot first');
+      if (isTest(t) && !this.samplesOnly) throw new DataError('forbidden', 'A test never goes to 311');
+      // Adding the number later keeps the day it was filed.
+      return { cityRequest: { ...clean, sentAt: t.cityRequest?.sentAt ?? this.now(), sentBy: t.cityRequest?.sentBy ?? me.id } };
     });
   }
 

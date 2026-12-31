@@ -7,7 +7,7 @@ import { broadcast, callerStore, hostedConfigured, hostedDb, PASSCODE_REQUIRED, 
 import { limitReportsByAddress } from '@/lib/server/addressLimit';
 import { clearTeamCookie, hasTeamPass, unlockTeam } from '@/lib/server/teamPass';
 import { clearCrewCookie, crewFrom, crewSignIn } from '@/lib/server/crewPass';
-import { BUILDING_METHODS, CREW_METHODS, CREW_MODE_METHODS, decodeArgs, needsPasscode, PARKED_METHODS, REMOTE_METHODS, type RemoteMethod } from '@/lib/data/wire';
+import { BUILDING_METHODS, CREW_METHODS, CREW_MODE_METHODS, decodeArgs, needsPasscode, PARKED_METHODS, REMOTE_METHODS, SAMPLE_ONLY_METHODS, type RemoteMethod } from '@/lib/data/wire';
 import { CREW_MODE, SHOW_BUILDINGS, SHOW_CREW } from '@/lib/ui/features';
 
 export const maxDuration = 30;
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   if (body.args !== undefined && !Array.isArray(body.args)) return Response.json({ ok: false, code: 'not_found', message: 'Bad request' }, { status: 400 });
   if (!REMOTE_METHODS.includes(method)) return Response.json({ ok: false, code: 'not_found', message: 'Unknown method' }, { status: 404 });
 
-  const off = (!SHOW_CREW && PARKED_METHODS.includes(method)) || (!CREW_MODE && CREW_MODE_METHODS.includes(method)) || (!SHOW_BUILDINGS && BUILDING_METHODS.includes(method));
+  const off = SAMPLE_ONLY_METHODS.includes(method) || (!SHOW_CREW && PARKED_METHODS.includes(method)) || (!CREW_MODE && CREW_MODE_METHODS.includes(method)) || (!SHOW_BUILDINGS && BUILDING_METHODS.includes(method));
   if (off) return Response.json({ ok: false, code: 'forbidden', message: 'This part of WSTED is off for now' });
 
   try {

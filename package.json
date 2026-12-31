@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/copy-maplibre-worker.mjs && next dev",
+    "dev:samples": "NEXT_PUBLIC_DATA=local NEXT_PUBLIC_PHOTO_CHECK=samples pnpm dev",
     "build": "node scripts/copy-maplibre-worker.mjs && node scripts/migrate.mjs && next build",
     "start": "next start",
     "lint": "eslint",
@@ -11,10 +12,12 @@
     "test:watch": "vitest",
     "typecheck": "next typegen && tsc --noEmit",
     "e2e": "playwright test",
+    "e2e:samples": "playwright test -c playwright.samples.config.ts",
     "e2e:shared": "playwright test -c playwright.shared.config.ts",
     "e2e:crew": "playwright test -c playwright.crew.config.ts",
     "e2e:weak": "playwright test -c playwright.weak.config.ts",
     "test:pg": "WSTED_TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres vitest run --no-file-parallelism tests/data",
+    "score:photos": "node scripts/score-photo-check.mjs",
     "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {

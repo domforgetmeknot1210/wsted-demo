@@ -1,11 +1,12 @@
 // The one interface screens use for data. Frozen after Phase 1: change it only with a note in the PR.
 // Story IDs refer to the PRD; see docs/API.md for the full table.
 import type {
-  AppNotification, Bounds, Building, ClosedReason, CrewMember, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
+  AppNotification, Bounds, Building, CityFacts, CityRequestKind, ClosedReason, CrewMember, CrewSpot, Dropoff, DropoffLog, DropoffStatus, FeedbackKind, FeedbackRow, Period, Photo, Point, Profile, PublicTag,
   SpotLabels, StatusEvent, Tag, TagRating, TagSize, TagSurface, TestSpots, TrainingAnswer, TrainingDetails, TrainingPhoto, TrainingRow, Zone,
 } from './types';
 import type { Metrics } from '@/lib/rules/metrics';
 import type { BuildingReport } from '@/lib/rules/buildingReport';
+import type { PhotoCheck } from '@/lib/rules/photoCheck';
 
 export type HeatmapLayer = 'volume' | 'cleanups' | 'median_minutes';
 export interface HeatCell { h3: string; value: number }
@@ -126,6 +127,12 @@ export interface DataStore {
   moderate(tagId: string, decision: 'approve' | 'reject', reason?: 'spam' | 'duplicate', rating?: TagRating): Promise<Tag>;
   /** Marks a spot as a test, which also counts as checked, or as real again. */
   markTest(tagId: string, test: boolean): Promise<Tag>;
+  /** Suggests a rating from the report's photo. Null when no check is set up, there is no photo, or it gave no answer. Saves nothing. */
+  checkPhoto(tagId: string): Promise<PhotoCheck | null>;
+  /** What a 311 draft for this spot starts from. */
+  getCityFacts(tagId: string): Promise<CityFacts>;
+  /** Notes that an admin filed this spot on 311 by hand, or, with null, that they didn't. Nothing goes to the city. */
+  saveCityRequest(tagId: string, request: { kind: CityRequestKind; number?: string } | null): Promise<Tag>;
   getTestSpots(): Promise<TestSpots>;
   /** Puts test spots on everyone's map, or takes them off. */
   setTestSpots(shown: boolean): Promise<void>;

@@ -70,6 +70,17 @@ export interface Zone {
   overdueMinutes: number;
 }
 
+/** The 311 request types that fit pet waste: a one-off, a place dog walkers leave it often, a park. */
+export type CityRequestKind = 'owner' | 'walker' | 'park';
+/** A 311 request an admin says they filed. WSTED never sends one itself. */
+export interface CityRequest {
+  kind: CityRequestKind;
+  /** The city's own number, "311-12345678". Missing until the admin has it. */
+  number?: string;
+  sentAt: string;
+  sentBy: string;
+}
+
 export interface Tag {
   id: string;
   point: Point;
@@ -102,6 +113,8 @@ export interface Tag {
   spotNumber?: number;
   /** The building it belongs to. Only admins get this field. */
   buildingId?: string;
+  /** An admin filed this spot on 311 by hand. Only admins get this field. */
+  cityRequest?: CityRequest;
   /** A real report made through the app, not generated demo data. Kept by Reset demo in the shared build. */
   live?: boolean;
 }
@@ -279,6 +292,14 @@ export interface TrainingPhoto { shot: TrainingShot; blob?: Blob; url?: string }
 
 /** The admin's switch: are test spots on everyone's map, and how many there are. */
 export interface TestSpots { shown: boolean; count: number }
+
+/** What the 311 draft starts from. Admins only. */
+export interface CityFacts {
+  /** When this place was reported in the last two weeks, this spot included, oldest first. */
+  reportedAt: string[];
+  /** A guess at the address for the admin to confirm. Missing when there is none. */
+  address?: string;
+}
 
 export interface SeedData {
   zones: Zone[];

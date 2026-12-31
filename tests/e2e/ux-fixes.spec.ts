@@ -79,3 +79,13 @@ test('the parked crew screens stay closed', async ({ page }) => {
     await expect(page.getByText(/Your queue|Williamsburg, live|Moderation|Your code|Building report/)).toHaveCount(0);
   }
 });
+
+test('the photo check’s try-out pages are not in the normal app', async ({ page }) => {
+  await page.goto('/admin/chalk');
+  await page.getByRole('button', { name: 'Open admin' }).click();
+  await expect(page.getByText('This page could not be found.')).toBeVisible();
+  await page.goto('/r'); await agreeToTerms(page); await admin.open(page);
+  await admin.more(page);
+  await expect(page.getByRole('link', { name: 'Training photos' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Crew photos' })).toHaveCount(0);
+});

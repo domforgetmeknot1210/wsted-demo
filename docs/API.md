@@ -65,6 +65,9 @@ The overdue job moves Open tags past their zone threshold to `overdue`; `assignT
 | `listCrewSpots()`, `cleanSpot(tagId, { photo, point, spotNumber?, locationWrong? })` | Crew | Every spot on the street; 25 m check, after photo, to Cleaned. A resident's spot gets its number here | `too_far`, `bad_transition`, `number_taken` | C5 |
 | `closeSpot(tagId, reason)` | Crew | To Not cleanable: gone, or out of reach | `bad_transition` | C6 |
 | `listCrew()`, `addCrew(name)`, `renewCrewCode(id)`, `removeCrew(id)` | Admin, while `CREW_MODE` is on | Who is on the crew. A code is shown once; only its hash is kept | `conflict`, `bad_label`, `not_found` | |
+| `checkPhoto(tagId)` | Admin | Suggests a rating from the report's photo and flags a person or a license plate. Saves nothing; null when no check is set up, there is no photo or the answer is unusable. Samples build only | `forbidden` | |
+| `getCityFacts(tagId)` | Admin | What a 311 draft starts from: when the same place (25 m) was reported in the last 14 days, and a guess at the address. Samples build only | `forbidden` | |
+| `saveCityRequest(tagId, { kind, number? } \| null)` | Admin | Notes that an admin filed the spot on 311 by hand, or takes that back. Sends nothing. Refused for a test, except in the samples build. Residents and crew never see it | `bad_city_request`, `bad_transition`, `forbidden` | |
 | `getTestSpots()`, `setTestSpots(shown)` | Admin | The switch for test spots on everyone's map, and how many there are | `forbidden`, `passcode_required` | |
 | `upsertZone(zone)` | Admin | Polygon and overdue minutes | | A6 |
 | `upsertDropoff(dropoff)` | Admin | Add or move; never changes status | | A7 |
@@ -88,6 +91,16 @@ While the crew side is parked (`NEXT_PUBLIC_SHOW_CREW` not `true`), the calls in
 ## Crew sign-in (shared build)
 
 Each crew member has a code of their own. `enterCrewCode` checks it on the server and sets a signed cookie for that phone, valid for 30 days or until an admin removes the person or makes a new code. It opens `CREW_METHODS` only, never an admin call. Wrong tries are limited like the team passcode's.
+
+## Photo check and 311 draft (samples build only)
+
+`pnpm dev:samples` adds both to the admin Spots page with made-up spots (`lib/seed/photoSamples.ts`) and saved answers. `PHOTO_CHECK_SAMPLES` needs the browser-only build, and `app/api/store` refuses the three calls to everyone (`SAMPLE_ONLY_METHODS`), so neither can appear on the live app or a preview.
+
+A checker plugs into `CoreStore` as `photoChecker`. It may answer in any shape: `readCheck` (`lib/rules/photoCheck.ts`) keeps only known values and turns the rest into "can't tell". The line between small and medium is `RULES.oneGrabInches`, a proposal. The 311 words are fixed sentences filled from what the admin confirmed (`lib/rules/cityRequest.ts`), never from the photo check. A real checker also needs a limit on paid calls and a saved answer per photo, because `checkPhoto` runs each time a spot comes up.
+
+**Crew photos** (`/admin/chalk`, same switch) shows where a photo's chalk disagrees with the tap: a clean without a tick, waste still there, another number (`lib/rules/chalkCheck.ts`). The tap stays the record. "Can't tell" and poor photos are never flagged. The pictures are drawings and nothing is saved.
+
+**Before a photo check is turned on**, score it on training photos it was never tuned on: `pnpm score:photos answers.csv checks.json`, with `answers.csv` from the final set's download and `checks.json` holding what the check said for each id. It has to reach `RULES.photoCheckPass` (9 in 10, proposed) on waste, size and cleaning each. No AI service is called.
 
 ## Events
 
