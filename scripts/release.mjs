@@ -29,15 +29,15 @@ export function toPost(markdown, publishedTags, versionAt) {
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
 const lines = (s) => s.split('\n').filter(Boolean);
 
-/** Main's commits that changed the notes or the version number. The last one of a version is the one that finished it. */
+/** Main's commits that changed the notes. The last one of a version is the one that finished it. */
 function versionCommits() {
-  return lines(run('git', 'log', '--first-parent', '--format=%H', '--', 'CHANGELOG.md', 'package.json'))
+  return lines(run('git', 'log', '--first-parent', '--format=%H', '--', 'CHANGELOG.md'))
     .map((commit) => ({ commit, version: JSON.parse(run('git', 'show', `${commit}:package.json`)).version }));
 }
 
 const workflowsAt = (commit) => run('git', 'ls-tree', '-r', commit, '.github/workflows');
 
-/** Waits for Vercel to finish with this commit, so nothing is announced before it is live. */
+/** Waits for Vercel to finish with main's newest commit, so nothing is announced before it is live. That commit holds every version before it. */
 async function waitUntilLive(repo, commit) {
   for (let i = 0; i < 40; i++) {
     const state = run('gh', 'api', `repos/${repo}/commits/${commit}/status`, '--jq', '[.statuses[] | select(.context | startswith("Vercel"))][0].state // "none"');
@@ -72,7 +72,7 @@ async function main() {
       continue;
     }
     if (publish) {
-      await waitUntilLive(repo, p.commit);
+      await waitUntilLive(repo, run('git', 'rev-parse', 'HEAD'));
       run('gh', 'release', 'create', p.tag, '--repo', repo, '--target', p.commit, '--title', p.title, '--notes', p.notes, `--latest=${p.tag === newest}`);
     }
     say(`${publish ? 'Posted' : 'Would post'} ${p.title} as ${p.tag}, on commit ${p.commit}:\n\n${p.notes}`);
